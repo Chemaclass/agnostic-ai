@@ -461,7 +461,8 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 
 // claudeRoute picks where a session reopens: its background job, the
 // editor panel or desktop app it came from, the terminal tab that runs
-// it, or a new terminal.
+// it, or a new terminal. A running T3 Code session stays a T3 Code row
+// here; moveTerminalT3Sessions moves it to its terminal when it has one.
 func claudeRoute(c *Conversation, entrypoint, jobID string, process liveProcess, isLive bool, editor editorApp) {
 	resume := resumeIn(c.Folder, "claude --resume "+c.ID)
 	if isLive {
@@ -487,11 +488,18 @@ func claudeRoute(c *Conversation, entrypoint, jobID string, process liveProcess,
 		c.Open = t3Route
 		c.t3 = &t3Thread{process: process}
 	case isLive:
-		c.process = &process
-		c.Open = Route{Kind: RouteFocus, Label: "Open in Terminal", Command: resume}
+		claudeTerminalRoute(c, process)
 	default:
 		c.Open = Route{Kind: RouteTerminal, Label: "Resume in Terminal", Command: resume}
 	}
+}
+
+// claudeTerminalRoute switches to the terminal tab that runs process.
+func claudeTerminalRoute(c *Conversation, process liveProcess) {
+	c.App = AppCLI
+	c.t3 = nil
+	c.process = &process
+	c.Open = Route{Kind: RouteFocus, Label: "Open in Terminal", Command: resumeIn(c.Folder, "claude --resume "+c.ID)}
 }
 
 // claudeMeta parses a session file, or returns the cached result while

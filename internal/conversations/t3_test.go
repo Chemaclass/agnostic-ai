@@ -103,6 +103,91 @@ func TestScan_ClosesAT3CodeSessionOnceItsProcessEnds(t *testing.T) {
 	}
 }
 
+// t3SessionScanner lists one running Claude Code session with entrypoint
+// t3-code, process 4242 running command, over table.
+func t3SessionScanner(t *testing.T, table []ProcessInfo, command string) *Scanner {
+	t.Helper()
+	scanner, stores := testScanner(t, noSQLite, fakeProcesses{alive: map[int]bool{4242: true}, table: table, args: map[int]string{4242: command}})
+	write(t, filepath.Join(stores.ClaudeDir, "projects", "-tmp-app", idSafari+".jsonl"), lines(
+		obj{"type": "user", "cwd": "/tmp/app", "entrypoint": "t3-code", "timestamp": "2026-11-07T08:00:00.000Z", "message": obj{"role": "user", "content": "Fix the build"}},
+	))
+	write(t, filepath.Join(stores.ClaudeDir, "sessions", "4242.json"), `{"pid":4242,"sessionId":"`+idSafari+`","kind":"interactive","entrypoint":"t3-code"}`)
+	scanner.Now = func() time.Time { return time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC) }
+	return scanner
+}
+
+const t3DrivenClaude = "claude --output-format stream-json --verbose --input-format stream-json --resume=" + idSafari + " --allowedTools=mcp__t3-code__*"
+
+func TestScan_ListsAT3CodeSessionThatRunsInATerminalAsATerminalRow(t *testing.T) {
+	scanner := t3SessionScanner(t, []ProcessInfo{
+		{PID: 400, PPID: 1, Command: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"},
+		{PID: 401, PPID: 400, TTY: "/dev/ttys004", Command: "/usr/bin/login"},
+		{PID: 4242, PPID: 401, TTY: "/dev/ttys004", Command: "claude"},
+	}, "claude")
+
+	c := byID(t, scanner.Scan(context.Background(), ScanOptions{}), idSafari)
+
+	want := Route{Kind: RouteFocus, Label: "Switch to Terminal", Command: "cd '/tmp/app' && claude --resume " + idSafari}
+	if c.App != AppCLI || c.t3 != nil || c.Open != want || c.State != StateActive {
+		t.Fatalf("a T3 Code session started in a terminal = %s", asJSON(t, c))
+	}
+	launcher := &fakeLauncher{focusOK: true}
+	reply := Open(context.Background(), c, scanner.Processes, launcher)
+	if !reply.Opened || reply.Message != "Switched to the Terminal tab that runs it." || !slices.Equal(launcher.calls, []string{"focus Terminal /dev/ttys004"}) {
+		t.Errorf("reply %s calls %v, want a switch to its tab", asJSON(t, reply), launcher.calls)
+	}
+}
+
+func TestScan_KeepsAT3CodeSessionOutsideAKnownTerminalAsAT3CodeRow(t *testing.T) {
+	t3App := ProcessInfo{PID: 300, PPID: 1, Command: "/Applications/T3 Code (Beta).app/Contents/MacOS/T3 Code (Beta)"}
+	for name, tc := range map[string]struct {
+		table   []ProcessInfo
+		command string
+	}{
+		"run by T3 Code":   {[]ProcessInfo{t3App, {PID: 4242, PPID: 300, Command: "claude"}}, t3DrivenClaude},
+		"not in the table": {nil, "claude"},
+		"on a tty no known app shows": {[]ProcessInfo{
+			t3App,
+			{PID: 500, PPID: 300, TTY: "/dev/ttys007", Command: "-zsh"},
+			{PID: 4242, PPID: 500, TTY: "/dev/ttys007", Command: "claude"},
+		}, "claude"},
+		"run by a T3 Code server started in a terminal tab": {[]ProcessInfo{
+			{PID: 400, PPID: 1, Command: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"},
+			{PID: 401, PPID: 400, TTY: "/dev/ttys004", Command: "/usr/bin/login"},
+			{PID: 402, PPID: 401, TTY: "/dev/ttys004", Command: "-zsh"},
+			{PID: 300, PPID: 402, TTY: "/dev/ttys004", Command: "t3"},
+			{PID: 301, PPID: 300, TTY: "/dev/ttys004", Command: "/bin/sh"},
+			{PID: 4242, PPID: 301, TTY: "/dev/ttys004", Command: "claude"},
+		}, t3DrivenClaude},
+		"command line unreadable": {[]ProcessInfo{
+			{PID: 400, PPID: 1, Command: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"},
+			{PID: 401, PPID: 400, TTY: "/dev/ttys004", Command: "/usr/bin/login"},
+			{PID: 4242, PPID: 401, TTY: "/dev/ttys004", Command: "claude"},
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := byID(t, t3SessionScanner(t, tc.table, tc.command).Scan(context.Background(), ScanOptions{}), idSafari)
+
+			if c.App != AppDesktop || c.Open != t3Route || c.t3 == nil || c.t3.process.PID != 4242 || c.process != nil {
+				t.Errorf("a T3 Code session outside a known terminal = %s", asJSON(t, c))
+			}
+		})
+	}
+}
+
+func TestT3Driven_ReadsTheInputFormat(t *testing.T) {
+	for command, want := range map[string]bool{
+		t3DrivenClaude:                       true,
+		"claude --input-format=stream-json":  true,
+		"claude --resume " + idSafari:        false,
+		"claude --output-format stream-json": false,
+	} {
+		if got := t3Driven(command); got != want {
+			t.Errorf("t3Driven(%q) = %v, want %v", command, got, want)
+		}
+	}
+}
+
 func TestEnvironmentValue_GivesNoneForANameSetTwice(t *testing.T) {
 	if value, ok := environmentValue([]string{"T3CODE_THREAD_ID=a", "T3CODE_THREAD_ID=b"}, t3ThreadVar); ok {
 		t.Errorf("a name set twice gave %q", value)
