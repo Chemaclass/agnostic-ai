@@ -393,3 +393,57 @@ func TestHookTrust_OnFailureChangesTheHash(t *testing.T) {
 		t.Error("onFailure block must change the trust hash")
 	}
 }
+
+func TestRuntimeHooksPath_LinkedWorktreeReadsTheMainCheckout(t *testing.T) {
+	testutil.HideUserGitSettings(t)
+	main := t.TempDir()
+	testutil.RunGit(t, main, "init", "-q")
+	testutil.RunGit(t, main, "commit", "-q", "--allow-empty", "-m", "init")
+	realMain, err := filepath.EvalSymlinks(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worktree := filepath.Join(t.TempDir(), "wt")
+	testutil.RunGit(t, main, "worktree", "add", "-q", "--detach", worktree)
+	clone := filepath.Join(t.TempDir(), "clone")
+	testutil.RunGit(t, main, "clone", "-q", main, clone)
+	bare := filepath.Join(t.TempDir(), "bare.git")
+	testutil.RunGit(t, main, "clone", "-q", "--bare", main, bare)
+	bareWorktree := filepath.Join(t.TempDir(), "bare-wt")
+	testutil.RunGit(t, bare, "worktree", "add", "-q", "--detach", bareWorktree)
+	// A bare repository named .git looks like a main checkout's Git folder.
+	project := t.TempDir()
+	testutil.RunGit(t, main, "clone", "-q", "--bare", main, filepath.Join(project, ".git"))
+	dotGitWorktree := filepath.Join(project, "main")
+	testutil.RunGit(t, filepath.Join(project, ".git"), "worktree", "add", "-q", "--detach", dotGitWorktree)
+	submodule := filepath.Join(t.TempDir(), "super")
+	testutil.RunGit(t, main, "clone", "-q", main, submodule)
+	testutil.RunGit(t, submodule, "-c", "protocol.file.allow=always", "submodule", "add", "-q", main, "sub")
+	broken := t.TempDir()
+	if err := os.WriteFile(filepath.Join(broken, ".git"), []byte("gitdir: "+filepath.Join(broken, "missing")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hooks := filepath.Join(".codex", "hooks.json")
+	cases := []struct{ name, path, want string }{
+		{"linked worktree", filepath.Join(worktree, hooks), filepath.Join(realMain, hooks)},
+		{"linked worktree folder", filepath.Join(worktree, "app", hooks), filepath.Join(realMain, "app", hooks)},
+		{"main checkout", filepath.Join(main, hooks), filepath.Join(main, hooks)},
+		{"separate clone", filepath.Join(clone, hooks), filepath.Join(clone, hooks)},
+		{"bare repository worktree", filepath.Join(bareWorktree, hooks), filepath.Join(bareWorktree, hooks)},
+		{"worktree of a bare repository named .git", filepath.Join(dotGitWorktree, hooks), filepath.Join(dotGitWorktree, hooks)},
+		{"submodule", filepath.Join(submodule, "sub", hooks), filepath.Join(submodule, "sub", hooks)},
+		{"Git lookup failure", filepath.Join(broken, hooks), filepath.Join(broken, hooks)},
+		{"outside Git", filepath.Join(t.TempDir(), hooks), ""},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			want := test.want
+			if want == "" {
+				want = test.path
+			}
+			if got := RuntimeHooksPath(test.path); got != want {
+				t.Errorf("RuntimeHooksPath(%s) = %s, want %s", test.path, got, want)
+			}
+		})
+	}
+}

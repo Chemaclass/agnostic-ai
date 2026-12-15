@@ -229,3 +229,101 @@ func TestDoctor_ReportsNullCodexHookGroupsInTextAndJSON(t *testing.T) {
 		})
 	}
 }
+
+// Codex reads a linked worktree's project hooks, and their trust, from the
+// main checkout (#5344).
+func TestCodexHookTrust_LinkedWorktreeUsesTheMainCheckout(t *testing.T) {
+	testutil.HideUserGitSettings(t)
+	hash := "sha256:e9d9cf155ba9ce2edebca3b635c99c5aa19d57db27499690a9f260388ada88fc"
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", home)
+	main := setupFixture(t)
+	writeFile(t, filepath.Join(main, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\n")
+	writeFile(t, filepath.Join(main, ".agnostic-ai/hooks/guard.yaml"), "event: PreToolUse\nmatcher: Bash\ncommand: guard-env\n")
+	testutil.RunGit(t, main, "init", "-q")
+	testutil.RunGit(t, main, "add", ".")
+	testutil.RunGit(t, main, "commit", "-q", "-m", "init")
+	worktree := filepath.Join(t.TempDir(), "wt")
+	testutil.RunGit(t, main, "worktree", "add", "-q", "--detach", worktree)
+	clone := filepath.Join(t.TempDir(), "clone")
+	testutil.RunGit(t, main, "clone", "-q", main, clone)
+	run := func(dir string, args ...string) (string, error) {
+		t.Helper()
+		testutil.Chdir(t, dir)
+		var output bytes.Buffer
+		root := NewRootCmd("test")
+		root.SetOut(&output)
+		root.SetErr(&output)
+		root.SetArgs(args)
+		err := root.Execute()
+		return output.String(), err
+	}
+	if out, err := run(main, "sync"); err != nil {
+		t.Fatalf("sync main: %v\n%s", err, out)
+	}
+	realMain, err := filepath.EvalSymlinks(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainHooks := filepath.Join(realMain, ".codex", "hooks.json")
+	// A body whose hash the test knows; Codex runs this file, not the worktree's.
+	writeFile(t, mainHooks, `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"guard-env"}]}]}}`)
+	trust := func(hash string) {
+		writeFile(t, filepath.Join(home, "config.toml"), fmt.Sprintf("[hooks.state.%q]\ntrusted_hash = %q\n", mainHooks+":pre_tool_use:0:0", hash))
+	}
+
+	// Before its first sync the worktree has no hooks file; Codex still
+	// runs the main checkout's.
+	trust("sha256:old")
+	out, err := run(worktree, "doctor", "-t", "codex")
+	if err == nil || !strings.Contains(out, "modified") || !strings.Contains(out, mainHooks) {
+		t.Errorf("doctor in an unsynced linked worktree missed the main checkout's modified hook: %v\n%s", err, out)
+	}
+	cfg, err := config.Load(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := overviewCodexTrustFindings(cfg); len(got) != 1 || !strings.Contains(got[0].Message, "modified") || got[0].Path != filepath.ToSlash(mainHooks) {
+		t.Errorf("overview in an unsynced linked worktree = %+v", got)
+	}
+
+	trust(hash)
+	out, err = run(worktree, "sync")
+	if err != nil {
+		t.Fatalf("sync worktree: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "review and trust") {
+		t.Errorf("sync in a linked worktree asked to trust the main checkout's trusted hook:\n%s", out)
+	}
+	if out, err := run(worktree, "doctor", "-t", "codex"); err != nil || strings.Contains(out, "untrusted") {
+		t.Errorf("doctor in a linked worktree: %v\n%s", err, out)
+	}
+
+	trust("sha256:old")
+	out, err = run(worktree, "doctor", "-t", "codex")
+	if err == nil || !strings.Contains(out, "modified") || !strings.Contains(out, mainHooks) || strings.Contains(out, worktree) {
+		t.Errorf("doctor in a linked worktree did not name the main checkout's modified hook: %v\n%s", err, out)
+	}
+
+	if err := os.Remove(mainHooks); err != nil {
+		t.Fatal(err)
+	}
+	out, err = run(worktree, "sync")
+	if err != nil || !strings.Contains(out, mainHooks) || !strings.Contains(out, "run sync in the main checkout") {
+		t.Errorf("sync in a linked worktree did not say the main checkout has no hooks file: %v\n%s", err, out)
+	}
+	out, err = run(worktree, "doctor", "-t", "codex")
+	if err == nil || !strings.Contains(out, "run sync in the main checkout") {
+		t.Errorf("doctor in a linked worktree did not say the main checkout has no hooks file: %v\n%s", err, out)
+	}
+
+	trust(hash)
+	if out, err := run(clone, "sync"); err != nil {
+		t.Fatalf("sync clone: %v\n%s", err, out)
+	}
+	out, err = run(clone, "doctor", "-t", "codex")
+	cloneHooks := filepath.Join(clone, ".codex", "hooks.json")
+	if err == nil || !strings.Contains(out, "untrusted") || !strings.Contains(out, cloneHooks) {
+		t.Errorf("a separate clone borrowed the main checkout's trust: %v\n%s", err, out)
+	}
+}
