@@ -5,7 +5,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"time"
 )
 
 // t3Thread marks a row T3 Code runs. process is the Claude Code process
@@ -29,7 +31,7 @@ var t3Environments = readEnvironments
 // no link, since T3 Code ignores one it cannot place, and no resume,
 // which would compete with the copy T3 Code runs.
 func openT3(ctx context.Context, c Conversation, processes Processes, launcher Launcher) OpenReply {
-	link, ok := t3Link(*c.t3, processes)
+	link, ok := t3Link(ctx, c, processes)
 	if !ok {
 		return OpenReply{Message: t3Unlinked}
 	}
@@ -37,7 +39,29 @@ func openT3(ctx context.Context, c Conversation, processes Processes, launcher L
 	return openLink(ctx, c, launcher)
 }
 
-func t3Link(thread t3Thread, processes Processes) (string, bool) {
+// t3Link reads the thread from the running process first, then from
+// T3 Code's own database, which also knows ended sessions and Codex
+// threads.
+func t3Link(ctx context.Context, c Conversation, processes Processes) (string, bool) {
+	home, ok := t3Home()
+	if !ok {
+		return "", false
+	}
+	environmentID, ok := t3EnvironmentID(home)
+	if !ok {
+		return "", false
+	}
+	threadID, ok := t3RunningThread(*c.t3, processes)
+	if !ok {
+		threadID, ok = t3StoredThread(ctx, c, home)
+	}
+	if !ok {
+		return "", false
+	}
+	return "t3code://threads/" + url.PathEscape(environmentID) + "/" + url.PathEscape(threadID), true
+}
+
+func t3RunningThread(thread t3Thread, processes Processes) (string, bool) {
 	pid := thread.process.PID
 	if pid <= 0 || !processes.Alive(pid, thread.process.ProcStart) {
 		return "", false
@@ -46,15 +70,62 @@ func t3Link(thread t3Thread, processes Processes) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	threadID, ok := environmentValue(environments[pid], t3ThreadVar)
-	if !ok {
+	return environmentValue(environments[pid], t3ThreadVar)
+}
+
+// t3Home is the folder T3 Code keeps its data in. T3CODE_HOME is read
+// from this server's environment, not T3 Code's, so it only helps when
+// both were started with it.
+func t3Home() (string, bool) {
+	if home := os.Getenv("T3CODE_HOME"); home != "" {
+		return home, true
+	}
+	userHome, err := os.UserHomeDir()
+	if err != nil {
 		return "", false
 	}
-	environmentID, ok := t3EnvironmentID()
-	if !ok {
+	return filepath.Join(userHome, ".t3"), true
+}
+
+var t3SQLite SQLiteQuery = RunSQLite
+
+// t3LookupTimeout bounds the database read, so a slow or locked
+// database delays the reply only briefly.
+const t3LookupTimeout = 2 * time.Second
+
+// t3Providers names each tool the way T3 Code's provider column does.
+var t3Providers = map[Tool]string{ToolClaude: "claudeAgent", ToolCodex: "codex"}
+
+// t3NativeID admits the session and thread ids that go into the query
+// as literals.
+var t3NativeID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+// t3StoredThread finds the thread in T3 Code's database that runs the
+// Claude session or Codex thread c. The database is T3 Code's private
+// state: any error, including a schema it no longer matches, gives no
+// thread.
+func t3StoredThread(ctx context.Context, c Conversation, home string) (string, bool) {
+	provider, ok := t3Providers[c.Tool]
+	if !ok || !t3NativeID.MatchString(c.ID) {
 		return "", false
 	}
-	return "t3code://threads/" + url.PathEscape(environmentID) + "/" + url.PathEscape(threadID), true
+	db := filepath.Join(home, "userdata", "statev2.sqlite")
+	if _, err := os.Stat(db); err != nil {
+		return "", false
+	}
+	query := "SELECT thread_id FROM orchestration_v2_projection_provider_threads" +
+		" WHERE provider = '" + provider + "' AND json_extract(payload_json, '$.nativeThreadRef.nativeId') = '" + c.ID + "'" +
+		" ORDER BY updated_at DESC LIMIT 1"
+	type row struct {
+		ThreadID string `json:"thread_id"`
+	}
+	ctx, cancel := context.WithTimeout(ctx, t3LookupTimeout)
+	defer cancel()
+	rows, err := queryRows[row](ctx, t3SQLite, db, query)
+	if err != nil || len(rows) == 0 || rows[0].ThreadID == "" {
+		return "", false
+	}
+	return rows[0].ThreadID, true
 }
 
 // moveTerminalT3Sessions turns each running T3 Code Claude row whose
@@ -109,16 +180,8 @@ func t3Driven(command string) bool {
 
 // t3EnvironmentID is the id T3 Code gives this machine, the first part
 // of a thread link.
-func t3EnvironmentID() (string, bool) {
-	home := os.Getenv("T3CODE_HOME")
-	if home == "" {
-		userHome, err := os.UserHomeDir()
-		if err != nil {
-			return "", false
-		}
-		home = filepath.Join(userHome, ".t3")
-	}
-	raw, err := os.ReadFile(filepath.Join(home, "userdata", "environment-id"))
+func t3EnvironmentID(dir string) (string, bool) {
+	raw, err := os.ReadFile(filepath.Join(dir, "userdata", "environment-id"))
 	id := strings.TrimSpace(string(raw))
 	return id, err == nil && id != ""
 }

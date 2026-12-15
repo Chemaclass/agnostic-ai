@@ -3,6 +3,8 @@ package conversations
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -11,7 +13,7 @@ import (
 
 const t3EnvironmentFixture = "11111111-2222-4333-8444-555555555555"
 
-func withT3(t *testing.T, environmentID string, environments map[int][]string, err error) {
+func withT3(t *testing.T, environmentID string, environments map[int][]string, err error) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("T3CODE_HOME", home)
@@ -21,6 +23,95 @@ func withT3(t *testing.T, environmentID string, environments map[int][]string, e
 	saved := t3Environments
 	t3Environments = func([]int) (map[int][]string, error) { return environments, err }
 	t.Cleanup(func() { t3Environments = saved })
+	return home
+}
+
+const t3ProviderThreads = "CREATE TABLE orchestration_v2_projection_provider_threads (provider_thread_id TEXT PRIMARY KEY, thread_id TEXT, owner_node_id TEXT, provider TEXT NOT NULL, provider_session_id TEXT, status TEXT, first_run_ordinal INTEGER, last_run_ordinal INTEGER, updated_at TEXT, payload_json TEXT, driver TEXT, provider_instance_id TEXT);"
+
+// t3Database writes T3 Code's database under home with the sqlite3
+// command, running script after schema.
+func t3Database(t *testing.T, home, schema, script string) {
+	t.Helper()
+	if _, err := exec.LookPath("sqlite3"); err != nil {
+		t.Skip("sqlite3 is not installed")
+	}
+	db := filepath.Join(home, "userdata", "statev2.sqlite")
+	if err := os.MkdirAll(filepath.Dir(db), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("sqlite3", db, schema+script).CombinedOutput(); err != nil {
+		t.Fatalf("create: %v %s", err, out)
+	}
+}
+
+// t3ProviderThread is a row of T3 Code's provider thread table that
+// ties nativeID to threadID.
+func t3ProviderThread(provider, nativeID, threadID, updatedAt string) string {
+	payload := `{"appThreadId":"` + threadID + `","nativeThreadRef":{"driver":"` + provider + `","nativeId":"` + nativeID + `","strength":"strong"}}`
+	return "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, updated_at, payload_json) VALUES ('" +
+		provider + ":" + threadID + "', '" + threadID + "', '" + provider + "', '" + updatedAt + "', '" + payload + "');"
+}
+
+func TestOpen_LinksTheT3CodeThreadItsDatabaseNames(t *testing.T) {
+	rows := t3ProviderThread("claudeAgent", idSafari, "thread-old", "2026-12-15T08:00:00.000Z") +
+		t3ProviderThread("claudeAgent", idSafari, "thread:a%b", "2026-12-15T09:00:00.000Z") +
+		t3ProviderThread("codex", idCache, "codex-thread", "2026-12-15T09:00:00.000Z")
+	for name, tc := range map[string]struct {
+		row  Conversation
+		want string
+	}{
+		"ended Claude session": {t3Row(ToolClaude, 0), "thread:a%25b"},
+		"Codex thread":         {Conversation{Tool: ToolCodex, App: AppDesktop, ID: idCache, Folder: "/tmp/app", Open: t3Route, t3: &t3Thread{}}, "codex-thread"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := withT3(t, "env/1", nil, nil)
+			t3Database(t, home, t3ProviderThreads, rows)
+			launcher := &fakeLauncher{}
+
+			reply := Open(context.Background(), tc.row, fakeProcesses{}, launcher)
+
+			want := "link t3code://threads/env%2F1/" + tc.want
+			if !reply.Opened || !slices.Equal(launcher.calls, []string{want}) {
+				t.Errorf("reply %s calls %v, want the call %q", asJSON(t, reply), launcher.calls, want)
+			}
+		})
+	}
+}
+
+func TestOpen_PrefersTheT3CodeThreadARunningSessionNames(t *testing.T) {
+	home := withT3(t, t3EnvironmentFixture, map[int][]string{4242: {"T3CODE_THREAD_ID=thread-live"}}, nil)
+	t3Database(t, home, t3ProviderThreads, t3ProviderThread("claudeAgent", idSafari, "thread-stored", "2026-12-15T09:00:00.000Z"))
+	launcher := &fakeLauncher{}
+
+	Open(context.Background(), t3Row(ToolClaude, 4242), fakeProcesses{alive: map[int]bool{4242: true}}, launcher)
+
+	if want := "link t3code://threads/" + t3EnvironmentFixture + "/thread-live"; !slices.Equal(launcher.calls, []string{want}) {
+		t.Errorf("calls %v, want %q", launcher.calls, want)
+	}
+}
+
+func TestOpen_RepliesWithoutALinkWhenT3CodesDatabaseCannotTell(t *testing.T) {
+	for name, tc := range map[string]struct {
+		schema string
+		rows   string
+	}{
+		"unknown schema":     {"CREATE TABLE orchestration_v2_projection_provider_threads (id TEXT, thread TEXT);", "INSERT INTO orchestration_v2_projection_provider_threads VALUES ('" + idSafari + "', 'thread-1');"},
+		"no table":           {"CREATE TABLE other (id TEXT);", ""},
+		"another tool's row": {t3ProviderThreads, t3ProviderThread("codex", idSafari, "thread-1", "2026-12-15T09:00:00.000Z")},
+		"bad payload":        {t3ProviderThreads, "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, provider, payload_json) VALUES ('p', 'thread-1', 'claudeAgent', 'not json');"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := withT3(t, t3EnvironmentFixture, nil, nil)
+			t3Database(t, home, tc.schema, tc.rows)
+			launcher := &fakeLauncher{}
+
+			reply := Open(context.Background(), t3Row(ToolClaude, 0), fakeProcesses{}, launcher)
+
+			if reply.Opened || reply.Message != t3Unlinked || len(launcher.calls) != 0 {
+				t.Errorf("reply %s calls %v", asJSON(t, reply), launcher.calls)
+			}
+		})
+	}
 }
 
 func t3Row(tool Tool, pid int) Conversation {
