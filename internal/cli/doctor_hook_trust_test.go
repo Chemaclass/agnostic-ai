@@ -271,9 +271,24 @@ func TestCodexHookTrust_LinkedWorktreeUsesTheMainCheckout(t *testing.T) {
 	trust := func(hash string) {
 		writeFile(t, filepath.Join(home, "config.toml"), fmt.Sprintf("[hooks.state.%q]\ntrusted_hash = %q\n", mainHooks+":pre_tool_use:0:0", hash))
 	}
-	trust(hash)
 
-	out, err := run(worktree, "sync")
+	// Before its first sync the worktree has no hooks file; Codex still
+	// runs the main checkout's.
+	trust("sha256:old")
+	out, err := run(worktree, "doctor", "-t", "codex")
+	if err == nil || !strings.Contains(out, "modified") || !strings.Contains(out, mainHooks) {
+		t.Errorf("doctor in an unsynced linked worktree missed the main checkout's modified hook: %v\n%s", err, out)
+	}
+	cfg, err := config.Load(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := overviewCodexTrustFindings(cfg); len(got) != 1 || !strings.Contains(got[0].Message, "modified") || got[0].Path != filepath.ToSlash(mainHooks) {
+		t.Errorf("overview in an unsynced linked worktree = %+v", got)
+	}
+
+	trust(hash)
+	out, err = run(worktree, "sync")
 	if err != nil {
 		t.Fatalf("sync worktree: %v\n%s", err, out)
 	}
