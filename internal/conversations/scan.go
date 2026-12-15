@@ -695,6 +695,7 @@ func (s *Scanner) readAll(ctx context.Context, opts ScanOptions) (results []sour
 	claude, processErr := s.scanClaude(ctx, opts)
 	claude = readAt(at, claude)
 	if processErr == nil {
+		moveTerminalT3Sessions(claude.conversations, readTable, s.Processes.Args)
 		showStoppableSessions(claude.conversations, readTable)
 	}
 	claudeCloud, claudeNote := s.cloudRows(ctx, opts, ToolClaude, s.Cloud)

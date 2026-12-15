@@ -536,18 +536,13 @@ func isClaudePTYHostArgs(args string) bool {
 // Claude Code background session. A Codex thread the app-server daemon
 // holds shows in a terminal client, which is looked for.
 func (s *Scanner) placeLive(results []sourceResult, readTable func() ([]ProcessInfo, error)) {
-	var live, liveHelpers, t3Shells []*Conversation
+	var live, liveHelpers []*Conversation
 	var threads []threadStart
 	for r := range results {
 		for i := range results[r].conversations {
 			c := &results[r].conversations[i]
 			if c.Open.Kind == RouteFocus && c.process != nil && c.process.PID > 0 {
 				live = append(live, c)
-			}
-			// A claude started in a shell that T3 Code opened inherits its
-			// entrypoint, yet runs in that shell's terminal.
-			if c.Tool == ToolClaude && c.t3 != nil && c.Live && c.t3.process.PID > 0 {
-				t3Shells = append(t3Shells, c)
 			}
 			if c.Tool == ToolCodex && c.App == AppCLI && c.StartedAt != "" {
 				threads = append(threads, threadStart{id: c.ID, created: c.StartedAt, folder: c.Folder, live: c.Live, unknown: c.liveUnknown})
@@ -561,14 +556,8 @@ func (s *Scanner) placeLive(results []sourceResult, readTable func() ([]ProcessI
 		}
 	}
 	tabs := s.rememberedTabs()
-	if len(live) > 0 || len(liveHelpers) > 0 || len(t3Shells) > 0 {
+	if len(live) > 0 || len(liveHelpers) > 0 {
 		if table, err := readTable(); err == nil {
-			for _, c := range t3Shells {
-				if host, _ := hostOf(table, c.t3.process.PID); host.TTY != "" {
-					claudeTerminalRoute(c, c.t3.process)
-					live = append(live, c)
-				}
-			}
 			seen := map[string]terminalHost{}
 			clients := newCodexClients(table, threads, s.Processes)
 			for _, c := range live {

@@ -57,6 +57,56 @@ func t3Link(thread t3Thread, processes Processes) (string, bool) {
 	return "t3code://threads/" + url.PathEscape(environmentID) + "/" + url.PathEscape(threadID), true
 }
 
+// moveTerminalT3Sessions turns each running T3 Code Claude row whose
+// process runs in a known terminal app, and is not the copy T3 Code
+// drives itself, into a terminal row. It reads the scan's one process
+// table and the command lines of those rows only, in one call.
+func moveTerminalT3Sessions(rows []Conversation, readTable func() ([]ProcessInfo, error), args func(pids []int) map[int]string) {
+	var candidates []*Conversation
+	var table []ProcessInfo
+	for i := range rows {
+		c := &rows[i]
+		if c.Tool != ToolClaude || c.t3 == nil || !c.Live || c.t3.process.PID <= 0 {
+			continue
+		}
+		if table == nil {
+			var err error
+			if table, err = readTable(); err != nil || len(table) == 0 {
+				return
+			}
+		}
+		if _, ok := hostOf(table, c.t3.process.PID); ok {
+			candidates = append(candidates, c)
+		}
+	}
+	if len(candidates) == 0 {
+		return
+	}
+	pids := make([]int, len(candidates))
+	for i, c := range candidates {
+		pids[i] = c.t3.process.PID
+	}
+	commands := args(pids)
+	for _, c := range candidates {
+		if command := commands[c.t3.process.PID]; command != "" && !t3Driven(command) {
+			claudeTerminalRoute(c, c.t3.process)
+		}
+	}
+}
+
+// t3Driven reports whether command is a claude T3 Code drives: it takes
+// its input as stream-json, which a person in a terminal never types. A
+// T3 server started from a terminal tab passes that tab's tty to it.
+func t3Driven(command string) bool {
+	fields := strings.Fields(command)
+	for i, field := range fields {
+		if field == "--input-format=stream-json" || (field == "--input-format" && i+1 < len(fields) && fields[i+1] == "stream-json") {
+			return true
+		}
+	}
+	return false
+}
+
 // t3EnvironmentID is the id T3 Code gives this machine, the first part
 // of a thread link.
 func t3EnvironmentID() (string, bool) {
