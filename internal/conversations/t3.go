@@ -78,7 +78,9 @@ func t3RunningThread(thread t3Thread, processes Processes) (string, bool) {
 // both were started with it.
 func t3Home() (string, bool) {
 	if home := os.Getenv("T3CODE_HOME"); home != "" {
-		return home, true
+		// A relative path would not survive the file: URI sqlite3 opens.
+		abs, err := filepath.Abs(home)
+		return abs, err == nil
 	}
 	userHome, err := os.UserHomeDir()
 	if err != nil {
@@ -93,19 +95,21 @@ var t3SQLite SQLiteQuery = RunSQLite
 // database delays the reply only briefly.
 const t3LookupTimeout = 2 * time.Second
 
-// t3Providers names each tool the way T3 Code's provider column does.
-var t3Providers = map[Tool]string{ToolClaude: "claudeAgent", ToolCodex: "codex"}
+// t3Drivers names each tool the way T3 Code's driver column does. The
+// provider column holds an instance id a person can name, such as
+// claude-work.
+var t3Drivers = map[Tool]string{ToolClaude: "claudeAgent", ToolCodex: "codex"}
 
 // t3NativeID admits the session and thread ids that go into the query
 // as literals.
 var t3NativeID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 
 // t3StoredThread finds the thread in T3 Code's database that runs the
-// Claude session or Codex thread c. The database is T3 Code's private
-// state: any error, including a schema it no longer matches, gives no
-// thread.
+// Claude session or Codex thread c, skipping a thread deleted in T3
+// Code. The database is T3 Code's private state: any error, including
+// a schema it no longer matches, gives no thread.
 func t3StoredThread(ctx context.Context, c Conversation, home string) (string, bool) {
-	provider, ok := t3Providers[c.Tool]
+	driver, ok := t3Drivers[c.Tool]
 	if !ok || !t3NativeID.MatchString(c.ID) {
 		return "", false
 	}
@@ -113,9 +117,12 @@ func t3StoredThread(ctx context.Context, c Conversation, home string) (string, b
 	if _, err := os.Stat(db); err != nil {
 		return "", false
 	}
-	query := "SELECT thread_id FROM orchestration_v2_projection_provider_threads" +
-		" WHERE provider = '" + provider + "' AND json_extract(payload_json, '$.nativeThreadRef.nativeId') = '" + c.ID + "'" +
-		" ORDER BY updated_at DESC LIMIT 1"
+	query := "SELECT pt.thread_id FROM orchestration_v2_projection_provider_threads AS pt" +
+		" JOIN orchestration_v2_projection_threads AS t ON t.thread_id = pt.thread_id" +
+		" WHERE t.deleted_at IS NULL" +
+		" AND COALESCE(pt.driver, json_extract(pt.payload_json, '$.nativeThreadRef.driver')) = '" + driver + "'" +
+		" AND json_extract(pt.payload_json, '$.nativeThreadRef.nativeId') = '" + c.ID + "'" +
+		" ORDER BY pt.updated_at DESC LIMIT 1"
 	type row struct {
 		ThreadID string `json:"thread_id"`
 	}
