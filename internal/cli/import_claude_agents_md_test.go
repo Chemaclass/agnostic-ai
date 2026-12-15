@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -18,7 +19,7 @@ func syncFencedClaudeBlock(t *testing.T, source string) (string, *bytes.Buffer) 
 	testutil.Chdir(t, dir)
 	buf := captureSummary(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex]\n")
-	writeFile(t, filepath.Join(dir, AgnosticMainFile), source)
+	writeFile(t, filepath.Join(dir, importer.AgnosticMainFile), source)
 	if err := runSync(t); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
@@ -49,7 +50,7 @@ func TestImportFromClaude_NoWarnRightAfterSyncWithFencedClaudeBlock(t *testing.T
 			if !strings.Contains(out, "AGNOSTIC_AI.md unchanged (it already holds what AGENTS.md and CLAUDE.md say)") {
 				t.Errorf("expected the unchanged line, got:\n%s", out)
 			}
-			if got := readFile(t, filepath.Join(dir, AgnosticMainFile)); got != source {
+			if got := readFile(t, filepath.Join(dir, importer.AgnosticMainFile)); got != source {
 				t.Errorf("AGNOSTIC_AI.md changed:\n%s", got)
 			}
 		})
@@ -64,7 +65,7 @@ func TestImportFromClaude_NoWarnRightAfterSyncWhenAgentsMDCarriesARule(t *testin
 	testutil.Chdir(t, dir)
 	buf := captureSummary(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex]\n")
-	writeFile(t, filepath.Join(dir, AgnosticMainFile), source)
+	writeFile(t, filepath.Join(dir, importer.AgnosticMainFile), source)
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "style.md"), "---\nname: style\ndescription: Style rule\n---\n\nUse tabs.\n")
 	if err := runSync(t); err != nil {
 		t.Fatalf("sync: %v", err)
@@ -81,7 +82,7 @@ func TestImportFromClaude_NoWarnRightAfterSyncWhenAgentsMDCarriesARule(t *testin
 	if out := buf.String(); strings.Contains(out, companionSyncWarning) {
 		t.Errorf("clean sync must not warn, got:\n%s", out)
 	}
-	if got := readFile(t, filepath.Join(dir, AgnosticMainFile)); got != source {
+	if got := readFile(t, filepath.Join(dir, importer.AgnosticMainFile)); got != source {
 		t.Errorf("AGNOSTIC_AI.md changed:\n%s", got)
 	}
 }
@@ -107,7 +108,7 @@ func TestImportFromClaude_WarnsWhenCompanionClaudeTextEdited(t *testing.T) {
 	if !strings.Contains(buf.String(), "! CLAUDE.md differs") || strings.Contains(buf.String(), "AGENTS.md") {
 		t.Errorf("expected the warning to name only CLAUDE.md, got:\n%s", buf.String())
 	}
-	if got := readFile(t, filepath.Join(dir, AgnosticMainFile)); got != source {
+	if got := readFile(t, filepath.Join(dir, importer.AgnosticMainFile)); got != source {
 		t.Errorf("AGNOSTIC_AI.md changed:\n%s", got)
 	}
 }
@@ -125,7 +126,7 @@ func TestImportFromClaude_WarningNamesAgentsMDWhenOnlyItWasEdited(t *testing.T) 
 	if !strings.Contains(buf.String(), "! AGENTS.md differs from what sync renders") || strings.Contains(buf.String(), "! CLAUDE.md differs") {
 		t.Errorf("expected the warning to name AGENTS.md, got:\n%s", buf.String())
 	}
-	if got := readFile(t, filepath.Join(dir, AgnosticMainFile)); got != source {
+	if got := readFile(t, filepath.Join(dir, importer.AgnosticMainFile)); got != source {
 		t.Errorf("AGNOSTIC_AI.md changed:\n%s", got)
 	}
 }
@@ -145,7 +146,7 @@ func TestImportFromClaude_WarningNamesBothWhenBothEdited(t *testing.T) {
 	if !strings.Contains(buf.String(), "! AGENTS.md and CLAUDE.md differs") {
 		t.Errorf("expected the warning to name both files, got:\n%s", buf.String())
 	}
-	if got := readFile(t, filepath.Join(dir, AgnosticMainFile)); got != source {
+	if got := readFile(t, filepath.Join(dir, importer.AgnosticMainFile)); got != source {
 		t.Errorf("AGNOSTIC_AI.md changed:\n%s", got)
 	}
 }

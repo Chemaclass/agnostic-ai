@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -120,11 +121,11 @@ func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	if os.Getenv("AGNOSTIC_AI_TEST_HELD_WARNER") == "1" {
 		testutil.TempCwd(t)
 		out := defaultOutput()
-		run := func(access ImportPreviewAccess) error {
+		run := func(access importer.ImportPreviewAccess) error {
 			quietOutput(access.Run.Out).Notes.Warnf("quiet warning\n")
 			return nil
 		}
-		err := RunGuardedImport(false, ImportOverwriteRemedy, run, NewImportPreviewAccess(nil, out, projectfs.Access{}), out)
+		err := importer.RunGuardedImport(false, importer.ImportOverwriteRemedy, run, importer.NewImportPreviewAccess(nil, out, projectfs.Access{}), out)
 		if err != nil {
 			t.Fatal(err)
 		}

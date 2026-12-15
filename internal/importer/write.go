@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"bytes"
@@ -24,7 +24,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-type ImportRunOutput = runout.Output[*adapters.Notes]
+type Output = runout.Output[*adapters.Notes]
 
 type Importer struct {
 	Files  projectfs.Access
@@ -54,11 +54,11 @@ func (im Importer) withGuardScope(guards importGuardScope) Importer {
 }
 
 type ImportRun struct {
-	Host        ImportHost
+	Host        Host
 	Recorder    *ImportRecorder
 	transaction *importTransaction
 	summaries   *importSummaryHold
-	Out         ImportRunOutput
+	Out         Output
 	nextSteps   *ImportNextSteps
 	// Stdout and stderr take what the importers print outside the run's
 	// log. A run that holds its output points them at its hold.
@@ -107,15 +107,15 @@ func (im Importer) transaction() *importTransaction {
 	return im.Run.transaction
 }
 
-func (im *Importer) output() ImportRunOutput {
+func (im *Importer) output() Output {
 	if im.Run != nil && im.Run.Out.Out != nil {
 		return im.Run.Out
 	}
 	stdout, stderr := importProcessStreams()
-	return ImportRunOutput{Verbosity: runout.LevelDefault, Out: stdout, Err: stderr, Notes: adapters.NewNotes(stderr)}
+	return Output{Verbosity: runout.LevelDefault, Out: stdout, Err: stderr, Notes: adapters.NewNotes(stderr)}
 }
 
-func (im Importer) HostForImport() ImportHost {
+func (im Importer) HostForImport() Host {
 	if im.Run == nil {
 		return missingImportHost{}
 	}

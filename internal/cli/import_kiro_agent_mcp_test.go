@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -39,7 +40,7 @@ func TestImportKiro_AgentServersMissingFromProjectFileMoveUnderXKiro(t *testing.
 	testutil.Chdir(t, dir)
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
-	writeFile(t, filepath.Join(dir, KiroMCPFile), `{"mcpServers":{"db":{"command":"db-mcp"}}}`)
+	writeFile(t, filepath.Join(dir, importer.KiroMCPFile), `{"mcpServers":{"db":{"command":"db-mcp"}}}`)
 	writeFile(t, filepath.Join(dir, ".kiro/agents", "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  db:\n    command: db-mcp\n  local:\n    command: local-mcp\n    timeout: 5000\n---\n\nReview code.\n")
 
 	execCLI(t, "import", "kiro")
@@ -64,7 +65,7 @@ func TestImportKiro_AgentServerTimeoutsKeepTheMapUnderXKiro(t *testing.T) {
 			testutil.Chdir(t, dir)
 			silence(t)
 			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
-			writeFile(t, filepath.Join(dir, KiroMCPFile), `{"mcpServers":{"db":{"command":"db-mcp","`+key+`":5000}}}`)
+			writeFile(t, filepath.Join(dir, importer.KiroMCPFile), `{"mcpServers":{"db":{"command":"db-mcp","`+key+`":5000}}}`)
 			writeFile(t, filepath.Join(dir, ".kiro/agents", "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  db:\n    command: db-mcp\n    "+key+": 5000\n---\n\nReview code.\n")
 
 			execCLI(t, "import", "kiro")
@@ -164,7 +165,7 @@ func TestImportKiro_ProjectServerWithOAuthSecretIsLeftOut(t *testing.T) {
 	log := captureLog(t)
 	const secret = "ghp_AAAAbbbbCCCC9999"
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
-	writeFile(t, filepath.Join(dir, KiroMCPFile), `{"mcpServers":{"gh":{"url":"https://gh.example/mcp","oauth":{"clientId":"app","clientSecret":"`+secret+`"}},"db":{"command":"db-mcp"}}}`)
+	writeFile(t, filepath.Join(dir, importer.KiroMCPFile), `{"mcpServers":{"gh":{"url":"https://gh.example/mcp","oauth":{"clientId":"app","clientSecret":"`+secret+`"}},"db":{"command":"db-mcp"}}}`)
 	writeFile(t, filepath.Join(dir, ".kiro/agents", "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  gh:\n    url: https://gh.example/mcp\n    oauth:\n      clientId: app\n      clientSecret: "+secret+"\n---\n\nReview code.\n")
 
 	execCLI(t, "import", "kiro")

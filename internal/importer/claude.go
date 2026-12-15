@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"errors"
@@ -477,7 +477,7 @@ func (im Importer) loadProjectForComparison(root string) (*config.Config, spec.B
 	return im.HostForImport().LoadProject(root, ImportProjectLoad{Files: im.Files, Load: load, Out: out, Warnings: stderr})
 }
 
-func renderedViewIsWithAccess(host ImportHost, cfg *config.Config, bundle spec.Bundle, srcName, source, body string, access projectfs.Access) bool {
+func renderedViewIsWithAccess(host Host, cfg *config.Config, bundle spec.Bundle, srcName, source, body string, access projectfs.Access) bool {
 	files, err := host.EntryPoints(access, cfg, bundle, cfg.Targets, source)
 	if err != nil {
 		return false

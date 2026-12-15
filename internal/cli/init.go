@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -118,7 +119,7 @@ func newInitCmd() *cobra.Command {
 			// Checked up front like the preset: the import runs after the
 			// scaffold, and a typo there left a project the corrected
 			// run then refused as already existing.
-			if flags.fromCLI != "" && flags.fromCLI != "all" && !IsKnownImportSource(flags.fromCLI) {
+			if flags.fromCLI != "" && flags.fromCLI != "all" && !importer.IsKnownImportSource(flags.fromCLI) {
 				return errs.Coded(errs.CodeImportFileUnknown,
 					"unknown source: %q (supported: %s, all)", flags.fromCLI, importSources())
 			}
@@ -234,7 +235,7 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	// The scaffold writes agnostic-ai.yaml, so only the personal file can
 	// name a source folder the import that follows writes into.
 	if flags.fromCLI != "" {
-		if err := CheckLocalSourceFolders("."); err != nil {
+		if err := importer.CheckLocalSourceFolders("."); err != nil {
 			return err
 		}
 	}
@@ -290,20 +291,20 @@ func (flags *initFlags) importAfterInit(cmd *cobra.Command, opts scaffoldOptions
 	if err != nil {
 		return fmt.Errorf("load config after init: %w", err)
 	}
-	run := func(access ImportPreviewAccess) error {
+	run := func(access importer.ImportPreviewAccess) error {
 		im := access.Importer().WithImportTree(".")
-		return im.WithImportViewGuard(".", access, func(im Importer) error {
-			return im.WithLocalImportGuard(".", cfg, func(im Importer) error {
+		return im.WithImportViewGuard(".", access, func(im importer.Importer) error {
+			return im.WithLocalImportGuard(".", cfg, func(im importer.Importer) error {
 				return runImportWithImporter(im, ".", flags.fromCLI, cfg)
 			})
 		})
 	}
-	steps := &ImportNextSteps{}
+	steps := &importer.ImportNextSteps{}
 	out := outputFor(cmd)
-	access := NewImportPreviewAccess(&cliImportHost{requirements: requirementsFor(cmd)}, out, cliImportFiles())
+	access := importer.NewImportPreviewAccess(&cliImportHost{requirements: requirementsFor(cmd)}, out, cliImportFiles())
 	access.NextSteps = steps
-	if err := RunGuardedImport(false, func([]string) string {
-		return ImportOverwriteRemedy([]string{flags.fromCLI})
+	if err := importer.RunGuardedImport(false, func([]string) string {
+		return importer.ImportOverwriteRemedy([]string{flags.fromCLI})
 	}, run, access, out); err != nil {
 		return err
 	}
@@ -311,7 +312,7 @@ func (flags *initFlags) importAfterInit(cmd *cobra.Command, opts scaffoldOptions
 	// that found no tool config prints none, so print them here:
 	// a successful init always ends with one block.
 	if !steps.Printed && outputFor(cmd).Verbosity >= levelDefault {
-		im := Importer{Run: &ImportRun{Out: defaultOutput()}}
+		im := importer.Importer{Run: &importer.ImportRun{Out: defaultOutput()}}
 		im.PrintImportNextSteps(".")
 	}
 	return nil
@@ -375,9 +376,9 @@ func fallbackInitTargets(stderr io.Writer, targets []string, kind string, output
 	_, _ = fmt.Fprintf(stderr,
 		"no target list piped; enabled %d %s %s: %s (pass --all, or pipe \"claude,codex\")\n",
 		len(targets), kind, noun, strings.Join(targets, ", "))
-	if !slices.Contains(targets, "codex") && regularFileInside(".", ClaudeAgentsMainFile) {
+	if !slices.Contains(targets, "codex") && regularFileInside(".", importer.ClaudeAgentsMainFile) {
 		_, _ = fmt.Fprintf(stderr, "  hint: %s exists; enable codex so sync manages it (pipe %q)\n",
-			ClaudeAgentsMainFile, strings.Join(append(slices.Clone(targets), "codex"), ","))
+			importer.ClaudeAgentsMainFile, strings.Join(append(slices.Clone(targets), "codex"), ","))
 	}
 	return targets
 }
@@ -390,9 +391,9 @@ func offerExistingImport(root string, terminal bool, confirm func(sources []stri
 	if !terminal {
 		return "", nil
 	}
-	sources, _ := DetectImportSources(root)
-	if len(sources) == 0 && regularFileInside(root, filepath.Join(root, ClaudeAgentsMainFile)) {
-		sources = []string{ClaudeAgentsMainFile}
+	sources, _ := importer.DetectImportSources(root)
+	if len(sources) == 0 && regularFileInside(root, filepath.Join(root, importer.ClaudeAgentsMainFile)) {
+		sources = []string{importer.ClaudeAgentsMainFile}
 	}
 	if len(sources) == 0 {
 		return "", nil

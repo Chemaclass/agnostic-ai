@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -104,7 +105,7 @@ func TestImportKimi_HookIdentityIncludesTextOutsideUserMarkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "kimi-" + adapters.ContentSum(string(whole))
-	if got := KimiHookIdentity(record); got != want {
+	if got := importer.KimiHookIdentity(record); got != want {
 		t.Errorf("hook identity = %q, want the sum of the whole record %q", got, want)
 	}
 }

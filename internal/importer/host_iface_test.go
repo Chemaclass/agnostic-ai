@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"reflect"
@@ -6,7 +6,7 @@ import (
 )
 
 func TestImportHost_HasAtMostTwelveMethods(t *testing.T) {
-	if count := reflect.TypeFor[ImportHost]().NumMethod(); count > 12 {
+	if count := reflect.TypeFor[Host]().NumMethod(); count > 12 {
 		t.Errorf("import host has %d methods, want at most 12", count)
 	}
 }

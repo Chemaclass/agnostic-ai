@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"bytes"
@@ -27,7 +27,7 @@ type importViewGuard struct {
 	access       projectfs.Access
 	source       string
 	Files        map[string]*importViewFile
-	appliedPacks ImportAppliedPacksView
+	appliedPacks AppliedPacks
 	// nextSteps prints the post-import guidance once the guard has
 	// settled, so it reports the specs as the run leaves them.
 	nextSteps func(Importer)
@@ -657,7 +657,7 @@ func importViewSpecDirs(root string, files projectfs.Access) []string {
 // importToolView answers, from the ledger the last sync wrote, whether a
 // tool's files still hold what sync put there.
 type importToolView struct {
-	host     ImportHost
+	host     Host
 	files    projectfs.Access
 	cfg      *config.Config
 	mcpRoot  string

@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 )
 
@@ -33,7 +34,7 @@ func overviewTools(root string, userLevel bool) overview.ToolCatalog {
 	}
 	supported := h.supportedTargetNames()
 	items := make([]overview.ToolChoice, 0, len(supported))
-	for _, choice := range AllTargets {
+	for _, choice := range importer.AllTargets {
 		if !slices.Contains(supported, choice.Name) {
 			continue
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -52,7 +53,7 @@ func reportDivergentHookScripts(cmd *cobra.Command, root string) (bool, error) {
 		}
 		cmd.Println("      consolidate by moving the agreed body to")
 		cmd.Printf("      %s/%s and deleting the per-tool copies,\n",
-			AgnosticScriptsDir, d.Script)
+			importer.AgnosticScriptsDir, d.Script)
 		cmd.Println("      or document the intentional divergence in a sibling note.")
 	}
 	if len(divergent) == 0 {
@@ -73,7 +74,7 @@ type divergentHookScript struct {
 // root whose bodies differ across tools. captured reports whether any
 // per-tool script exists at all.
 func collectDivergentHookScripts(root string) (divergent []divergentHookScript, captured bool, err error) {
-	variants, err := collectHookScriptVariants(root, filepath.Join(root, AgnosticScriptsDir))
+	variants, err := collectHookScriptVariants(root, filepath.Join(root, importer.AgnosticScriptsDir))
 	if err != nil {
 		return nil, false, err
 	}

@@ -10,6 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -126,10 +127,10 @@ func TestImportCrush_RoundTripFixedPoint(t *testing.T) {
 // known source, but a typo near it still fails fast in a multi-source
 // import.
 func TestImportCrush_KnownSourceWiredIn(t *testing.T) {
-	if !IsKnownImportSource("crush") {
+	if !importer.IsKnownImportSource("crush") {
 		t.Error("crush should be a known import source")
 	}
-	if !IsKnownImportSource("kiro") {
+	if !importer.IsKnownImportSource("kiro") {
 		t.Error("kiro should be a known import source")
 	}
 	sources := importSources()

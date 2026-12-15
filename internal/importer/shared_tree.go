@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"bytes"
@@ -183,7 +183,7 @@ type skillFolderClaim struct {
 // is kept and the real folder sits in a scope, as when a project links
 // `.cursor/skills/<name>` to `<dir>/.cursor/skills/<name>`, the scope is
 // recorded so the spec keeps the skill in that workspace too.
-func (c skillFolderClaims) claim(root, entry, src, dst, scope string, out ImportRunOutput) bool {
+func (c skillFolderClaims) claim(root, entry, src, dst, scope string, out Output) bool {
 	if c == nil {
 		return true
 	}

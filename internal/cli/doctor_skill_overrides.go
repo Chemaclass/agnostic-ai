@@ -25,6 +25,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -219,7 +220,7 @@ func claudeSyncedSkills(cfg *config.Config, bundle spec.Bundle) map[string]strin
 // claudeWritesSkill is false for a skill whose generated file is under
 // sync.unmanaged.
 func claudeWritesSkill(cfg *config.Config, skill spec.Entry) bool {
-	return !cfg.IsUnmanaged(filepath.Join(ClaudeLayoutFor(cfg).Skills, skill.Name, "SKILL.md"))
+	return !cfg.IsUnmanaged(filepath.Join(importer.ClaudeLayoutFor(cfg).Skills, skill.Name, "SKILL.md"))
 }
 
 func claudeSeenSkillName(skill spec.Entry) string {
@@ -243,7 +244,7 @@ func claudeSettingsFiles(cfg *config.Config, projectOnly bool) []skillOverrideFi
 	if root, checkout, ok := claudeLocalSettingsRoot(); ok {
 		files = append(files, skillOverrideFile{path: filepath.Join(root, ".claude", "settings.local.json"), scope: skillOverrideLocal, rootLocal: true, checkout: checkout})
 	}
-	files = append(files, skillOverrideFile{path: filepath.Join(ClaudeLayoutFor(cfg).Dir, "settings.local.json"), scope: skillOverrideLocal, editable: true}, shared)
+	files = append(files, skillOverrideFile{path: filepath.Join(importer.ClaudeLayoutFor(cfg).Dir, "settings.local.json"), scope: skillOverrideLocal, editable: true}, shared)
 	if path, ok := claudeUserSettingsPath("", os.Getenv); ok {
 		files = append(files, skillOverrideFile{path: path, scope: skillOverrideUser})
 	}
@@ -420,7 +421,7 @@ func markSkillOverrideEntries(report *skillOverrideReport, set map[string]bool, 
 // sets in skillOverrides to its string value. Sync and lint report an
 // overlay that does not parse.
 func claudeOverlaySkillOverrides() map[string]string {
-	data, err := adapters.ReadOverlay(ClaudeOverlayPath("."))
+	data, err := adapters.ReadOverlay(importer.ClaudeOverlayPath("."))
 	if err != nil {
 		return nil
 	}
@@ -618,7 +619,7 @@ func reportClaudeSkillOverrides(cmd *cobra.Command, reports []*skillOverrideRepo
 		}
 		for _, finding := range report.overlaid {
 			state := claudeSkillOverrideState(finding.value)
-			cmd.Printf("  ~ %s %s %d of %d synced skills%s (%s) as %s sets: %s\n", report.label(), state.effect, len(finding.skills), report.synced, state.object, finding.value, filepath.ToSlash(ClaudeOverlayPath("")), listSkillOverrideNames(finding.skills))
+			cmd.Printf("  ~ %s %s %d of %d synced skills%s (%s) as %s sets: %s\n", report.label(), state.effect, len(finding.skills), report.synced, state.object, finding.value, filepath.ToSlash(importer.ClaudeOverlayPath("")), listSkillOverrideNames(finding.skills))
 		}
 		if report.unsynced > 0 {
 			noun := "entries"
@@ -640,7 +641,7 @@ func (r *skillOverrideReport) printNextStep(cmd *cobra.Command) {
 	case r.rootLocal:
 		cmd.Printf("    → Claude Code reads it for the whole repository; review them in Claude Code with /skills, or delete the entries from %s\n", r.labelPath())
 	case r.scope == skillOverrideShared:
-		cmd.Printf("    → team policy: set skillOverrides in %s and run `agnostic-ai sync`\n", filepath.ToSlash(ClaudeOverlayPath("")))
+		cmd.Printf("    → team policy: set skillOverrides in %s and run `agnostic-ai sync`\n", filepath.ToSlash(importer.ClaudeOverlayPath("")))
 	default:
 		cmd.Printf("    → applies to every project on this machine; delete the entries from %s\n", r.labelPath())
 	}

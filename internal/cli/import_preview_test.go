@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -53,7 +54,7 @@ func TestImportPreview_CarriesWriteBoundaryFromPreparationThroughRender(t *testi
 			t.Errorf("file outside preview = %q, %v, want original content", data, err)
 		}
 	}
-	_, err := RunImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access ImportPreviewAccess) error {
+	_, err := importer.RunImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access importer.ImportPreviewAccess) error {
 		if data, err := os.ReadFile("prepared.txt"); err != nil || string(data) != "prepared" {
 			t.Errorf("prepared file in preview = %q, %v", data, err)
 		}
@@ -357,9 +358,9 @@ func TestRunImportInCopy_CopiesOnlyWhatAnImportCanRead(t *testing.T) {
 	}
 
 	var missing, copied []string
-	_, err := RunImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access ImportPreviewAccess) error {
+	_, err := importer.RunImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access importer.ImportPreviewAccess) error {
 		return importArgsWithAccess([]string{"claude"}, access)
-	}, nil, func(access ImportPreviewAccess, _ *ImportRecorder) error {
+	}, nil, func(access importer.ImportPreviewAccess, _ *importer.ImportRecorder) error {
 		shadow := access.Shadow
 		for _, p := range kept {
 			if _, err := os.Stat(filepath.Join(shadow, p)); err != nil {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -31,7 +32,7 @@ func advertisedImportSources() []string {
 // listed `antigravity` as supported.
 func TestIsKnownImportSource_AcceptsEverySourceTheHelpTextLists(t *testing.T) {
 	for _, name := range advertisedImportSources() {
-		if !IsKnownImportSource(name) {
+		if !importer.IsKnownImportSource(name) {
 			t.Errorf("importSources() advertises %q but isKnownImportSource rejects it", name)
 		}
 	}
@@ -66,7 +67,7 @@ func TestRunImport_DispatchesEverySourceTheHelpTextLists(t *testing.T) {
 func unimportableDetectedTarget(t *testing.T) (string, []string) {
 	t.Helper()
 	for _, name := range adapters.MarkedTargets() {
-		if !IsKnownImportSource(name) {
+		if !importer.IsKnownImportSource(name) {
 			return name, adapters.TargetMarkers(name)
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -24,7 +25,7 @@ func syncFencedProject(t *testing.T, config, source string) {
 
 func assertSourceKept(t *testing.T, source string) {
 	t.Helper()
-	got, err := os.ReadFile(AgnosticMainFile)
+	got, err := os.ReadFile(importer.AgnosticMainFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +46,7 @@ func TestMirrorMainFile_KeepsFencedSourceForEnabledReadersOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if result != MirrorUnchanged {
+	if result != importer.MirrorUnchanged {
 		t.Errorf("result=%v, want mirrorUnchanged", result)
 	}
 	assertSourceKept(t, source)
@@ -62,7 +63,7 @@ func TestMirrorMainFile_KeepsFencedSourceWithEntryPointOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if result != MirrorUnchanged {
+	if result != importer.MirrorUnchanged {
 		t.Errorf("result=%v, want mirrorUnchanged", result)
 	}
 	assertSourceKept(t, source)
@@ -83,10 +84,10 @@ func TestImportClaude_AfterSyncKeepsFencedSourceAndReportsUnchanged(t *testing.T
 	}
 
 	assertSourceKept(t, source)
-	if strings.Contains(log.String(), AgnosticMainFile+" seeded from") {
+	if strings.Contains(log.String(), importer.AgnosticMainFile+" seeded from") {
 		t.Errorf("import claimed it seeded the kept source:\n%s", log.String())
 	}
-	if !strings.Contains(log.String(), AgnosticMainFile+" unchanged") {
+	if !strings.Contains(log.String(), importer.AgnosticMainFile+" unchanged") {
 		t.Errorf("import should report the source unchanged:\n%s", log.String())
 	}
 }

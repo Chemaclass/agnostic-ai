@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -41,7 +42,7 @@ func colonMCPClaudeProject(t *testing.T) string {
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
 	writeFile(t, filepath.Join(dir, ".claude", "rules", "style.md"), "Keep it short.\n")
-	writeFile(t, filepath.Join(dir, ClaudeMCPFile), `{"mcpServers": {"ns:tool": {"command": "npx"}}}`)
+	writeFile(t, filepath.Join(dir, importer.ClaudeMCPFile), `{"mcpServers": {"ns:tool": {"command": "npx"}}}`)
 	return dir
 }
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -155,7 +156,7 @@ func TestImportCopilotMCP_RoundTripsPerServerSandbox(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	silence(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot]\n")
-	writeFile(t, CopilotMCPFile, `{
+	writeFile(t, importer.CopilotMCPFile, `{
   "sandbox": {"filesystem": {"denyRead": ["~/.ssh"]}},
   "servers": {
     "box": {
@@ -177,7 +178,7 @@ func TestImportCopilotMCP_RoundTripsPerServerSandbox(t *testing.T) {
 		Sandbox map[string]any            `json:"sandbox"`
 		Servers map[string]map[string]any `json:"servers"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, CopilotMCPFile)), &got); err != nil {
+	if err := json.Unmarshal([]byte(readFile(t, importer.CopilotMCPFile)), &got); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]any{

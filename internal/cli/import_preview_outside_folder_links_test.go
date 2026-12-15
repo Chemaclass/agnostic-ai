@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -32,7 +33,7 @@ func previewAndFailedImport(t *testing.T, build func(t *testing.T, root, outside
 	return comparePreviewAndImport(t, build, nil, args...)
 }
 
-func comparePreviewAndImport(t *testing.T, build func(t *testing.T, root, outside string), compareBytes func(*testing.T, ImportPreview, string, map[string]string, string), args ...string) (printed string, previewErr error) {
+func comparePreviewAndImport(t *testing.T, build func(t *testing.T, root, outside string), compareBytes func(*testing.T, importer.ImportPreview, string, map[string]string, string), args ...string) (printed string, previewErr error) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("folder links need privileges on Windows")
@@ -123,7 +124,7 @@ func comparePreviewAndImport(t *testing.T, build func(t *testing.T, root, outsid
 	return printed, previewErr
 }
 
-func comparePlannedImportBytes(t *testing.T, preview ImportPreview, realRoot string, after map[string]string, printed string) {
+func comparePlannedImportBytes(t *testing.T, preview importer.ImportPreview, realRoot string, after map[string]string, printed string) {
 	t.Helper()
 	for _, e := range preview.Entries {
 		got, ok := after[e.Path]

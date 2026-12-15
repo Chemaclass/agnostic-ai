@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"bytes"
@@ -100,7 +100,7 @@ type ImportPreviewAccess struct {
 	PackModes map[string]fs.FileMode
 }
 
-func NewImportPreviewAccess(host ImportHost, out ImportRunOutput, files projectfs.Access) ImportPreviewAccess {
+func NewImportPreviewAccess(host Host, out Output, files projectfs.Access) ImportPreviewAccess {
 	return ImportPreviewAccess{Planned: files, Run: &ImportRun{Host: host, Out: out}}
 }
 
@@ -127,7 +127,7 @@ func (a ImportPreviewAccess) ForRender() projectfs.Access {
 // the run stopped. prepare, when set, runs in the copy first,
 // such as the scaffold `init --from` writes before it imports. The run in
 // the copy refuses the file names outer refuses.
-func RunImportInCopy(host ImportHost, out ImportRunOutput, outer projectfs.Access, run func(ImportPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(ImportPreviewAccess, *ImportRecorder) error) (rec *ImportRecorder, resultErr error) {
+func RunImportInCopy(host Host, out Output, outer projectfs.Access, run func(ImportPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(ImportPreviewAccess, *ImportRecorder) error) (rec *ImportRecorder, resultErr error) {
 	rec = &ImportRecorder{}
 	host, closePreview := importHostOrMissing(host).Preview()
 	defer func() {

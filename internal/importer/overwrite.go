@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"bytes"
@@ -506,7 +506,7 @@ func ImportOverwriteRemedy(args []string) string {
 // passes for a whole one; a run of several sources keeps what the ones
 // that worked wrote. A finished run records the sums of the spec
 // files it wrote.
-func RunGuardedImport(overwrite bool, remedy func(sources []string) string, run func(ImportPreviewAccess) error, access ImportPreviewAccess, output ImportRunOutput) error {
+func RunGuardedImport(overwrite bool, remedy func(sources []string) string, run func(ImportPreviewAccess) error, access ImportPreviewAccess, output Output) error {
 	im := access.Importer()
 	files := im.Files
 	rec := &ImportRecorder{}
@@ -727,7 +727,7 @@ func recordImportedSpecFilesWithAccess(root string, entries []ImportPreviewEntry
 }
 
 type heldImportOutput struct {
-	output         ImportRunOutput
+	output         Output
 	stdout, stderr io.Writer
 	summaries      *importSummaryHold
 	release        func()
@@ -736,7 +736,7 @@ type heldImportOutput struct {
 // withHeldOutput runs fn with stdout, stderr, the streams the importers
 // print to outside the log, and the summary log held back, then prints
 // them when fn says to keep them.
-func withHeldOutput(output ImportRunOutput, stdout, stderr io.Writer, fn func(heldImportOutput) (keep bool, err error)) error {
+func withHeldOutput(output Output, stdout, stderr io.Writer, fn func(heldImportOutput) (keep bool, err error)) error {
 	out, err := os.CreateTemp("", "agnostic-ai-import-out-")
 	if err != nil {
 		_, err := fn(heldImportOutput{output: output, stdout: stdout, stderr: stderr})

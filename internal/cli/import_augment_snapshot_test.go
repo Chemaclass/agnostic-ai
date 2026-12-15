@@ -7,18 +7,19 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 type augmentSnapshotImportHost struct {
-	ImportHost
+	importer.Host
 	rewrite func()
 }
 
-func (h augmentSnapshotImportHost) LoadProject(root string, options ImportProjectLoad) (*config.Config, spec.Bundle, error) {
+func (h augmentSnapshotImportHost) LoadProject(root string, options importer.ImportProjectLoad) (*config.Config, spec.Bundle, error) {
 	h.rewrite()
-	return h.ImportHost.LoadProject(root, options)
+	return h.Host.LoadProject(root, options)
 }
 
 func TestImportAugment_KeepsOneSettingsSnapshotWhenTheNativeFileChanges(t *testing.T) {
@@ -44,7 +45,7 @@ func TestImportAugment_KeepsOneSettingsSnapshotWhenTheNativeFileChanges(t *testi
 	im := newCLIImporter(importTestOutput(io.Discard))
 	const replacement = "{ // an editor's unfinished replacement\n"
 	rewritten := false
-	im.Run.Host = augmentSnapshotImportHost{ImportHost: im.Run.Host, rewrite: func() {
+	im.Run.Host = augmentSnapshotImportHost{Host: im.Run.Host, rewrite: func() {
 		rewritten = true
 		writeFile(t, nativePath, replacement)
 	}}

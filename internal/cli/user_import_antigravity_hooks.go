@@ -9,13 +9,14 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/antigravity"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func stageUserAntigravityHooks(path, stage string, have []spec.Entry, warn io.Writer) error {
-	im := Importer{Files: cliImportFiles()}
+	im := importer.Importer{Files: cliImportFiles()}
 	data, found, err := im.ReadNativeJSONBytes(path, false)
 	if err != nil || !found {
 		return err
@@ -76,7 +77,7 @@ func importAntigravityHomeHook(name string, definition map[string]any, scriptsDi
 		if command == "" {
 			return nil, cannotImport
 		}
-		if preview.CommandCredentialDetected(command) || ClaudeWebhookURL(command) {
+		if preview.CommandCredentialDetected(command) || importer.ClaudeWebhookURL(command) {
 			return nil, "command holds a credential"
 		}
 		if len(commands) == 0 && handler["timeout"] != nil {

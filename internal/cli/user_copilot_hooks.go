@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -90,7 +91,7 @@ func adoptUserCopilotHook(managed, event string, item, plain any, meta map[strin
 }
 
 func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Writer) error {
-	im := Importer{Files: cliImportFiles()}
+	im := importer.Importer{Files: cliImportFiles()}
 	dir := filepath.Dir(managed)
 	files, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -114,7 +115,7 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 				if !ok {
 					return fmt.Errorf("%s: %s hook entry must be an object", path, event)
 				}
-				doc := NormalizeCopilotHook(event, maps.Clone(handler))
+				doc := importer.NormalizeCopilotHook(event, maps.Clone(handler))
 				if doc != nil {
 					doc = jsonvalue.JSONRoundTrip(doc).(map[string]any)
 				}
@@ -126,7 +127,7 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 					}
 					for _, candidate := range rendered[event] {
 						plain := jsonvalue.JSONRoundTrip(candidate).(map[string]any)
-						DropHookTargetEnv(plain, "copilot")
+						importer.DropHookTargetEnv(plain, "copilot")
 						if jsonvalue.SameSetting(handler, candidate) || jsonvalue.SameSetting(handler, plain) {
 							preserved = true
 						}
@@ -149,7 +150,7 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 					}
 					for _, candidate := range rendered[event] {
 						plain := jsonvalue.JSONRoundTrip(candidate).(map[string]any)
-						DropHookTargetEnv(plain, "copilot")
+						importer.DropHookTargetEnv(plain, "copilot")
 						if jsonvalue.SameSetting(handler, candidate) || jsonvalue.SameSetting(handler, plain) {
 							covered = true
 						}
@@ -163,7 +164,7 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 					return fmt.Errorf("marshal %s hook: %w", path, err)
 				}
 				matcher, _ := handler["matcher"].(string)
-				name := HookSpecName(event, matcher, []string{string(payload)})
+				name := importer.HookSpecName(event, matcher, []string{string(payload)})
 				doc["name"], doc["target"] = name, "copilot"
 				if file.Name() != filepath.Base(managed) {
 					doc["x-copilot"] = map[string]any{"user-hook-file": file.Name()}

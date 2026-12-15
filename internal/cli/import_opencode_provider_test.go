@@ -9,6 +9,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -39,7 +40,7 @@ const opencodeProviderNative = `{
 
 func TestPlanOpencodeProvider_KeepsIntegerPrecisionAndArrayOrder(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{
+	writeFile(t, filepath.Join(dir, importer.OpencodeMCPFile), `{
 		// Native settings can use comments and trailing commas.
 		"provider": {
 			"a": {
@@ -75,7 +76,7 @@ func TestImportFromOpencode_ProviderBlockRoundTrips(t *testing.T) {
 	silence(t)
 	captureLogOut(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [opencode]\n")
-	writeFile(t, OpencodeMCPFile, opencodeProviderNative)
+	writeFile(t, importer.OpencodeMCPFile, opencodeProviderNative)
 
 	runOpencodeProviderCmd(t, "import", "opencode")
 	var spec struct {
@@ -98,17 +99,17 @@ func TestImportFromOpencode_ProviderBlockRoundTrips(t *testing.T) {
 	}
 
 	runOpencodeProviderCmd(t, "sync")
-	if got := readFile(t, OpencodeMCPFile); got != opencodeProviderNative {
+	if got := readFile(t, importer.OpencodeMCPFile); got != opencodeProviderNative {
 		t.Errorf("sync after import changed opencode.json:\n%s", got)
 	}
 	runOpencodeProviderCmd(t, "sync", "--check")
 	runOpencodeProviderCmd(t, "lint")
 
-	if err := os.Remove(OpencodeMCPFile); err != nil {
+	if err := os.Remove(importer.OpencodeMCPFile); err != nil {
 		t.Fatal(err)
 	}
 	runOpencodeProviderCmd(t, "sync")
-	if got := readFile(t, OpencodeMCPFile); got != opencodeProviderNative {
+	if got := readFile(t, importer.OpencodeMCPFile); got != opencodeProviderNative {
 		t.Errorf("sync from imported specs did not rebuild opencode.json:\n%s", got)
 	}
 }
@@ -116,7 +117,7 @@ func TestImportFromOpencode_ProviderBlockRoundTrips(t *testing.T) {
 func TestImportFromOpencode_ProviderWithLiteralCredentialStaysNative(t *testing.T) {
 	dir := t.TempDir()
 	captured := captureLogOut(t)
-	writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{"provider":{"anthropic":{"options":{"apiKey":"sk-ant-api03-TOPSECRETTOPSECRETTOPSECRET"},"models":{"claude-x":{"settings":{"cache":{"ttl":"1h"}}}}}}}`)
+	writeFile(t, filepath.Join(dir, importer.OpencodeMCPFile), `{"provider":{"anthropic":{"options":{"apiKey":"sk-ant-api03-TOPSECRETTOPSECRETTOPSECRET"},"models":{"claude-x":{"settings":{"cache":{"ttl":"1h"}}}}}}}`)
 	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestImportFromOpencode_ProviderWithLiteralCredentialStaysNative(t *testing.
 func TestImportFromOpencode_ProviderReferencesAreNotCredentials(t *testing.T) {
 	dir := t.TempDir()
 	captureLogOut(t)
-	writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{"provider":{"a":{"options":{"apiKey":"{file:~/.config/key.txt}"}},"b":{"options":{"apiKey":"{env:A}{env:B}"}}}}`)
+	writeFile(t, filepath.Join(dir, importer.OpencodeMCPFile), `{"provider":{"a":{"options":{"apiKey":"{file:~/.config/key.txt}"}},"b":{"options":{"apiKey":"{env:A}{env:B}"}}}}`)
 	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +147,7 @@ func TestImportFromOpencode_ProviderReferencesAreNotCredentials(t *testing.T) {
 func TestImportFromOpencode_ProviderReimportReplacesItsOwnSpec(t *testing.T) {
 	dir := t.TempDir()
 	captureLogOut(t)
-	native := filepath.Join(dir, OpencodeMCPFile)
+	native := filepath.Join(dir, importer.OpencodeMCPFile)
 	writeFile(t, native, `{"provider":{"a":{"models":{"m":{"settings":{"cache":{"ttl":"1h"}}}}}}}`)
 	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
@@ -165,7 +166,7 @@ func TestImportFromOpencode_ProviderMatchingOwnerSpecIsKept(t *testing.T) {
 	captureLogOut(t)
 	base := "x-opencode:\n  provider:\n    a:\n      limit:\n        context: 1000000\n"
 	writeFile(t, filepath.Join(dir, "settings", "base.yaml"), base)
-	writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{"provider":{"a":{"limit":{"context":1000000}}}}`)
+	writeFile(t, filepath.Join(dir, importer.OpencodeMCPFile), `{"provider":{"a":{"limit":{"context":1000000}}}}`)
 	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatalf("import of a block a spec already sets: %v", err)
 	}
@@ -180,7 +181,7 @@ func TestImportFromOpencode_ProviderMatchingOwnerSpecIsKept(t *testing.T) {
 func TestImportFromOpencode_ProviderEnvDefaultIsACredential(t *testing.T) {
 	dir := t.TempDir()
 	captureLogOut(t)
-	writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{"provider":{"a":{"options":{"apiKey":"{env:API_KEY:-sk-ant-api03-TOPSECRETTOPSECRETTOPSECRET}"}}}}`)
+	writeFile(t, filepath.Join(dir, importer.OpencodeMCPFile), `{"provider":{"a":{"options":{"apiKey":"{env:API_KEY:-sk-ant-api03-TOPSECRETTOPSECRETTOPSECRET}"}}}}`)
 	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +205,7 @@ func TestImportFromOpencode_ProviderRefusals(t *testing.T) {
 			if tc.file == "base.yaml" {
 				original = `{"provider":{"a":{"models":{"m":{"settings":{"cache":{"ttl":"1h"}}}}}}}`
 			}
-			writeFile(t, filepath.Join(dir, OpencodeMCPFile), original)
+			writeFile(t, filepath.Join(dir, importer.OpencodeMCPFile), original)
 			err := cmdImportFromOpencode(dir, rootSources())
 			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "TOPSECRET") {
 				t.Errorf("import error = %v, want %q without the credential", err, tc.want)

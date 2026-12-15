@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 )
 
 func TestReportDivergentHookScripts_FlagsDifferentBodies(t *testing.T) {
@@ -89,7 +91,7 @@ func TestReportDivergentHookScripts_SingleToolNotFlagged(t *testing.T) {
 
 func mustWriteHookScript(t *testing.T, root, tool, basename, body string) {
 	t.Helper()
-	dir := filepath.Join(root, AgnosticScriptsDir, tool)
+	dir := filepath.Join(root, importer.AgnosticScriptsDir, tool)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

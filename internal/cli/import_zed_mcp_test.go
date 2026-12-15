@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -24,7 +25,7 @@ func zedServers(t *testing.T) map[string]map[string]any {
 	var got struct {
 		Servers map[string]map[string]any `json:"context_servers"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, ZedSettings)), &got); err != nil {
+	if err := json.Unmarshal([]byte(readFile(t, importer.ZedSettings)), &got); err != nil {
 		t.Fatal(err)
 	}
 	return got.Servers
@@ -35,7 +36,7 @@ func zedMCPProject(t *testing.T, native string) {
 	testutil.Chdir(t, t.TempDir())
 	silence(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [zed]\n")
-	writeFile(t, ZedSettings, native)
+	writeFile(t, importer.ZedSettings, native)
 }
 
 func TestImportZedMCP_RoundTripsEnabledTimeoutOAuthAndRemote(t *testing.T) {
@@ -64,7 +65,7 @@ func TestImportZedMCP_DeletedKeysDropOnNextImport(t *testing.T) {
 	execCLI(t, "import", "zed")
 	execCLI(t, "sync", "-t", "zed")
 
-	writeFile(t, ZedSettings, `{
+	writeFile(t, importer.ZedSettings, `{
   "context_servers": {
     "local": {"command": "node", "args": ["server.js"], "remote": true},
     "web": {"url": "https://example.test/mcp", "timeout": 90, "oauth": {"client_id": "abc"}}
@@ -80,7 +81,7 @@ func TestImportZedMCP_DeletedKeysDropOnNextImport(t *testing.T) {
 		t.Errorf("kept keys lost: %#v", got)
 	}
 
-	writeFile(t, ZedSettings, `{
+	writeFile(t, importer.ZedSettings, `{
   "context_servers": {
     "local": {"command": "node", "args": ["server.js"]},
     "web": {"url": "https://example.test/mcp"}

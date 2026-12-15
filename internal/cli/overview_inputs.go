@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/mcpprobe"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
@@ -309,7 +310,7 @@ func overviewDoctorFindings(root string, cfg *config.Config, b spec.Bundle) []ov
 			Source:      overview.SourceDoctor,
 			Code:        "nested-claude-copy",
 			Severity:    lintError.String(),
-			Message:     fmt.Sprintf("Nested %s repeats rule %s, which sync already writes for Claude Code", ClaudeMainFile, c.rule),
+			Message:     fmt.Sprintf("Nested %s repeats rule %s, which sync already writes for Claude Code", importer.ClaudeMainFile, c.rule),
 			Path:        filepath.ToSlash(c.path),
 			Fix:         "agnostic-ai doctor --fix",
 			Explanation: "Claude Code loads the same text twice, once from this file and once from the rule.",
@@ -386,7 +387,7 @@ func overviewHookScriptFindings(root string) []overview.Finding {
 			Source:      overview.SourceDoctor,
 			Code:        "divergent-hook-script",
 			Severity:    lintError.String(),
-			Message:     fmt.Sprintf("Hook script %s differs between %s; move the agreed body to %s/%s and delete the per-tool copies", d.Script, strings.Join(d.Tools, ","), AgnosticScriptsDir, d.Script),
+			Message:     fmt.Sprintf("Hook script %s differs between %s; move the agreed body to %s/%s and delete the per-tool copies", d.Script, strings.Join(d.Tools, ","), importer.AgnosticScriptsDir, d.Script),
 			Path:        filepath.ToSlash(path),
 			Explanation: "The tools hold different bodies for one hook script, so the hook may not behave the same in every tool.",
 			Section:     overview.SectionLifecycle,

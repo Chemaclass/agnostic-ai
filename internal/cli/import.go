@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
@@ -18,7 +19,7 @@ import (
 // importSources lists every source the import command accepts, used in
 // help text and error messages.
 func importSources() string {
-	names := append([]string(nil), ImportSourceNames...)
+	names := append([]string(nil), importer.ImportSourceNames...)
 	slices.Sort(names)
 	return strings.Join(names, ", ")
 }
@@ -26,7 +27,7 @@ func importSources() string {
 // completeImportSources offers each source not yet on the command line.
 func completeImportSources(_ *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	var out []cobra.Completion
-	for _, name := range append(slices.Sorted(slices.Values(ImportSourceNames)), "all") {
+	for _, name := range append(slices.Sorted(slices.Values(importer.ImportSourceNames)), "all") {
 		if strings.HasPrefix(name, toComplete) && !slices.Contains(args, name) {
 			out = append(out, name)
 		}
@@ -108,7 +109,7 @@ func newImportCmd() *cobra.Command {
 			if _, _, err := config.ResolveConfigPath("."); err != nil {
 				return importConfigError(err)
 			}
-			if err := CheckImportSourceFolders("."); err != nil {
+			if err := importer.CheckImportSourceFolders("."); err != nil {
 				return err
 			}
 			cfg, err := config.Load(".")
@@ -116,7 +117,7 @@ func newImportCmd() *cobra.Command {
 				return importConfigError(err)
 			}
 			if slices.Contains(args, "vibe") || slices.Contains(args, "all") {
-				var im Importer
+				var im importer.Importer
 				if err := im.ValidateVibeImport(".", cfg); err != nil {
 					return err
 				}
@@ -133,7 +134,7 @@ func newImportCmd() *cobra.Command {
 				return err
 			}
 			err = runImportArgs(args, overwrite, requirements, outputFor(cmd))
-			if errors.Is(err, ErrImportUndone) {
+			if errors.Is(err, importer.ErrImportUndone) {
 				return errors.Join(err, undo())
 			}
 			_ = lock.Close()
@@ -152,27 +153,27 @@ func newImportCmd() *cobra.Command {
 // replaces an existing spec with different content, unless overwrite is
 // set (see RunGuardedImport).
 func runImportArgs(args []string, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
-	run := func(access ImportPreviewAccess) error { return importArgsWithAccess(args, access) }
+	run := func(access importer.ImportPreviewAccess) error { return importArgsWithAccess(args, access) }
 	out := selectOutput(outputs)
-	access := NewImportPreviewAccess(&cliImportHost{requirements: requirements}, out, cliImportFiles())
-	access.NextSteps = &ImportNextSteps{ReportsNoChange: true}
-	return RunGuardedImport(overwrite, func([]string) string { return ImportOverwriteRemedy(args) }, run, access, out)
+	access := importer.NewImportPreviewAccess(&cliImportHost{requirements: requirements}, out, cliImportFiles())
+	access.NextSteps = &importer.ImportNextSteps{ReportsNoChange: true}
+	return importer.RunGuardedImport(overwrite, func([]string) string { return importer.ImportOverwriteRemedy(args) }, run, access, out)
 }
 
 // importArgs loads the project config from the working directory and
 // imports every named source in order.
 func importArgs(args []string) error {
-	return importArgsWithAccess(args, NewImportPreviewAccess(&cliImportHost{}, defaultOutput(), cliImportFiles()))
+	return importArgsWithAccess(args, importer.NewImportPreviewAccess(&cliImportHost{}, defaultOutput(), cliImportFiles()))
 }
 
-func importArgsWithAccess(args []string, access ImportPreviewAccess) error {
+func importArgsWithAccess(args []string, access importer.ImportPreviewAccess) error {
 	cfg, _, err := config.LoadWithAccess(".", access.Planned)
 	if err != nil {
 		return importConfigError(err)
 	}
 	im := access.Importer().WithImportTree(".")
-	return im.WithImportViewGuard(".", access, func(im Importer) error {
-		return im.WithLocalImportGuard(".", cfg, func(im Importer) error {
+	return im.WithImportViewGuard(".", access, func(im importer.Importer) error {
+		return im.WithLocalImportGuard(".", cfg, func(im importer.Importer) error {
 			if len(args) == 1 {
 				return runImportWithImporter(im, ".", args[0], cfg)
 			}
@@ -181,7 +182,7 @@ func importArgsWithAccess(args []string, access ImportPreviewAccess) error {
 	})
 }
 
-func runImportWithImporter(im Importer, root, source string, cfg *config.Config) error {
+func runImportWithImporter(im importer.Importer, root, source string, cfg *config.Config) error {
 	im, err := im.RestrictImportWrites(root, cfg.Sources)
 	if err != nil {
 		return err
@@ -202,7 +203,7 @@ func runImportWithImporter(im Importer, root, source string, cfg *config.Config)
 }
 
 // runImportSource dispatches to the per-source importer.
-func runImportSource(im Importer, root, source string, cfg *config.Config) error {
+func runImportSource(im importer.Importer, root, source string, cfg *config.Config) error {
 	if rec := im.Recorder(); rec != nil && source != "all" {
 		rec.BeginSource(source)
 	}
@@ -231,12 +232,12 @@ func runImportSource(im Importer, root, source string, cfg *config.Config) error
 	case "codebuddy":
 		return im.ImportFromCodebuddy(root, cfg)
 	case "claude":
-		return im.ImportFromClaude(root, src, ClaudeLayoutFor(cfg))
+		return im.ImportFromClaude(root, src, importer.ClaudeLayoutFor(cfg))
 	case "codex":
-		return im.ImportFromCodex(root, src, ImportCodexOpts{
+		return im.ImportFromCodex(root, src, importer.ImportCodexOpts{
 			Shred:     cfg.Import.Codex.Shred,
-			RulesFile: CodexRulesFileFromCfg(cfg),
-			SyncRoots: ImportSyncRoots(root),
+			RulesFile: importer.CodexRulesFileFromCfg(cfg),
+			SyncRoots: importer.ImportSyncRoots(root),
 		})
 	case "cursor":
 		return im.ImportFromCursor(root, src)
@@ -305,7 +306,7 @@ func runImportSource(im Importer, root, source string, cfg *config.Config) error
 // close to one source gets that source as a suggestion; any other gets
 // the whole list.
 func checkImportSources(sources []string) ([]string, error) {
-	names := append(slices.Clone(ImportSourceNames), "all")
+	names := append(slices.Clone(importer.ImportSourceNames), "all")
 	out := make([]string, len(sources))
 	for i, s := range sources {
 		if lower := strings.ToLower(s); slices.Contains(names, lower) {
@@ -333,7 +334,7 @@ func checkImportSources(sources []string) ([]string, error) {
 // `.agnostic-ai/AGNOSTIC_AI.md` the sections of its top-level
 // instructions file it lacks. Sources are validated up-front so a typo
 // on arg N fails before any writes happen.
-func runImportMany(im Importer, root string, sources []string, cfg *config.Config) error {
+func runImportMany(im importer.Importer, root string, sources []string, cfg *config.Config) error {
 	sources, err := checkImportSources(sources)
 	if err != nil {
 		return err
@@ -348,7 +349,7 @@ func runImportMany(im Importer, root string, sources []string, cfg *config.Confi
 // importEach imports from each source in order as one run, reports
 // whether at least one succeeded, and returns ImportFailedError naming
 // the ones that failed.
-func importEach(im Importer, root string, sources []string, cfg *config.Config) (imported bool, err error) {
+func importEach(im importer.Importer, root string, sources []string, cfg *config.Config) (imported bool, err error) {
 	// A refused link stops the whole run before any source writes, so
 	// no other tool's specs land beside a half import.
 	if err := im.CheckImportNativeLinks(root, cfg); err != nil {
@@ -372,12 +373,12 @@ func importEach(im Importer, root string, sources []string, cfg *config.Config) 
 	imported = len(failed) < len(sources)
 	if len(failed) > 0 {
 		if imported {
-			return imported, fmt.Errorf("%w%w", ImportFailedError(failed, failures), ErrImportKeepsOthers)
+			return imported, fmt.Errorf("%w%w", importer.ImportFailedError(failed, failures), importer.ErrImportKeepsOthers)
 		}
 		// Every source failed, so the run drops what it printed, the
 		// reasons included. A link refusal names the link to replace, so
 		// the error carries it.
-		err := ImportFailedError(failed, failures)
+		err := importer.ImportFailedError(failed, failures)
 		var named []string
 		for _, failure := range failures {
 			if _, refused := errors.AsType[*projectfs.LinkRefusal](failure); refused && !slices.Contains(named, failure.Error()) {
@@ -390,9 +391,9 @@ func importEach(im Importer, root string, sources []string, cfg *config.Config) 
 	return imported, nil
 }
 
-func importAllWithImporter(im Importer, root string, cfg *config.Config) error {
+func importAllWithImporter(im importer.Importer, root string, cfg *config.Config) error {
 	files := im.Files
-	detected, unsupported := DetectImportSourcesWithAccess(root, files)
+	detected, unsupported := importer.DetectImportSourcesWithAccess(root, files)
 	stdout, _ := im.Streams()
 	for _, t := range unsupported {
 		_, _ = fmt.Fprintf(stdout, "- skipping %s: detected, but there is no importer for it\n", t)

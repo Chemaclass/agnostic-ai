@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -85,7 +86,7 @@ func TestImportCline_LegacyFlatSkillStillImports(t *testing.T) {
 
 // cline must stay a known import source.
 func TestImportCline_KnownSourceWiredIn(t *testing.T) {
-	if !IsKnownImportSource("cline") {
+	if !importer.IsKnownImportSource("cline") {
 		t.Error("cline should be a known import source")
 	}
 	sources := importSources()

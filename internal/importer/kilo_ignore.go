@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"github.com/chemaclass/agnostic-ai/internal/config"

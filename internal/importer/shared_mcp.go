@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"encoding/json"
@@ -829,11 +829,11 @@ func McpLiteralNames(literals []McpLiteral, referenced map[string]bool) []string
 	return names
 }
 
-func reportMCPLiteralRefs(refs []McpLiteralRef, out ImportRunOutput) {
+func reportMCPLiteralRefs(refs []McpLiteralRef, out Output) {
 	reportMCPLiteralRefsWithHint(refs, "import does not copy env or header values or URL credentials into specs; export each variable above in the shell that starts your tool", out)
 }
 
-func reportMCPLiteralRefsWithHint(refs []McpLiteralRef, hint string, out ImportRunOutput) {
+func reportMCPLiteralRefsWithHint(refs []McpLiteralRef, hint string, out Output) {
 	if len(refs) == 0 {
 		return
 	}

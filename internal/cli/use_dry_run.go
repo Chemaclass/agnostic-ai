@@ -25,6 +25,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -46,7 +47,7 @@ type usePreview struct {
 	// config are the files the run writes besides the import's, such as
 	// the scaffold of a new project, in the shape "<verb> <path>".
 	config  []string
-	imports ImportPreview
+	imports importer.ImportPreview
 	// importWrites are the files the import writes, by the name its plan
 	// gives each and, for one written through a link, by the file the
 	// link leads to in the project.
@@ -87,7 +88,7 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 	}
 	var p usePreview
 	ran := false
-	_, err := RunImportInCopy(&cliImportHost{requirements: requirementsFor(cmd)}, outputFor(cmd), cliImportFiles(), func(access ImportPreviewAccess) error {
+	_, err := importer.RunImportInCopy(&cliImportHost{requirements: requirementsFor(cmd)}, outputFor(cmd), cliImportFiles(), func(access importer.ImportPreviewAccess) error {
 		err := p.run(cmd, tools, access)
 		ran = err == nil
 		// The real run would stop. What it undoes on the way out is not
@@ -96,12 +97,12 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 			err = note.err
 		}
 		return err
-	}, nil, func(access ImportPreviewAccess, rec *ImportRecorder) error {
+	}, nil, func(access importer.ImportPreviewAccess, rec *importer.ImportRecorder) error {
 		if !ran {
 			return nil
 		}
 		var err error
-		p.imports, err = BuildImportPreview(access, rec)
+		p.imports, err = importer.BuildImportPreview(access, rec)
 		p.imported = p.imported || p.imports.Writes() > 0
 		p.importWrites = importWriteNames(access.Shadow, p.imports)
 		return err
@@ -120,7 +121,7 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 
 // run is the dry run inside the preview copy: the real config change and
 // import, then the plan of the sync that follows them.
-func (p *usePreview) run(cmd *cobra.Command, tools []string, access ImportPreviewAccess) error {
+func (p *usePreview) run(cmd *cobra.Command, tools []string, access importer.ImportPreviewAccess) error {
 	_, _, cfgErr := config.ResolveConfigPath(".")
 	p.created = cfgErr != nil
 	before, err := snapshotPreviewTree(".")
@@ -183,7 +184,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access ImportPrevie
 	return p.planSync(cmd, access, imported)
 }
 
-func (p *usePreview) planSync(cmd *cobra.Command, access ImportPreviewAccess, imported []string) error {
+func (p *usePreview) planSync(cmd *cobra.Command, access importer.ImportPreviewAccess, imported []string) error {
 	out := outputFor(cmd)
 	cfg, b, err := loadPreviewProject(out, requirementsFor(cmd), access)
 	if err != nil {
@@ -387,7 +388,7 @@ func planLinePath(line string) string {
 // loadPreviewProject loads the project in the preview copy, the way the
 // sync loads it, with each absolute source folder read from its copy:
 // the import wrote there, and the real sync reads what it wrote.
-func loadPreviewProject(out runOutput, requirements requirementOptions, access ImportPreviewAccess) (*config.Config, spec.Bundle, error) {
+func loadPreviewProject(out runOutput, requirements requirementOptions, access importer.ImportPreviewAccess) (*config.Config, spec.Bundle, error) {
 	im := access.Importer()
 	files := im.Files
 	cfg, _, err := loadValidConfigWarningWithAccess(".", out.Err, requirements, out, files)
@@ -495,7 +496,7 @@ func printablePlanLine(line string) string {
 // importWriteNames returns the names of the files the import plan
 // writes in the copy at shadow: each entry's own, and the file in the
 // copy that an entry written through a link leads to.
-func importWriteNames(shadow string, imports ImportPreview) map[string]bool {
+func importWriteNames(shadow string, imports importer.ImportPreview) map[string]bool {
 	names := map[string]bool{}
 	root, rootErr := filepath.EvalSymlinks(shadow)
 	for _, e := range imports.Entries {
@@ -696,10 +697,10 @@ func committedSumIn(project string) func(string) string {
 // and in a preview it did nothing, but its warnings hold for the real run
 // too. Standard error stays. Without a file to hold them in, stdout is
 // dropped and only the log is held.
-func withDiscardedStatus(run *ImportRun, fn func() error) error {
+func withDiscardedStatus(run *importer.ImportRun, fn func() error) error {
 	log := logOut
 	prevOut, prevErr := run.Stdout, run.Stderr
-	_, stderr := Importer{Run: run}.Streams()
+	_, stderr := importer.Importer{Run: run}.Streams()
 	var data []byte
 	runErr := func() error {
 		defer func() { run.Stdout, run.Stderr, logOut = prevOut, prevErr, log }()

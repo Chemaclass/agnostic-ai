@@ -11,6 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -112,7 +113,7 @@ func TestServeEditMCP_KiloNativeEntriesPreviewApplyAndSync(t *testing.T) {
 
 func TestServeEditMCP_WindsurfSSESurvivesPreviewApplyAndSync(t *testing.T) {
 	const native = `{"mcpServers":{"docs":{"transport":"sse","url":"https://example.test/events"}}}`
-	project, h, request := mcpConversionProject(t, "windsurf, claude", WindsurfMCPFile, native)
+	project, h, request := mcpConversionProject(t, "windsurf, claude", importer.WindsurfMCPFile, native)
 	request["target"] = "windsurf"
 	preview := mcpEditPreview(t, h, request)
 	doc := mcpConversionDoc(t, preview)
@@ -120,11 +121,11 @@ func TestServeEditMCP_WindsurfSSESurvivesPreviewApplyAndSync(t *testing.T) {
 		t.Errorf("SSE spec = %s", preview.Spec)
 	}
 	mcpEditApply(t, h, request, preview)
-	if got := readOptional(t, WindsurfMCPFile); got != native {
+	if got := readOptional(t, importer.WindsurfMCPFile); got != native {
 		t.Errorf("apply changed native config: %s", got)
 	}
 	syncProject(t)
-	windsurf := readNativeMCPServers(filepath.Join(project, WindsurfMCPFile), "json", "mcpServers")["docs"]
+	windsurf := readNativeMCPServers(filepath.Join(project, importer.WindsurfMCPFile), "json", "mcpServers")["docs"]
 	claude := readNativeMCPServers(filepath.Join(project, ".mcp.json"), "json", "mcpServers")["docs"]
 	if windsurf["transport"] != "sse" || claude["type"] != "sse" {
 		t.Errorf("SSE output: Windsurf = %#v, Claude = %#v", windsurf, claude)

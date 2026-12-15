@@ -9,6 +9,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -280,11 +281,11 @@ func TestImportEllipsis_ExistingDifferentSettingsStopWithoutOverwrite(t *testing
 }
 
 func TestImportEllipsis_IsAKnownSourceAndDetectsTheFolder(t *testing.T) {
-	if !IsKnownImportSource("ellipsis") || !strings.Contains(importSources(), "ellipsis") {
+	if !importer.IsKnownImportSource("ellipsis") || !strings.Contains(importSources(), "ellipsis") {
 		t.Error("ellipsis should be a known import source")
 	}
 	dir := ellipsisImportProject(t, handWrittenEllipsis)
-	got, _ := DetectImportSources(dir)
+	got, _ := importer.DetectImportSources(dir)
 	if len(got) != 1 || got[0] != "ellipsis" {
 		t.Errorf("detectImportSources = %v, want [ellipsis]", got)
 	}

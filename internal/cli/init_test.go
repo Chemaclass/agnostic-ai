@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -315,8 +316,8 @@ func TestRenderConfig_DefaultTargetsListAllThirteen(t *testing.T) {
 			t.Errorf("renderConfig missing %q in:\n%s", name, got)
 		}
 	}
-	if count := strings.Count(got, "\n  - "); count != len(AllTargets) {
-		t.Errorf("expected %d targets in output, got %d", len(AllTargets), count)
+	if count := strings.Count(got, "\n  - "); count != len(importer.AllTargets) {
+		t.Errorf("expected %d targets in output, got %d", len(importer.AllTargets), count)
 	}
 }
 

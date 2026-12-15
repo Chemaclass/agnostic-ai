@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"fmt"
@@ -64,7 +64,7 @@ func (f importedOnceFile) Duplicate(root string, cfg *config.Config, path string
 // whose spec sync writes for it, to delete after the next sync: the tool
 // loads both, and a later spec edit reaches only the copy. Import never
 // removes a file it did not write.
-func noteImportedOnceDuplicates(root, target string, cfg *config.Config, out ImportRunOutput) {
+func noteImportedOnceDuplicates(root, target string, cfg *config.Config, out Output) {
 	for _, c := range UnmanagedImportedOnce {
 		if c.Target != target {
 			continue

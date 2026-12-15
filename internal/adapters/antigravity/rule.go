@@ -111,7 +111,7 @@ func (Adapter) AlwaysOnRule(r spec.Entry) bool {
 // `emit.ResolveMeta` already flattens it onto the top-level `trigger`
 // key ahead of this call, and `import antigravity` writes it whenever
 // a native `.agents/rules/*.md` file carried its own `trigger` value
-// (normalizeAntigravityRuleMeta, internal/cli/import_antigravity.go).
+// (normalizeAntigravityRuleMeta, internal/importer/antigravity.go).
 // Without honoring it, a re-emit had to re-derive activation from the
 // generic `globs` / `alwaysApply` / `description` fields alone, which
 // cannot always recover the original intent: a `manual` rule that also

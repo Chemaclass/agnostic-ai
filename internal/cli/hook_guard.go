@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -221,7 +222,7 @@ func lintFindingsForFiles(files []string, requirements requirementOptions, outpu
 // specPaths returns the paths among files that sit in a spec source.
 func specPaths(cfg *config.Config, files []string) []string {
 	roots := []string{".agnostic-ai"}
-	for _, dir := range SourceDirsByKind(cfg.Sources) {
+	for _, dir := range importer.SourceDirsByKind(cfg.Sources) {
 		if dir != "" {
 			roots = append(roots, cleanRelPath(config.ResolveSourcePath(".", dir)))
 		}

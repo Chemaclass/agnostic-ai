@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -54,7 +55,7 @@ func TestImport_SummaryStaysEmptyWhenNothingWasFound(t *testing.T) {
 // not print it, so a run of several sources never looks complete while
 // one says nothing.
 func TestImport_EverySourceSaysWhenItHeldNothing(t *testing.T) {
-	for _, source := range ImportSourceNames {
+	for _, source := range importer.ImportSourceNames {
 		t.Run(source, func(t *testing.T) {
 			testutil.TempCwd(t)
 			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")

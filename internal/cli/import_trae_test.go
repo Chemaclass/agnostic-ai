@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -150,7 +151,7 @@ func TestImportTrae_LegacyFlatSkillStillImports(t *testing.T) {
 
 // trae must stay a known import source.
 func TestImportTrae_KnownSourceWiredIn(t *testing.T) {
-	if !IsKnownImportSource("trae") {
+	if !importer.IsKnownImportSource("trae") {
 		t.Error("trae should be a known import source")
 	}
 	sources := importSources()

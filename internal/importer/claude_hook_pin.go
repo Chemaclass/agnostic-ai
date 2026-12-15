@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"path/filepath"
@@ -39,7 +39,7 @@ func newClaudeHookPin(root string, files projectfs.Access) claudeHookPin {
 
 // apply sets doc's target, printing why a pin stays when another target
 // could have shared the hook. path is where the spec lands under root.
-func (p claudeHookPin) apply(doc map[string]any, root, path string, out ImportRunOutput) {
+func (p claudeHookPin) apply(doc map[string]any, root, path string, out Output) {
 	if !p.judged {
 		doc["target"] = "claude"
 		return

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -169,7 +170,7 @@ func TestImportGoose_PluginSkillsImport(t *testing.T) {
 // TestImportGoose_KnownSourceWiredIn guards the wiring: goose was an
 // emit-only target with no import route at all (#894).
 func TestImportGoose_KnownSourceWiredIn(t *testing.T) {
-	if !IsKnownImportSource("goose") {
+	if !importer.IsKnownImportSource("goose") {
 		t.Error("goose should be a known import source")
 	}
 	sources := importSources()

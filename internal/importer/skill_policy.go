@@ -1,4 +1,4 @@
-package cli
+package importer
 
 import (
 	"go.yaml.in/yaml/v3"
