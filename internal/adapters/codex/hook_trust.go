@@ -140,7 +140,57 @@ func hookTrustFindings(sess *emit.Session, path string, body []byte) ([]HookTrus
 			absolute = filepath.Join(home, "hooks.json")
 		}
 	}
+	if absolute != filepath.Join(home, "hooks.json") {
+		if runtimePath := runtimeHooksPath(sess, absolute); runtimePath != absolute {
+			body, err = os.ReadFile(runtimePath)
+			if os.IsNotExist(err) {
+				return nil, nil
+			}
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", runtimePath, err)
+			}
+			absolute = runtimePath
+		}
+	}
 	return inspectHookTrustConfig(configPath, absolute, body, data)
+}
+
+// RuntimeHooksPath returns the project hooks file Codex runs for path. In
+// a linked worktree Codex reads the main checkout's file and its trust, so
+// the answer is that file; elsewhere, a bare repository's worktrees
+// included, it is path unchanged.
+func RuntimeHooksPath(path string) string {
+	return runtimeHooksPath(nil, path)
+}
+
+func runtimeHooksPath(sess *emit.Session, path string) string {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	// The hooks folder may not exist yet, as in a dry run.
+	dir := filepath.Dir(absolute)
+	for !isDir(dir) {
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return path
+		}
+		dir = parent
+	}
+	layout, err := sess.ProjectFileAccess().Git.LayoutAt(dir)
+	if err != nil || !layout.HasToplevel || filepath.Base(layout.CommonDir) != ".git" || filepath.Clean(layout.GitDir) == filepath.Clean(layout.CommonDir) {
+		return path
+	}
+	rel, err := filepath.Rel(dir, absolute)
+	if err != nil {
+		return path
+	}
+	return filepath.Join(filepath.Dir(layout.CommonDir), filepath.FromSlash(layout.Prefix), rel)
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // UserHookTrustFindings reads trust records beside hooks.json, whose

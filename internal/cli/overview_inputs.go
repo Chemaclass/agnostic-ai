@@ -341,7 +341,7 @@ func overviewDoctorFindings(root string, cfg *config.Config, b spec.Bundle) []ov
 // user's own hooks file are left out: they belong to the machine, not to
 // the project.
 func overviewCodexTrustFindings(cfg *config.Config) []overview.Finding {
-	project := codex.HooksFilePath(cfg)
+	project := codex.RuntimeHooksPath(codex.HooksFilePath(cfg))
 	projectAbs, err := filepath.Abs(project)
 	if err != nil {
 		return nil
