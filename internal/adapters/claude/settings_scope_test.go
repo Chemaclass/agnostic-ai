@@ -72,6 +72,7 @@ func TestEmit_NotesManagedOnlySettingsKeysAddedByTheDecemberAudit(t *testing.T) 
 		"disableRemotePreviewScripts":    true,
 		"disableWindowsBashCommandSplit": true,
 		"enforceAnthropicSignIn":         true,
+		"inferenceIdpOidc":               map[string]any{"issuer": "https://idp.example.com"},
 	}
 	entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": managed})}
 	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
@@ -97,7 +98,7 @@ func TestEmit_NotesManagedOnlySettingsKeysAddedByTheDecemberAudit(t *testing.T) 
 }
 
 func TestUserIgnoredSetting_NamesTheManagedOnlyKeysAddedByTheDecemberAudit(t *testing.T) {
-	for _, key := range []string{"allowedAdminConsoleOrgUUIDs", "attributionProjectPolicy.default", "disableDirectMcpSkills", "disableRemotePreviewScripts", "disableWindowsBashCommandSplit", "enforceAnthropicSignIn", "desktopMcpServersListScope"} {
+	for _, key := range []string{"allowedAdminConsoleOrgUUIDs", "attributionProjectPolicy.default", "disableDirectMcpSkills", "disableRemotePreviewScripts", "disableWindowsBashCommandSplit", "enforceAnthropicSignIn", "inferenceIdpOidc", "desktopMcpServersListScope"} {
 		if _, reason, ok := UserIgnoredSetting(key); !ok || reason != managedOnlyReason {
 			t.Errorf("%s: managed-only in user settings too, got ok=%v reason=%q", key, ok, reason)
 		}

@@ -46,7 +46,7 @@ type projectIgnoredKey struct {
 	ignored any
 }
 
-// Scope column of the code.claude.com/docs/en/settings-reference index, fetched 2026-10-30; the Managed rows were checked again on 2026-12-05; the settings reference was read again on 2026-12-14.
+// Scope column of the code.claude.com/docs/en/settings-reference index, fetched 2026-10-30; the Managed rows were checked again on 2026-12-05; the settings reference was read again on 2026-12-15.
 var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "allowAllClaudeAiMcps", scope: managedOnly},
 	{path: "allowClaudeInChromeWithManagedMcp", scope: managedOnly},
@@ -86,6 +86,7 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "forceLoginGatewayUrl"},
 	{path: "forceRemoteSettingsRefresh", scope: managedOnly},
 	{path: "gatewayInternalNetworks", scope: managedOnly},
+	{path: "inferenceIdpOidc", scope: managedOnly},
 	{path: "managedMcpServers", scope: managedOnly},
 	{path: "managedSourcesBehavior", scope: managedOnly},
 	{path: "modelPicker"},
