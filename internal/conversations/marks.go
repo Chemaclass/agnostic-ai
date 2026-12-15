@@ -319,6 +319,12 @@ func unreadMarker(c Conversation, unseen bool) bool {
 
 // knownClosed: a full process read found no process that holds this
 // terminal session. A failed or partial read proves nothing.
+// processShowsLive: a process holds c while it runs, so a row no
+// process holds is closed.
+func processShowsLive(c Conversation) bool {
+	return c.App == AppCLI || c.t3 != nil
+}
+
 func knownClosed(c Conversation) bool {
 	return c.liveRead && !c.Live
 }

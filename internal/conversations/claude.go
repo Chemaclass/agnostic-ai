@@ -428,9 +428,9 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 			entrypoint = meta.firstEntrypoint
 		}
 		claudeRoute(&c, entrypoint, jobs[id], session.process, isLive, editor)
-		// Only a terminal session is known to write sessions/<pid>.json while it runs.
-		c.liveRead = liveRead && c.App == AppCLI
-		c.liveUnknown = liveUnknown && c.App == AppCLI
+		// Only a terminal or T3 Code session is known to write sessions/<pid>.json while it runs.
+		c.liveRead = liveRead && processShowsLive(c)
+		c.liveUnknown = liveUnknown && processShowsLive(c)
 		conversations = append(conversations, c)
 	}
 	for file := range s.claude {
@@ -459,10 +459,6 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 	return result, processErr
 }
 
-// t3Route brings T3 Code forward. T3 Code links to no single thread, and
-// a resume outside it would compete with the copy T3 Code runs.
-var t3Route = Route{Kind: RouteLink, Label: "Open in T3 Code", Link: "t3code://app"}
-
 // claudeRoute picks where a session reopens: its background job, the
 // editor panel or desktop app it came from, the terminal tab that runs
 // it, or a new terminal.
@@ -489,6 +485,10 @@ func claudeRoute(c *Conversation, entrypoint, jobID string, process liveProcess,
 	case entrypoint == "t3-code":
 		c.App = AppDesktop
 		c.Open = t3Route
+		c.t3 = &t3Thread{}
+		if isLive {
+			c.t3.process = process
+		}
 	case isLive:
 		c.process = &process
 		c.Open = Route{Kind: RouteFocus, Label: "Open in Terminal", Command: resume}

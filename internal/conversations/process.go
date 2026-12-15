@@ -526,13 +526,13 @@ func (SystemProcesses) ClaudeParents(pids []int) (map[int]string, error) {
 }
 
 // keptEntries keeps the entries of an environment that name the Claude
-// Code session or the Konsole tab, and drops every other, credentials
-// among them.
+// Code session, the Konsole tab or the T3 Code thread, and drops every
+// other, credentials among them.
 func keptEntries(entries []string) []string {
 	var kept []string
 	for _, entry := range entries {
 		name, _, _ := strings.Cut(entry, "=")
-		if name == claudeSessionVar || name == claudeChildVar || name == terminal.KonsoleServiceVar || name == terminal.KonsoleSessionVar {
+		if name == claudeSessionVar || name == claudeChildVar || name == terminal.KonsoleServiceVar || name == terminal.KonsoleSessionVar || name == t3ThreadVar {
 			kept = append(kept, entry)
 		}
 	}

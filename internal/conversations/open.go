@@ -140,6 +140,9 @@ func openRoute(ctx context.Context, c Conversation, processes Processes, launche
 	if c.App == AppCloud || c.Tool == ToolChatGPT {
 		return openCloud(ctx, c, launcher)
 	}
+	if c.t3 != nil {
+		return openT3(ctx, c, processes, launcher)
+	}
 	if ambiguousTerminalPath(shellSystem, c.Folder) {
 		c.Open.Command = ""
 	}
