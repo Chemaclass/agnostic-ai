@@ -695,6 +695,48 @@ function test_builtin_regression_importer_source_invalidates_and_importer_tests_
   assert_builtin_regression_shared_deep "$(main --changed "$CHANGED_RUN" 2 --builtins-since "$BUILTIN_BASE")"
 }
 
+function test_builtin_regression_listed_package_source_invalidates_and_its_tests_do_not() {
+  builtin_regression_fixture
+  mkdir -p "$ROOT/internal/ledger" "$ROOT/internal/term"
+  printf 'package ledger\n' >"$ROOT/internal/ledger/state.go"
+  printf 'package ledger\n' >"$ROOT/internal/ledger/paths_test.go"
+  printf 'package term\n' >"$ROOT/internal/term/color.go"
+  git -C "$ROOT" add .
+  git -C "$ROOT" -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm packages
+  BUILTIN_BASE=$(git -C "$ROOT" rev-parse HEAD)
+  printf 'changed\n' >>"$ROOT/internal/ledger/paths_test.go"
+  printf 'changed\n' >>"$ROOT/internal/term/color.go"
+  assert_equals 'sweep: factory claude continue' "$(main --changed "$CHANGED_RUN" 2 --builtins-since "$BUILTIN_BASE")"
+  local reasons target
+  reasons=$(main --review-reasons "$CHANGED_RUN" --builtins-since "$BUILTIN_BASE")
+  assert_not_contains 'internal/ledger/paths_test.go' "$reasons"
+  assert_not_contains 'internal/term/color.go' "$reasons"
+  printf 'changed\n' >>"$ROOT/internal/ledger/state.go"
+  assert_builtin_regression_shared_deep "$(main --changed "$CHANGED_RUN" 2 --builtins-since "$BUILTIN_BASE")"
+  reasons=$(main --review-reasons "$CHANGED_RUN" --builtins-since "$BUILTIN_BASE")
+  for target in factory claude continue; do
+    assert_contains "$(printf '%s\tshared-repository\t%s\tinternal/ledger/state.go\tchanged\ttarget-claims,built-in-review' "$target" "$BUILTIN_BASE")" "$reasons"
+  done
+  assert_not_contains 'internal/ledger/paths_test.go' "$reasons"
+  assert_not_contains 'internal/term/color.go' "$reasons"
+}
+
+function test_builtin_regression_listed_package_comment_change_is_comment_only() {
+  builtin_regression_fixture
+  mkdir -p "$ROOT/internal/ledger"
+  printf 'package ledger\n// records what sync wrote\nvar kept = true\n' >"$ROOT/internal/ledger/state.go"
+  git -C "$ROOT" add .
+  git -C "$ROOT" -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm ledger
+  BUILTIN_BASE=$(git -C "$ROOT" rev-parse HEAD)
+  printf 'package ledger\n// records the files sync wrote\nvar kept = true\n' >"$ROOT/internal/ledger/state.go"
+  assert_equals 'sweep: factory claude continue' "$(main --changed "$CHANGED_RUN" 2 --builtins-since "$BUILTIN_BASE")"
+  local reasons target
+  reasons=$(main --review-reasons "$CHANGED_RUN" --builtins-since "$BUILTIN_BASE")
+  for target in factory claude continue; do
+    assert_contains "$(printf '%s\tcomment-only\t%s\tinternal/ledger/state.go\tchanged\tshared-comment-review' "$target" "$BUILTIN_BASE")" "$reasons"
+  done
+}
+
 function test_builtin_regression_cli_comment_removal_requires_shared_review() {
   builtin_regression_fixture
   printf 'package cli\n// enables builtins in new projects\n' >"$ROOT/internal/cli/init_scaffold.go"

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"fmt"
 	"go/parser"
 	"go/scanner"
@@ -12,6 +13,18 @@ import (
 	"slices"
 	"strings"
 )
+
+//go:embed builtin-packages.txt
+var builtinPackages string
+
+func builtinReviewSource(path string) bool {
+	for line := range strings.SplitSeq(builtinPackages, "\n") {
+		if fields := strings.Fields(line); len(fields) > 1 && fields[0] == "review" && strings.HasPrefix(path, fields[1]+"/") {
+			return true
+		}
+	}
+	return false
+}
 
 type sourceToken struct {
 	Kind token.Token
@@ -81,7 +94,7 @@ func sameComments(before, after []byte) bool {
 }
 
 func (a app) commentSource(baseline, path string) ([]byte, []byte, error) {
-	if (!strings.HasPrefix(path, "internal/cli/") && !strings.HasPrefix(path, "internal/importer/")) || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.ContainsAny(path, "\r\n\t\\") || filepath.ToSlash(filepath.Clean(path)) != path {
+	if !builtinReviewSource(path) || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.ContainsAny(path, "\r\n\t\\") || filepath.ToSlash(filepath.Clean(path)) != path {
 		return nil, nil, fmt.Errorf("%s: outside comment-only scope", path)
 	}
 	full := filepath.Join(a.root, path)
