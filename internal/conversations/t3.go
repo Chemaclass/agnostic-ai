@@ -21,7 +21,7 @@ const t3ThreadVar = "T3CODE_THREAD_ID"
 // time, since the scan reads no process environment.
 var t3Route = Route{Kind: RouteLink, Label: "Open in T3 Code"}
 
-const t3Unlinked = "This conversation runs in T3 Code, and agnostic-ai cannot tell which T3 Code thread it is. Open it in T3 Code."
+const t3Unlinked = "This conversation belongs to T3 Code, and agnostic-ai cannot tell which T3 Code thread it is. Open it in T3 Code."
 
 var t3Environments = readEnvironments
 

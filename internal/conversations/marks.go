@@ -31,11 +31,12 @@ const (
 	// in a conversation not known closed.
 	StateUnread State = "unread"
 	// StateActive: open now; a desktop, chat, Cowork or cloud
-	// conversation nobody archived, whatever its age; or written within
-	// activeSpan when the scan cannot tell whether it is closed.
+	// conversation nobody archived, whatever its age, except one T3 Code
+	// runs; or written within activeSpan when the scan cannot tell
+	// whether it is closed.
 	StateActive State = "active"
-	// StateDormant: a terminal session no process holds, as a full process
-	// read showed; archived in its own app; or an editor panel, background
+	// StateDormant: a terminal or T3 Code session no process holds, as a
+	// full process read showed; archived in its own app; or an editor panel, background
 	// job or unchecked terminal session quiet for longer than activeSpan.
 	// It has no read state.
 	StateDormant State = "dormant"
@@ -282,7 +283,7 @@ func stateOf(c Conversation, entry markEntry, since, now time.Time) State {
 		return StateDormant
 	case !c.clearOnly && !attendedAt.IsZero() && written.After(attendedAt):
 		return StateUnread
-	case c.Live || (!c.liveRead && (openUntilArchived[c.App] || now.Sub(written) < activeSpan)):
+	case c.Live || (!c.liveRead && ((openUntilArchived[c.App] && c.t3 == nil) || now.Sub(written) < activeSpan)):
 		return StateActive
 	default:
 		return StateDormant
@@ -317,14 +318,14 @@ func unreadMarker(c Conversation, unseen bool) bool {
 	return unseen && c.Live && c.State == StateActive
 }
 
-// knownClosed: a full process read found no process that holds this
-// terminal session. A failed or partial read proves nothing.
 // processShowsLive: a process holds c while it runs, so a row no
 // process holds is closed.
 func processShowsLive(c Conversation) bool {
 	return c.App == AppCLI || c.t3 != nil
 }
 
+// knownClosed: a full process read found no process that holds this
+// terminal session. A failed or partial read proves nothing.
 func knownClosed(c Conversation) bool {
 	return c.liveRead && !c.Live
 }

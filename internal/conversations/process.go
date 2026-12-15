@@ -460,9 +460,9 @@ func (SystemProcesses) AppRunning(name string) bool {
 }
 
 // Claude Code puts these in the environment of every command its Bash
-// tool runs, and a program such as codex inherits them. Only these two
-// are read; every other variable, credentials among them, is dropped
-// as the line is read and never kept or logged.
+// tool runs, and a program such as codex inherits them. Only the
+// entries keptEntries names are read; every other variable, credentials
+// among them, is dropped as the line is read and never kept or logged.
 const (
 	claudeSessionVar = "CLAUDE_CODE_SESSION_ID"
 	claudeChildVar   = "CLAUDE_CODE_CHILD_SESSION"

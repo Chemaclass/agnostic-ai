@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const t3EnvironmentFixture = "04c5c1a3-e29f-45ef-bdfa-2a572d8fde68"
+const t3EnvironmentFixture = "11111111-2222-4333-8444-555555555555"
 
 func withT3(t *testing.T, environmentID string, environments map[int][]string, err error) {
 	t.Helper()
@@ -100,5 +100,58 @@ func TestScan_ClosesAT3CodeSessionOnceItsProcessEnds(t *testing.T) {
 	}
 	if scanner.wouldResume(running) {
 		t.Error("opening a T3 Code session resumes nothing, so it must not wait for a read")
+	}
+}
+
+func TestEnvironmentValue_GivesNoneForANameSetTwice(t *testing.T) {
+	if value, ok := environmentValue([]string{"T3CODE_THREAD_ID=a", "T3CODE_THREAD_ID=b"}, t3ThreadVar); ok {
+		t.Errorf("a name set twice gave %q", value)
+	}
+}
+
+func TestScan_AnOldT3CodeSessionIsDormantWhenNoProcessCanBeChecked(t *testing.T) {
+	for name, tc := range map[string]struct {
+		processes fakeProcesses
+		sessions  bool
+	}{
+		"no sessions folder":   {fakeProcesses{}, false},
+		"process read failure": {fakeProcesses{readFails: true}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scanner, stores := testScanner(t, noSQLite, tc.processes)
+			write(t, filepath.Join(stores.ClaudeDir, "projects", "-tmp-app", idSafari+".jsonl"), lines(
+				obj{"type": "user", "cwd": "/tmp/app", "entrypoint": "t3-code", "timestamp": "2026-11-07T08:00:00.000Z", "message": obj{"role": "user", "content": "Fix the build"}},
+			))
+			if tc.sessions {
+				write(t, filepath.Join(stores.ClaudeDir, "sessions", "4242.json"), `{"pid":4242,"sessionId":"`+idSafari+`","kind":"interactive","entrypoint":"t3-code"}`)
+			}
+			scanner.Now = func() time.Time { return time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC) }
+
+			if c := byID(t, scanner.Scan(context.Background(), ScanOptions{}), idSafari); c.App != AppDesktop || c.State != StateDormant {
+				t.Errorf("a T3 Code session quiet for days = %s %s", c.App, c.State)
+			}
+		})
+	}
+}
+
+func TestScan_ClosesAT3CodeCodexThreadNoProcessHolds(t *testing.T) {
+	loaded, idle := "55555555-5555-4555-8555-555555555555", "66666666-6666-4666-8666-666666666666"
+	scanner, stores := testScanner(t, fakeStores(t, map[string]string{
+		"state_5.sqlite|FROM threads": `[
+			{"id":"` + loaded + `","cwd":"/tmp/app","created_at_ms":1762500000000,"updated_at_ms":1762510000000,"originator":"T3 Code","source":"vscode","name":"Loaded"},
+			{"id":"` + idle + `","cwd":"/tmp/app","created_at_ms":1762500000000,"updated_at_ms":1762510000000,"originator":"T3 Code","source":"vscode","name":"Closed"}
+		]`,
+	}), fakeProcesses{held: map[string]int{loaded + ".lock": 4242}})
+	scanner.Now = func() time.Time { return time.UnixMilli(1762520000000) }
+	write(t, filepath.Join(stores.CodexDir, "state_5.sqlite"), "")
+	write(t, filepath.Join(stores.CodexDir, "thread-writer-locks", loaded+".lock"), "")
+
+	view := scanner.Scan(context.Background(), ScanOptions{})
+
+	if c := byID(t, view, loaded); !c.Live || c.State != StateActive || c.Open != t3Route {
+		t.Errorf("a T3 Code thread a process holds = live %v state %s route %s", c.Live, c.State, asJSON(t, c.Open))
+	}
+	if c := byID(t, view, idle); c.Live || c.State != StateDormant {
+		t.Errorf("a T3 Code thread no process holds = live %v state %s", c.Live, c.State)
 	}
 }

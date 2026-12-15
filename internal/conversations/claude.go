@@ -485,10 +485,7 @@ func claudeRoute(c *Conversation, entrypoint, jobID string, process liveProcess,
 	case entrypoint == "t3-code":
 		c.App = AppDesktop
 		c.Open = t3Route
-		c.t3 = &t3Thread{}
-		if isLive {
-			c.t3.process = process
-		}
+		c.t3 = &t3Thread{process: process}
 	case isLive:
 		c.process = &process
 		c.Open = Route{Kind: RouteFocus, Label: "Open in Terminal", Command: resume}
