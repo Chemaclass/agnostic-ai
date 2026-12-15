@@ -217,13 +217,16 @@ func withinCodex(rows []Conversation, roots []string) []Conversation {
 	return kept
 }
 
-// codexRoute opens a thread where it started: the editor extension, the
+// codexRoute opens a thread where it started: the editor extension, a
 // desktop app, or a terminal.
 func codexRoute(c *Conversation, thread codexThread, editor editorApp) {
 	switch {
 	case thread.Originator == "Codex Desktop":
 		c.App = AppDesktop
 		c.Open = Route{Kind: RouteLink, Label: "Open in Codex app", Link: "codex://threads/" + c.ID}
+	case thread.Originator == "T3 Code":
+		c.App = AppDesktop
+		c.Open = t3Route
 	case thread.Originator == "codex_vscode" || (thread.Originator == "" && thread.Source == "vscode"):
 		c.App = AppIDE
 		c.editor = &editor

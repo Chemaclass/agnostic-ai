@@ -413,6 +413,59 @@ func TestScan_ListsCodexThreadsFromTheNewestIndex(t *testing.T) {
 	}
 }
 
+func TestClaudeRoute_OpensEachEntrypointWhereItRuns(t *testing.T) {
+	editor := editorApp{id: "vscode", label: "VS Code"}
+	for _, tc := range []struct {
+		name, entrypoint string
+		isLive           bool
+		app              App
+		open             Route
+	}{
+		{"live terminal", "cli", true, AppCLI, Route{Kind: RouteFocus, Label: "Open in Terminal", Command: "cd '/tmp/app' && claude --resume " + idSafari}},
+		{"ended terminal", "cli", false, AppCLI, Route{Kind: RouteTerminal, Label: "Resume in Terminal", Command: "cd '/tmp/app' && claude --resume " + idSafari}},
+		{"Claude app", "claude-desktop", false, AppDesktop, Route{Kind: RouteLink, Label: "Open in Claude app", Link: "claude://resume?session=" + idSafari}},
+		{"live T3 Code", "t3-code", true, AppDesktop, Route{Kind: RouteLink, Label: "Open in T3 Code", Link: "t3code://app"}},
+		{"ended T3 Code", "t3-code", false, AppDesktop, Route{Kind: RouteLink, Label: "Open in T3 Code", Link: "t3code://app"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := Conversation{Tool: ToolClaude, ID: idSafari, Folder: "/tmp/app"}
+
+			claudeRoute(&c, tc.entrypoint, "", liveProcess{PID: 4242}, tc.isLive, editor)
+
+			if c.App != tc.app || c.Open != tc.open {
+				t.Errorf("app %q route %s, want app %q route %s", c.App, asJSON(t, c.Open), tc.app, asJSON(t, tc.open))
+			}
+		})
+	}
+}
+
+func TestCodexRoute_OpensEachOriginatorWhereItRuns(t *testing.T) {
+	id := "55555555-5555-4555-8555-555555555555"
+	editor := editorApp{id: "vscode", label: "VS Code"}
+	for _, tc := range []struct {
+		name, originator, source string
+		app                      App
+		open                     Route
+	}{
+		{"Codex app", "Codex Desktop", "vscode", AppDesktop, Route{Kind: RouteLink, Label: "Open in Codex app", Link: "codex://threads/" + id}},
+		{"live T3 Code", "T3 Code", "vscode", AppDesktop, Route{Kind: RouteLink, Label: "Open in T3 Code", Link: "t3code://app"}},
+		{"editor extension", "codex_vscode", "vscode", AppIDE, Route{Kind: RouteLink, Label: "Open in VS Code", Link: "vscode://openai.chatgpt/local/" + id}},
+		{"unnamed VS Code thread", "", "vscode", AppIDE, Route{Kind: RouteLink, Label: "Open in VS Code", Link: "vscode://openai.chatgpt/local/" + id}},
+		{"live terminal", "codex-tui", "cli", AppCLI, Route{Kind: RouteFocus, Label: "Open in Terminal", Command: "cd '/tmp/app' && codex resume " + id}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := Conversation{Tool: ToolCodex, ID: id, Folder: "/tmp/app"}
+
+			codexRoute(&c, codexThread{ID: id, Originator: tc.originator, Source: tc.source}, editor)
+			focusLive(&c, 4242)
+
+			if c.App != tc.app || c.Open != tc.open {
+				t.Errorf("app %q route %s, want app %q route %s", c.App, asJSON(t, c.Open), tc.app, asJSON(t, tc.open))
+			}
+		})
+	}
+}
+
 func TestScan_ListsCursorChatsInTheProjectWithTheirPrompts(t *testing.T) {
 	inApp, elsewhere, agent := "88888888-8888-4888-8888-888888888888", "99999999-9999-4999-8999-999999999999", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 	meta := hex.EncodeToString([]byte(`{"agentId":"` + agent + `","name":"New Agent","createdAt":1762500000000}`))
