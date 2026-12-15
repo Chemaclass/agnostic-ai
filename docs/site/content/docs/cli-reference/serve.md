@@ -43,40 +43,6 @@ Inside a project, `view` reads that project. Outside one, it reads `$AGNOSTIC_AI
 - Other browser features are under [serve](#serve).
 {% </details> %}
 
-## t3
-
-Run `agnostic-ai t3` to print a [T3 Code project file](https://t3.codes/schema/t3.json). It starts no server and writes no files.
-
-1. Check that `agnostic-ai --version` works in the T3 terminal. The checkout needs an agnostic-ai configuration at its root.
-2. Review the output and save it as `t3.json` in the project root. If that file exists, copy only the missing entries into its `scripts` array. Redirecting output over the file erases it first. Copy entries as printed: one unknown key or icon makes T3 ignore the whole file.
-3. In T3’s actions menu, import the entries you want from **From t3.json**. If one is missing, check saved actions for the same name or command. When you change the file, check the saved action too.
-
-| Manual action | Result |
-| --- | --- |
-| Open dashboard | `agnostic-ai view --dir .` opens the project in the terminal’s working directory. It skips parent and user configurations. |
-| Validate configuration | `agnostic-ai validate` reports invalid specs. |
-| Check generated files | `agnostic-ai sync --check` reports drift and leaves edits in place. |
-
-For parallel threads, use **Open dashboard**. Check the terminal directory matches the thread’s worktree. Each project gets its own server. Running the action again can reuse it.
-
-### Desktop preview
-
-`agnostic-ai t3 --preview-port 14326` replaces **Open dashboard** with **Setup health**. Choose a decimal port from 1 through 65535. Start the action, wait for the serving address and check the root at `http://127.0.0.1:14326/api/health`. Then open `http://127.0.0.1:14326/?view=health` manually in the desktop preview.
-
-If startup fails, that URL may still show another project. Use **Open dashboard** or change the port in both the saved command and its preview URL. Ctrl-C stops the server you started.
-
-### New worktrees
-
-With [ignored outputs](@/docs/getting-started.md#commit-or-ignore-generated-outputs), a worktree T3 creates has no generated tool files, so the agent starts without the project’s rules, skills and hooks.
-
-`agnostic-ai t3 --worktree-setup` adds **Sync generated files**. Once imported, T3 runs `agnostic-ai sync --keep-edits --quiet` in each new worktree and starts the agent when it succeeds.
-
-- On failure, T3 does not start the agent. Remove `"async": false` before importing to start it anyway.
-- The configuration must be at the worktree root, and `agnostic-ai` on the T3 terminal’s `PATH`.
-- T3 keeps one worktree setup action, and importing this one replaces another. Add the command to an existing setup script instead. With agnostic-ai pinned in `package.json`, use [`agnostic-ai project --bootstrap`](@/docs/cli-reference/project.md#project) there.
-- T3 skips the action when an agent creates the worktree below Full access.
-- [`install-hook --post-checkout`](@/docs/git-hooks.md#new-worktrees) covers every tool when Git finds `agnostic-ai` on its `PATH`.
-
 ## serve
 
 Serve the web interface and a local JSON API, offline. It reloads configuration on every request.
