@@ -181,12 +181,10 @@ func TestEmit_MCP_StdioWithoutCommandIsSkipped(t *testing.T) {
 	}
 }
 
-// The CLI Server (Command) table marks `args` required as firmly as
-// `command`: "| `args` | string[] | Yes | Array of command-line
-// arguments passed to `command`". A stdio server that takes no
-// arguments is still a valid command, so the key emits as an empty
-// array instead of going missing (#859), unlike `command`, whose
-// absence drops the entry.
+// The CLI Server (Command) table lists `args` as optional: "Defaults to
+// `[]`". A stdio server that takes no arguments still emits the key as
+// that empty array (#859, #5339), unlike `command`, whose absence drops
+// the entry.
 func TestEmit_MCP_StdioWithoutArgsEmitsEmptyArray(t *testing.T) {
 	dir := testutil.TempCwd(t)
 

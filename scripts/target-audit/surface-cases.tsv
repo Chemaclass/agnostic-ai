@@ -200,3 +200,9 @@ ellipsis-permissions-internet	ellipsis	Set `github`, `ellipsis`, and `internet` 
 opencode-mcp-server-skills	opencode	Connected [MCP servers](/mcp-servers) that offer skills through the `io.modelcontextprotocol/skills` extension add them as `<server>:<skill>`, such as `team:deploy`.	yes	signal:cap-opencode-mcp-skills
 antigravity-discovery-manifests-add	antigravity	Manifests add to the standard folders; they don’t replace them.	yes	signal:cap-antigravity-shared-customization-manifests
 factory-hook-matcher-mcp-droid-name	factory	so `mcp__.*` does not select MCP tools by their Claude Code names	yes	5287
+codex-omit-skill-descriptions-flag	codex	To include descriptions in the initial list again, set `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml` and restart Codex.	no	signal:cap-codex-skill-description-default-omission
+qwen-skills-listing-full	qwen	Set `skills.listing` to `'full'` to restore the previous name-plus-description listing (requires a restart).	yes	signal:cap-qwen-skill-listing-tier
+kiro-post-tool-hook-finding	kiro	In Kiro CLI 3.10.3 or later, a V3 Hook can report a finding after the tool runs. Exit with code 2 to send STDERR to the agent as feedback	no	signal:cap-kiro-post-tool-hook-findings
+kiro-steering-size-warning	kiro	the context usage indicator in the chat input warns you when one always-included file you wrote is over 40,000 characters, or when your always-included files together are over 100,000 characters.	no	signal:cap-kiro-steering-size-warnings
+crush-redact-secrets-option	crush	Hide API keys, tokens, passwords, and private keys found in tool output, shell commands, and attachments before they reach the model	yes	signal:cap-crush-redact-secrets-option
+vibe-web-fetch-tool-source	vibe	Added a hardened local `web_fetch` tool with SSRF protection, DNS pinning, origin-scoped approvals, and configurable source selection (`tools.web_fetch.source`).	yes	signal:cap-vibe-web-fetch-tool-source

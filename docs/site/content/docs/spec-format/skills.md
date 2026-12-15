@@ -12,7 +12,7 @@ disable-model-invocation-support-by-target = "@/docs/spec-format/skills-referenc
 
 # Skills
 
-`skills/` holds procedures for tasks such as releasing a version or investigating a bug report. The tool keeps each skill's `description` in view and reads the body and bundled files only when the skill applies. Use a [rule](@/docs/spec-format/rules.md) for what applies to every task.
+`skills/` holds procedures for tasks such as releasing a version or investigating a bug report. The tool reads the body and bundled files only when the skill applies. Most tools keep each skill's `description` in view to decide that. [Codex](@/docs/targets/codex-reference.md#skill-mappings) and [Qwen Code](@/docs/targets/qwen-reference.md#skills) list skills without descriptions at session start by default; each page says what that changes and which setting lists them again. Use a [rule](@/docs/spec-format/rules.md) for what applies to every task.
 
 ## Write one
 
