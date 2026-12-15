@@ -149,16 +149,30 @@ func TestImport_DryRunDoesNotWritePermissionsSpec(t *testing.T) {
 	assertProjectUnchanged(t, before, snapshotProject(t, dir))
 }
 
-// Every importer write must pass through importWriteFile, or dry-run
+// Every importer write must pass through ImportWriteFile, or dry-run
 // writes it to disk and the diff preview cannot attribute it. The local
-// guard only puts back files importWriteFile wrote, inside the sandbox.
+// guard only puts back files ImportWriteFile wrote, inside the sandbox.
 func TestImporters_WriteOnlyThroughImportWriteFile(t *testing.T) {
 	files, err := filepath.Glob("import*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+	importerFiles, err := filepath.Glob(filepath.Join("..", "importer", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(importerFiles) == 0 {
+		t.Fatal("no importer files found")
+	}
+	files = append(files, importerFiles...)
 	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || f == "import_write.go" || f == "import_preview.go" || f == "import_local_guard.go" || f == "import_tool_view.go" {
+		switch filepath.Base(f) {
+		case "write.go", "preview.go", "local_guard.go", "tool_view.go":
+			if filepath.Base(filepath.Dir(f)) == "importer" {
+				continue
+			}
+		}
+		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
 		data, err := os.ReadFile(f)
@@ -167,7 +181,7 @@ func TestImporters_WriteOnlyThroughImportWriteFile(t *testing.T) {
 		}
 		for _, call := range []string{"os.WriteFile(", "os.MkdirAll(", "os.Create(", "os.OpenFile("} {
 			if strings.Contains(string(data), call) {
-				t.Errorf("%s calls %s; use importWriteFile or importMkdirAll", f, call)
+				t.Errorf("%s calls %s; use ImportWriteFile or ImportMkdirAll", f, call)
 			}
 		}
 	}

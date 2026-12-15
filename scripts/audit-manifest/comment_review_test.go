@@ -34,6 +34,7 @@ func commentCaptureFixture(t *testing.T) (app, string) {
 		"internal/adapters/adapter.go":                             "package adapters\nvar registry = map[string]Adapter{\n \"alpha\": alpha.New(),\n \"beta\": beta.New(),\n}\n",
 		"internal/builtins/builtins.go":                            "package builtins\nvar names = []string{}\n",
 		"internal/cli/settings.go":                                 "package cli\n// Check the docs link.\nfunc enabled() bool { return true }\n",
+		"internal/importer/x.go":                                   "package importer\n// Check the docs link.\nfunc enabled() bool { return true }\n",
 	}
 	for path, body := range files {
 		full := filepath.Join(a.root, path)
@@ -56,6 +57,15 @@ func commentCaptureFixture(t *testing.T) (app, string) {
 	}
 	if _, _, err := a.commentSource("HEAD", "internal/cli/settings.go"); err != nil {
 		t.Fatalf("canonical Git path must retain comment-only proof: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(a.root, "internal/importer/x.go"), []byte("package importer\n// Check the updated docs link.\nfunc enabled() bool { return true }\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.commentSource("HEAD", "internal/importer/x.go"); err != nil {
+		t.Fatalf("importer comment-only change must be in scope: %v", err)
+	}
+	if _, err := a.command("git", "checkout", "--", "internal/importer/x.go"); err != nil {
+		t.Fatal(err)
 	}
 	run := call(t, a, "start", "--out", filepath.Join(t.TempDir(), "run"), "--builtins-since", "HEAD", "alpha", "beta")
 	fetched(t, a, run, "unchanged")

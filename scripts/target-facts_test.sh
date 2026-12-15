@@ -681,6 +681,20 @@ function test_builtin_regression_cli_source_invalidates_and_cli_tests_do_not() {
   assert_builtin_regression_shared_deep "$(main --changed "$CHANGED_RUN" 2 --builtins-since "$BUILTIN_BASE")"
 }
 
+function test_builtin_regression_importer_source_invalidates_and_importer_tests_do_not() {
+  builtin_regression_fixture
+  mkdir -p "$ROOT/internal/importer"
+  printf 'package importer\n' >"$ROOT/internal/importer/claude.go"
+  printf 'package importer\n' >"$ROOT/internal/importer/claude_test.go"
+  git -C "$ROOT" add .
+  git -C "$ROOT" -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm importer
+  BUILTIN_BASE=$(git -C "$ROOT" rev-parse HEAD)
+  printf 'changed\n' >>"$ROOT/internal/importer/claude_test.go"
+  assert_equals 'sweep: factory claude continue' "$(main --changed "$CHANGED_RUN" 2 --builtins-since "$BUILTIN_BASE")"
+  printf 'changed\n' >>"$ROOT/internal/importer/claude.go"
+  assert_builtin_regression_shared_deep "$(main --changed "$CHANGED_RUN" 2 --builtins-since "$BUILTIN_BASE")"
+}
+
 function test_builtin_regression_cli_comment_removal_requires_shared_review() {
   builtin_regression_fixture
   printf 'package cli\n// enables builtins in new projects\n' >"$ROOT/internal/cli/init_scaffold.go"
