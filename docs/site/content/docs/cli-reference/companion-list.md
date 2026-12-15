@@ -51,6 +51,7 @@ A refresh preserves focus. If an action disappears, focus returns to its chat or
 | Running in tmux | Selects its pane, then the tab that shows its tmux session. |
 | Ended terminal chat | Resumes it in a new tab. |
 | Claude Code `--bg` session | Selects the tab that runs `claude attach`, or opens one. |
+| [T3 Code](@/docs/cli-reference/t3.md) chat | Opens its thread while it runs. |
 | Anything else | Opens its app, editor or browser. |
 
 If opening fails, the reason stays until you dismiss it or open another chat.
@@ -70,8 +71,8 @@ If opening fails, the reason stays until you dismiss it or open another chat.
 - When switching fails, or `claude agents` cannot run or does not list the session, the list offers the `claude attach` command to copy, or says to find its id with `claude agents` and run `claude attach <id>`.
 - An open over 60 seconds keeps the list hidden and goes on in the background.
 - If it then fails, such as when macOS asks to allow Automation, the list shows the reason, the chat's name and **Copy resume command** as soon as it shows, whatever the search. Another message on screen comes first; the late one follows once you dismiss it.
-- No answer at all says "agnostic-ai did not answer in time. The chat may still have opened."
-- Clicking the same chat again while it opens starts no second copy.
+- No answer says "agnostic-ai did not answer in time. The chat may still have opened."
+- A second click while it opens starts no second copy.
 - **Copy resume command** copies the command to run in a terminal.
 - It is also offered for a chat still running where no tab shows it, such as in a detached `tmux` session or after its tab closed. It comes with a note to end that process first, since two copies of one session would compete.
 - A chat whose tab was found, and a Codex thread Codex's background service keeps, never offer it.
@@ -310,7 +311,7 @@ A chat moves to Archived when it is closed.
 
 | Chat | When it archives |
 |------|------------------|
-| Terminal chat | As soon as no process holds it, even with an unread reply. |
+| Terminal or T3 Code chat | As soon as no process holds it, even with an unread reply. |
 | Editor panel, Claude Code background job | A day after its last write. |
 | Desktop app session, Claude chat, Cowork task, ChatGPT chat, cloud session | Only when you archive it, here or in its app. |
 

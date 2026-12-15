@@ -428,9 +428,9 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 			entrypoint = meta.firstEntrypoint
 		}
 		claudeRoute(&c, entrypoint, jobs[id], session.process, isLive, editor)
-		// Only a terminal session is known to write sessions/<pid>.json while it runs.
-		c.liveRead = liveRead && c.App == AppCLI
-		c.liveUnknown = liveUnknown && c.App == AppCLI
+		// Only a terminal or T3 Code session is known to write sessions/<pid>.json while it runs.
+		c.liveRead = liveRead && processShowsLive(c)
+		c.liveUnknown = liveUnknown && processShowsLive(c)
 		conversations = append(conversations, c)
 	}
 	for file := range s.claude {
@@ -482,6 +482,10 @@ func claudeRoute(c *Conversation, entrypoint, jobID string, process liveProcess,
 	case entrypoint == "claude-desktop":
 		c.App = AppDesktop
 		c.Open = Route{Kind: RouteLink, Label: "Open in Claude app", Link: "claude://resume?session=" + c.ID}
+	case entrypoint == "t3-code":
+		c.App = AppDesktop
+		c.Open = t3Route
+		c.t3 = &t3Thread{process: process}
 	case isLive:
 		c.process = &process
 		c.Open = Route{Kind: RouteFocus, Label: "Open in Terminal", Command: resume}

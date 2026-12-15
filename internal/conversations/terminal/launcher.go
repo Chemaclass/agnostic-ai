@@ -93,7 +93,7 @@ func (l *noRunLauncher) TypeInTab(context.Context, string, string, string, bool)
 var ErrAutomationDenied = errors.New("macOS blocked controlling the app")
 
 // linkSchemes are the only schemes the server opens.
-var linkSchemes = map[string]bool{"cursor": true, "vscode": true, "vscode-insiders": true, "vscodium": true, "claude": true, "codex": true}
+var linkSchemes = map[string]bool{"cursor": true, "vscode": true, "vscode-insiders": true, "vscodium": true, "claude": true, "codex": true, "t3code": true}
 
 const LaunchTimeout = 15 * time.Second
 

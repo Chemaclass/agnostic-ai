@@ -576,7 +576,8 @@ func (s *Scanner) findToOpen(ctx context.Context, tool Tool, id string, opts Sca
 // new tab: its route says so, or the process that ran it has ended. A
 // Claude Code session of the desktop app or an editor opens through a
 // link, which resumes it there and names no process to check, so it
-// always waits: the session may have moved to a terminal since.
+// always waits: the session may have moved to a terminal since. A T3
+// Code link resumes nothing, so it never waits.
 func (s *Scanner) wouldResume(c Conversation) bool {
 	switch c.Open.Kind {
 	case RouteTerminal:
@@ -584,7 +585,7 @@ func (s *Scanner) wouldResume(c Conversation) bool {
 	case RouteFocus:
 		return c.process == nil || !s.Processes.Alive(c.process.PID, c.process.ProcStart)
 	case RouteLink:
-		return c.Tool == ToolClaude && (c.App == AppDesktop || c.App == AppIDE)
+		return c.Tool == ToolClaude && (c.App == AppDesktop || c.App == AppIDE) && c.t3 == nil
 	default:
 		return false
 	}

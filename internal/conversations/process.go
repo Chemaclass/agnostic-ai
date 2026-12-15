@@ -460,9 +460,9 @@ func (SystemProcesses) AppRunning(name string) bool {
 }
 
 // Claude Code puts these in the environment of every command its Bash
-// tool runs, and a program such as codex inherits them. Only these two
-// are read; every other variable, credentials among them, is dropped
-// as the line is read and never kept or logged.
+// tool runs, and a program such as codex inherits them. Only the
+// entries keptEntries names are read; every other variable, credentials
+// among them, is dropped as the line is read and never kept or logged.
 const (
 	claudeSessionVar = "CLAUDE_CODE_SESSION_ID"
 	claudeChildVar   = "CLAUDE_CODE_CHILD_SESSION"
@@ -526,13 +526,13 @@ func (SystemProcesses) ClaudeParents(pids []int) (map[int]string, error) {
 }
 
 // keptEntries keeps the entries of an environment that name the Claude
-// Code session or the Konsole tab, and drops every other, credentials
-// among them.
+// Code session, the Konsole tab or the T3 Code thread, and drops every
+// other, credentials among them.
 func keptEntries(entries []string) []string {
 	var kept []string
 	for _, entry := range entries {
 		name, _, _ := strings.Cut(entry, "=")
-		if name == claudeSessionVar || name == claudeChildVar || name == terminal.KonsoleServiceVar || name == terminal.KonsoleSessionVar {
+		if name == claudeSessionVar || name == claudeChildVar || name == terminal.KonsoleServiceVar || name == terminal.KonsoleSessionVar || name == t3ThreadVar {
 			kept = append(kept, entry)
 		}
 	}

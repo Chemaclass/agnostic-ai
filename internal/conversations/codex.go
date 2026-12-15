@@ -217,13 +217,17 @@ func withinCodex(rows []Conversation, roots []string) []Conversation {
 	return kept
 }
 
-// codexRoute opens a thread where it started: the editor extension, the
+// codexRoute opens a thread where it started: the editor extension, a
 // desktop app, or a terminal.
 func codexRoute(c *Conversation, thread codexThread, editor editorApp) {
 	switch {
 	case thread.Originator == "Codex Desktop":
 		c.App = AppDesktop
 		c.Open = Route{Kind: RouteLink, Label: "Open in Codex app", Link: "codex://threads/" + c.ID}
+	case thread.Originator == "T3 Code":
+		c.App = AppDesktop
+		c.Open = t3Route
+		c.t3 = &t3Thread{}
 	case thread.Originator == "codex_vscode" || (thread.Originator == "" && thread.Source == "vscode"):
 		c.App = AppIDE
 		c.editor = &editor
@@ -272,21 +276,21 @@ func (s *Scanner) markLiveCodexThreads(conversations []Conversation, rollouts ma
 	}
 	// A Codex that keeps no lock folder leaves no mark of a loaded thread.
 	if err == nil {
-		// Only a terminal thread is known to hold its lock while it runs.
+		// Only a terminal or T3 Code thread is known to hold its lock while it runs.
 		var locks []string
 		for lock, i := range lockOf {
-			if conversations[i].App == AppCLI {
+			if processShowsLive(conversations[i]) {
 				locks = append(locks, lock)
 			}
 		}
 		unseen := outOfSight(locksDir, locks, held)
 		for lock, i := range lockOf {
-			conversations[i].liveRead = conversations[i].App == AppCLI && !unseen[lock]
-			conversations[i].liveUnknown = conversations[i].App == AppCLI && unseen[lock]
+			conversations[i].liveRead = processShowsLive(conversations[i]) && !unseen[lock]
+			conversations[i].liveUnknown = processShowsLive(conversations[i]) && unseen[lock]
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		for _, i := range lockOf {
-			conversations[i].liveUnknown = conversations[i].App == AppCLI
+			conversations[i].liveUnknown = processShowsLive(conversations[i])
 		}
 	}
 	for lock, pid := range held {

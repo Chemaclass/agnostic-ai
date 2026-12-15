@@ -345,6 +345,8 @@ type Conversation struct {
 	// lastTab is the tab an ended session, or a Claude Code background
 	// session, last ran in, when remembered; its app gets the new tab.
 	lastTab *terminalHost
+	// t3 is set for a row T3 Code runs.
+	t3 *t3Thread
 	// editor is set for an editor extension's link: its folder opens
 	// there first, so the link reaches the window that holds it.
 	editor *editorApp
