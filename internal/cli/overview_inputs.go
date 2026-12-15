@@ -353,6 +353,18 @@ func overviewCodexTrustFindings(cfg *config.Config) []overview.Finding {
 		}
 		action, severity := "review and trust", lintError.String()
 		explanation := "Codex treats this hook as inactive until it is reviewed in /hooks."
+		if f.Status == codex.HookStatusMissing {
+			out = append(out, overview.Finding{
+				Source:      overview.SourceDoctor,
+				Code:        "codex-hook-trust",
+				Severity:    lintError.String(),
+				Message:     "Codex reads this worktree's project hooks from the main checkout, which has no hooks file; run sync there",
+				Path:        filepath.ToSlash(project),
+				Explanation: "In a linked worktree Codex runs the main checkout's .codex/hooks.json, not the worktree's.",
+				Section:     overview.SectionLifecycle,
+			})
+			continue
+		}
 		if f.Status == "disabled" {
 			action, severity = "review and enable", lintWarn.String()
 			explanation = "Codex skips this hook because it is disabled in /hooks."

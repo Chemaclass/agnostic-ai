@@ -290,6 +290,18 @@ func TestCodexHookTrust_LinkedWorktreeUsesTheMainCheckout(t *testing.T) {
 		t.Errorf("doctor in a linked worktree did not name the main checkout's modified hook: %v\n%s", err, out)
 	}
 
+	if err := os.Remove(mainHooks); err != nil {
+		t.Fatal(err)
+	}
+	out, err = run(worktree, "sync")
+	if err != nil || !strings.Contains(out, mainHooks) || !strings.Contains(out, "run sync in the main checkout") {
+		t.Errorf("sync in a linked worktree did not say the main checkout has no hooks file: %v\n%s", err, out)
+	}
+	out, err = run(worktree, "doctor", "-t", "codex")
+	if err == nil || !strings.Contains(out, "run sync in the main checkout") {
+		t.Errorf("doctor in a linked worktree did not say the main checkout has no hooks file: %v\n%s", err, out)
+	}
+
 	trust(hash)
 	if out, err := run(clone, "sync"); err != nil {
 		t.Fatalf("sync clone: %v\n%s", err, out)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 const nativeClaudeMailboxHook = `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"agnostic-ai project -- hook mailbox --target claude"}]}]}}`
@@ -385,3 +386,28 @@ func TestMailboxPromptCommand_RecognizesOnlyMailboxInvocations(t *testing.T) {
 const nativeCodexMailboxHook = `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"agnostic-ai project -- hook mailbox --target codex"}]}]}}`
 
 const codexMailboxTrustedHash = `trusted_hash = "sha256:5c48bd333e40391208ad227bc71180bed0054c0ff156e5c305448993025885bb"`
+
+// Codex keys a linked worktree's hook trust under the main checkout
+// (#5344); the setup check never builds a key there from the worktree path.
+func TestMailboxDeliverySetup_LeavesCodexHooksOfALinkedWorktreeUnknown(t *testing.T) {
+	testutil.HideUserGitSettings(t)
+	main, home := realDir(t), realDir(t)
+	t.Setenv("AGNOSTIC_AI_HOME", home)
+	t.Setenv("CODEX_HOME", home)
+	writeFile(t, filepath.Join(main, "agnostic-ai.yaml"), "version: 1\nbuiltins: [mailbox]\n")
+	testutil.RunGit(t, main, "init", "-q")
+	testutil.RunGit(t, main, "add", ".")
+	testutil.RunGit(t, main, "commit", "-q", "-m", "init")
+	worktree := filepath.Join(realDir(t), "wt")
+	testutil.RunGit(t, main, "worktree", "add", "-q", "--detach", worktree)
+	mainHooks := filepath.Join(main, ".codex", "hooks.json")
+	writeFile(t, mainHooks, nativeCodexMailboxHook)
+	writeFile(t, filepath.Join(worktree, ".codex", "hooks.json"), nativeCodexMailboxHook)
+	settings := fmt.Sprintf("[projects.%q]\ntrust_level = \"trusted\"\n[projects.%q]\ntrust_level = \"trusted\"\n[hooks.state.%q]\n%s\n", main, worktree, mainHooks+":user_prompt_submit:0:0", codexMailboxTrustedHash)
+	writeFile(t, filepath.Join(home, "config.toml"), settings)
+	row := conversations.Conversation{Tool: conversations.ToolCodex, Folder: worktree}
+	checks := newMailboxDeliveryChecks()
+	if setup := checks.setup(row); setup != "unknown" {
+		t.Errorf("delivery setup in a linked worktree = %q, want unknown", setup)
+	}
+}

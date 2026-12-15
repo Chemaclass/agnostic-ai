@@ -21,7 +21,7 @@ func collectCodexHookTrust(cfg *config.Config, targets []string) []codex.HookTru
 	if !slices.Contains(targets, "codex") {
 		return nil
 	}
-	project := codex.RuntimeHooksPath(codex.HooksFilePath(cfg))
+	project := codex.HooksFilePath(cfg)
 	paths := []string{project}
 	user, err := codex.UserHooksPath()
 	if err != nil {

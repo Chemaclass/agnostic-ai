@@ -31,7 +31,14 @@ type HookTrustFinding struct {
 	Problem string `json:"problem,omitempty"`
 }
 
+// HookStatusMissing marks a linked worktree whose main checkout has no
+// project hooks file, so Codex runs none of the worktree's hooks.
+const HookStatusMissing = "missing"
+
 func (f HookTrustFinding) String() string {
+	if f.Status == HookStatusMissing {
+		return fmt.Sprintf("codex: %s: Codex reads this worktree's project hooks from this file, which does not exist; run sync in the main checkout", f.Path)
+	}
 	if f.Problem != "" {
 		return fmt.Sprintf("codex: %s: cannot check hook trust: %s; open /hooks in Codex to review hook status", f.Path, f.Problem)
 	}
@@ -144,7 +151,7 @@ func hookTrustFindings(sess *emit.Session, path string, body []byte) ([]HookTrus
 		if runtimePath := runtimeHooksPath(sess, absolute); runtimePath != absolute {
 			body, err = os.ReadFile(runtimePath)
 			if os.IsNotExist(err) {
-				return nil, nil
+				return []HookTrustFinding{{Path: runtimePath, Status: HookStatusMissing}}, nil
 			}
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", runtimePath, err)
@@ -177,15 +184,24 @@ func runtimeHooksPath(sess *emit.Session, path string) string {
 		}
 		dir = parent
 	}
-	layout, err := sess.ProjectFileAccess().Git.LayoutAt(dir)
+	git := sess.ProjectFileAccess().Git
+	layout, err := git.LayoutAt(dir)
 	if err != nil || !layout.HasToplevel || filepath.Base(layout.CommonDir) != ".git" || filepath.Clean(layout.GitDir) == filepath.Clean(layout.CommonDir) {
+		return path
+	}
+	// A bare repository named .git has no main checkout above it.
+	mainRoot := filepath.Dir(layout.CommonDir)
+	main, err := git.LayoutAt(mainRoot)
+	if err != nil || !main.HasToplevel || filepath.Clean(main.GitDir) != filepath.Clean(layout.CommonDir) || filepath.Clean(main.CommonDir) != filepath.Clean(layout.CommonDir) {
 		return path
 	}
 	rel, err := filepath.Rel(dir, absolute)
 	if err != nil {
 		return path
 	}
-	return filepath.Join(filepath.Dir(layout.CommonDir), filepath.FromSlash(layout.Prefix), rel)
+	// Git resolves symlinks here while the main checkout's own key keeps
+	// filepath.Abs; which form Codex writes for a symlinked checkout is unverified.
+	return filepath.Join(mainRoot, filepath.FromSlash(layout.Prefix), rel)
 }
 
 func isDir(path string) bool {
