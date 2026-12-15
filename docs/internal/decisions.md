@@ -645,3 +645,21 @@ The design to use when this reopens: an unexported base folder on `projectfs.Acc
 - No host that sets a project-directory variable was run live. The claim about them comes from `hookProjectDirEnv`.
 
 **Revisit when:** a user loses files or sees a wrong sync because a worktree used the outer config, `hook guard` starts to read a host's project-directory variable, or the `shared-memory` and `handoff` skills stop climbing past the Git root.
+
+## 038: `serve` stays in `internal/cli`
+
+2026-12-15 · [#5335](https://github.com/Chemaclass/agnostic-ai/issues/5335)
+
+After the importers left `internal/cli` (#5066), the next candidate was `serve`. It stays in `internal/cli`. No further family is split out until a concrete cost shows.
+
+**Why:** measured on `main` at `279b6b537` on 2026-12-15, by type-checking `internal/cli` on macOS:
+
+- `serve` needs 188 names from the rest of `internal/cli` (335 uses), and the rest needs only 17 from `serve`. `cli` must import `serve` to register the command, so all 188 would move to leaf packages or behind an interface of about 15 to 20 methods. #5066 capped its interface at 12 methods and still exported 288 names.
+- No small first slice removes most of the cost: the most used name has 13 uses, most have one or two.
+- About 20 of the names are sync engine state and about 42 are project and layer loading, the core of the command.
+- Only 52 of 672 `serve` tests could move as they are. #5066 did not shorten the `cli` test jobs, so a split would not either.
+- For comparison, `packs` needs 54 names and `lint` 80. Neither is a cost that shows today.
+
+**Accepted limits:** the counts are a floor, since names reached through an embedded field or an interface value are not seen. Linux and Windows were not checked.
+
+**Revisit when:** `internal/cli` test jobs pass the CI shard limit with no cheaper shard split, or a caller outside the CLI needs the `serve` handlers as a library.
