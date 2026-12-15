@@ -47,7 +47,13 @@ func collectCodexHookTrust(cfg *config.Config, targets []string) []codex.HookTru
 		seen[absolute] = true
 		body, err := os.ReadFile(path)
 		if os.IsNotExist(err) {
-			continue
+			// A fresh linked worktree has no generated file yet, but Codex
+			// still runs the main checkout's; the adapter reads that one.
+			mapped := codex.RuntimeHooksPath(path)
+			if _, statErr := os.Stat(mapped); path != project || mapped == path || statErr != nil {
+				continue
+			}
+			err = nil
 		}
 		if err != nil {
 			findings = append(findings, codex.HookTrustFinding{Path: path, Status: "unknown", Problem: err.Error()})

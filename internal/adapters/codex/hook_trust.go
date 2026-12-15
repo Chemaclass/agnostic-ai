@@ -31,7 +31,14 @@ type HookTrustFinding struct {
 	Problem string `json:"problem,omitempty"`
 }
 
+// HookStatusMissing marks a linked worktree whose main checkout has no
+// project hooks file, so Codex runs none of the worktree's hooks.
+const HookStatusMissing = "missing"
+
 func (f HookTrustFinding) String() string {
+	if f.Status == HookStatusMissing {
+		return fmt.Sprintf("codex: %s: Codex reads this worktree's project hooks from this file, which does not exist; run sync in the main checkout", f.Path)
+	}
 	if f.Problem != "" {
 		return fmt.Sprintf("codex: %s: cannot check hook trust: %s; open /hooks in Codex to review hook status", f.Path, f.Problem)
 	}
@@ -140,7 +147,66 @@ func hookTrustFindings(sess *emit.Session, path string, body []byte) ([]HookTrus
 			absolute = filepath.Join(home, "hooks.json")
 		}
 	}
+	if absolute != filepath.Join(home, "hooks.json") {
+		if runtimePath := runtimeHooksPath(sess, absolute); runtimePath != absolute {
+			body, err = os.ReadFile(runtimePath)
+			if os.IsNotExist(err) {
+				return []HookTrustFinding{{Path: runtimePath, Status: HookStatusMissing}}, nil
+			}
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", runtimePath, err)
+			}
+			absolute = runtimePath
+		}
+	}
 	return inspectHookTrustConfig(configPath, absolute, body, data)
+}
+
+// RuntimeHooksPath returns the project hooks file Codex runs for path. In
+// a linked worktree Codex reads the main checkout's file and its trust, so
+// the answer is that file; elsewhere, a bare repository's worktrees
+// included, it is path unchanged.
+func RuntimeHooksPath(path string) string {
+	return runtimeHooksPath(nil, path)
+}
+
+func runtimeHooksPath(sess *emit.Session, path string) string {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	// The hooks folder may not exist yet, as in a dry run.
+	dir := filepath.Dir(absolute)
+	for !isDir(dir) {
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return path
+		}
+		dir = parent
+	}
+	git := sess.ProjectFileAccess().Git
+	layout, err := git.LayoutAt(dir)
+	if err != nil || !layout.HasToplevel || filepath.Base(layout.CommonDir) != ".git" || filepath.Clean(layout.GitDir) == filepath.Clean(layout.CommonDir) {
+		return path
+	}
+	// A bare repository named .git has no main checkout above it.
+	mainRoot := filepath.Dir(layout.CommonDir)
+	main, err := git.LayoutAt(mainRoot)
+	if err != nil || !main.HasToplevel || filepath.Clean(main.GitDir) != filepath.Clean(layout.CommonDir) || filepath.Clean(main.CommonDir) != filepath.Clean(layout.CommonDir) {
+		return path
+	}
+	rel, err := filepath.Rel(dir, absolute)
+	if err != nil {
+		return path
+	}
+	// Git resolves symlinks here while the main checkout's own key keeps
+	// filepath.Abs; which form Codex writes for a symlinked checkout is unverified.
+	return filepath.Join(mainRoot, filepath.FromSlash(layout.Prefix), rel)
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // UserHookTrustFindings reads trust records beside hooks.json, whose
