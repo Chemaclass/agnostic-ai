@@ -58,7 +58,7 @@ const (
 //     `.kiro/skills/` both run after `importKiroSteering`).
 //   - `.kiro/hooks/*.json` reconstructs one hook spec per group of
 //     entries that differ only in `action.command`, splitting a file
-//     that carries several `trigger` values. See import_kiro_hooks.go.
+//     that carries several `trigger` values. See kiro_hooks.go.
 //   - `.kiro/prompts/*.md` copies command bodies and argument templates
 //     from the configured native output directory.
 //   - `.kiro/settings/mcp.json` (`mcpServers` map) reconstructs MCP specs.

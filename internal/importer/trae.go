@@ -56,7 +56,7 @@ const (
 //   - commands up to three directories below `.trae/commands/` keep their native paths.
 //   - `.trae/hooks.json` reconstructs one hook spec per matcher group,
 //     carrying Trae's group-level `loop_limit`. See
-//     import_trae_hooks.go.
+//     trae_hooks.go.
 //   - a hand-authored `.trae/.ignore` reconstructs an ignore spec (#754).
 //   - `.trae/mcp.json`'s `mcpServers` map writes one yaml per server.
 //     Trae's schema has no `type` key, so a `url`-only entry infers

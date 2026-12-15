@@ -10,7 +10,7 @@ package emit
 // These stay as the read-side counterpart instead: `import junie` still
 // recognizes the block so a project synced by an adapter version
 // between #552 and #604 (agent bodies inlined, no native file yet)
-// still imports its agents correctly. See junie.go and import_junie.go.
+// still imports its agents correctly. See junie.go and internal/importer/junie.go.
 const (
 	AgentsStartMarker = "<!-- agnostic-ai:agents:start -->"
 	AgentsEndMarker   = "<!-- agnostic-ai:agents:end -->"

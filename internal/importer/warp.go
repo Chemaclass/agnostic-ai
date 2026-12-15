@@ -192,7 +192,7 @@ func (im Importer) writeWarpAgentMD(path, name, description string, tags []strin
 // marshalOrderedFrontmatter renders fm as YAML with order's keys first
 // (skipping any absent from fm), then trailing last (skipping if
 // absent). `tags`, when present, renders in flow style (`[a, b]`) to
-// match the historic Warp import format. import_codex_native.go's
+// match the historic Warp import format. codex_native.go's
 // marshalAgentFrontmatter serves the same purpose for codex's larger,
 // claude-shaped key set; this stays local since warp's key set is
 // small and fixed.

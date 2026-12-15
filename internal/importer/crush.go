@@ -32,7 +32,7 @@ const (
 //     keys (models, providers, lsp, options) are ignored.
 //   - `crush.json` (`hooks` lifecycle event arrays) reconstructs hook specs,
 //     preserving supported native lifecycle events. See
-//     import_crush_hooks.go.
+//     crush_hooks.go.
 //
 // Lossy field: rules reach Crush only through the inlined block, which
 // carries no `globs`/scope, so rule scoping does not round-trip (Crush's
