@@ -7,7 +7,7 @@ weight = 42
 group = "Reference"
 
 [extra.moved]
-t3 = "@/docs/cli-reference/t3.md"
+t3 = "@/docs/cli-reference/t3.md#t3-code"
 desktop-preview = "@/docs/cli-reference/t3.md#desktop-preview"
 new-worktrees = "@/docs/cli-reference/t3.md#new-worktrees"
 +++
