@@ -36,6 +36,7 @@ Start with the [Qwen Code setup](@/docs/targets/qwen.md).
 - `disable-model-invocation`, `user-invocable`, and `paths` (always a list) are written to `SKILL.md` as Qwen reads them, unless another target writes the same skills folder.
 - `allowed-tools` is not written, since Qwen's own `allowedTools` grants permissions.
 - Set `x-qwen.model` on a skill to select its native model. The shared skill `model` field is not promoted.
+- From Qwen Code 0.30.1, the session-start skill list has names only (`skills.listing: names`). The model looks up a skill's `description` on demand before it picks one. Set `x-qwen.skills.listing: full` on a settings spec to list descriptions at session start again; sync writes it to `.qwen/settings.json`.
 
 ### Commands
 

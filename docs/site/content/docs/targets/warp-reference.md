@@ -39,7 +39,7 @@ Start with the [Warp setup](@/docs/targets/warp.md). Output keys are listed unde
 
 `mcpServers` has only the keys in [Warp's MCP docs](https://docs.warp.dev/agents/capabilities/mcp).
 
-- Stdio: `command`, `args`, `env`, and `working_directory` (Warp's `cwd`). `args` is required, so no arguments gives `"args": []`.
+- Stdio: `command`, `args`, `env`, and `working_directory` (Warp's `cwd`). `args` is optional and defaults to `[]`; sync still writes `"args": []` for a server with no arguments.
 - Remote (HTTP and SSE): `url` and `headers`, with no `type`, because Warp has no transport field.
 - `description`, `disabled`, and `roots` are not written. Set `description` and `roots` through `x-warp`. `disabled` gives a sync note, because Warp never starts project servers on its own.
 - Warp also loads Claude Code's `.mcp.json`, Codex's `.codex/config.toml`, and `.agents/.mcp.json`, each after approval ([provider table](https://docs.warp.dev/agents/capabilities/mcp)).

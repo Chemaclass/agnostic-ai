@@ -83,13 +83,9 @@ func buildMCPServers(mcps []spec.Entry) map[string]any {
 // file through `x-warp` for anyone who wants them written anyway, the
 // same escape hatch warp.go's workflow renderer already offers.
 //
-// The CLI Server table marks `args` required too ("| `args` |
-// string[] | Yes | Array of command-line arguments passed to
-// `command`"), so a stdio entry with no arguments emits `"args": []`
-// rather than dropping the key. The entry is not declined the way a
-// missing `command` is: the command is valid and the author's intent
-// is unambiguous, so the empty array states it in the shape the
-// vendor's own table asks for (target-audit 2026-09-18, #859).
+// A stdio entry with no arguments emits `"args": []`, the default
+// Warp's table gives the optional `args` key, so the file states what
+// Warp would assume anyway.
 //
 // Returns nil when the transport's required field is missing, so
 // buildMCPDocument drops the entry instead of writing a server object

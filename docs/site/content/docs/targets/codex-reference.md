@@ -38,6 +38,8 @@ Codex v0.155.0 and later ignore agent `sandbox_mode`. The legacy key remains for
 
 Skills go to `.agents/skills/<name>/SKILL.md`, with required `name` and `description`. A scoped skill goes under `<scope>/.agents/skills/`. Codex scans from its working directory up to the repository root. Claude's dynamic command syntax and `$ARGUMENTS` remain plain text, with a note.
 
+From Codex CLI 0.176.0, the first skill list the model sees has names and locations but no descriptions, so a skill that matches a task only by its `description` is used when named or mentioned. Codex documents `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml` to show descriptions again. A `.agnostic-ai/overlays/codex.config.toml` overlay can write that table to `.codex/config.toml`, but Codex documents the user file only.
+
 Skill `model` and `effort` have no native field and are omitted. `disable-model-invocation: true` becomes `policy.allow_implicit_invocation: false` in `agents/openai.yaml`. An explicit policy value in `x-codex` or a bundled YAML file wins.
 
 Sync writes or merges `agents/openai.yaml` for that policy or `x-codex.interface`, `policy`, and `dependencies`. Tools sharing the same skill directory get the merged file; separate tool directories keep the bundled version.
