@@ -622,6 +622,14 @@ body {
   background: linear-gradient(180deg, var(--ink) 72%, transparent);
 }
 
+.group-heading {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}
+
 .group-action {
   flex: none;
   margin: 0 6px 3px 0;

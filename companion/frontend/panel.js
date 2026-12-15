@@ -30,6 +30,7 @@ const noticeResult = document.getElementById('notice-result')
 const noticeCopy = document.getElementById('notice-copy')
 const places = document.getElementById('places')
 const list = document.getElementById('list')
+const listSelection = document.getElementById('list-selection')
 const summary = document.getElementById('summary')
 const tokensTotal = document.getElementById('tokens-total')
 const toast = document.getElementById('toast')
@@ -413,10 +414,10 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
   row.dataset.key = key
   row.id = rowId(key)
   row.style.setProperty('--order', String(Math.min(order, STAGGERED_ROWS)))
-  row.tabIndex = 0
-  row.setAttribute('role', 'option')
+  row.tabIndex = -1
+  row.setAttribute('role', 'listitem')
   if (canRename) row.setAttribute('aria-keyshortcuts', 'F2')
-  row.setAttribute('aria-selected', String(key === state.activeKey))
+  if (key === state.activeKey) row.setAttribute('aria-current', 'true')
   const tip = rowTooltipOf(conversation, now)
   row.dataset.tooltip = tip
   const described = [pinned && 'Pinned', under && startedFromOf(under), tip !== conversation.open.label && tip, conversation.cloud && SHARED_TITLE].filter(Boolean)
@@ -427,7 +428,11 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
   if (renaming) {
     text.append(renameField(conversation, renaming))
   } else {
-    text.append(canRename ? renamableTitle(conversation, tip) : element('div', 'title', titleOf(conversation)))
+    const title = canRename ? renamableTitle(conversation, tip) : element('div', 'title', titleOf(conversation))
+    title.id = row.id + '-title'
+    // The row is named by its title alone, so its buttons keep their own names and roles.
+    row.setAttribute('aria-labelledby', title.id)
+    text.append(title)
   }
   const match = state.query && SEARCH_REASONS.get(conversation.searchMatch)
   if (match) text.append(element('div', 'search-match', match))
@@ -496,7 +501,8 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
   row.append(stateMark(conversation, workerCount), text)
   row.addEventListener('click', () => chooseRow(conversation))
   row.addEventListener('mousemove', () => {
-    if (!document.activeElement.matches('#list .row')) setActive(key)
+    // A focused row or control keeps the selection, so it stays a Tab stop.
+    if (!document.activeElement.closest('#list .group-rows')) setActive(key)
   })
   row.addEventListener('focusin', () => setActive(key))
   row.addEventListener('contextmenu', (event) => {
@@ -924,7 +930,9 @@ function groupHead(group, toRead) {
   const head = element('div', 'group-head')
   head.id = 'group-' + group.id
   title.dataset.control = 'fold'
-  head.append(title)
+  const heading = element('h2', 'group-heading')
+  heading.append(title)
+  head.append(heading)
   if (toRead?.length) {
     const all = element('button', 'group-action', 'Mark all as read')
     all.dataset.control = 'read'
@@ -978,7 +986,7 @@ function drawApprovals(view) {
 
 function listFocus() {
   const active = document.activeElement
-  const section = active.closest('#list > *')
+  const section = active.closest('.group-rows > *, #list > *')
   if (!section) return
   const attribute = ['data-control', 'aria-controls', 'id'].find((name) => active.hasAttribute(name))
   return {
@@ -1066,7 +1074,7 @@ function draw({ force } = { force: false }) {
     waiting.append(element('strong', '', 'Searching…'), 'Looking through every conversation.')
     list.replaceChildren(waiting)
     if (focus) restoreListFocus(focus)
-    announceActive()
+    markActive()
     return
   }
   if (!view) {
@@ -1076,7 +1084,7 @@ function draw({ force } = { force: false }) {
     list.replaceChildren()
     if (!said) list.append(element('p', 'loading-conversations', 'Loading conversations…'))
     if (focus) restoreListFocus(focus)
-    announceActive()
+    markActive()
     return
   }
   // The quiet notes go in too: a silent chat's "No activity for 7m" tooltip changes with no new row data.
@@ -1104,7 +1112,7 @@ function draw({ force } = { force: false }) {
   if (groups.length === 0) {
     list.append(emptyMessage(), ...asidesOf(view))
     if (focus) restoreListFocus(focus)
-    announceActive()
+    markActive()
     return
   }
   const folderNames = folderNamesOf(view.conversations.map((conversation) => conversation.folder))
@@ -1115,19 +1123,24 @@ function draw({ force } = { force: false }) {
   for (const group of groups) {
     list.append(groupHead(group, group === (waiting ?? pinned) ? toRead : undefined))
     if (isFolded(group)) continue
+    // The heads stay children of the list box, so each sticks over every group below it.
+    const items = element('div', 'group-rows')
+    items.setAttribute('role', 'list')
+    items.setAttribute('aria-label', group.title)
     for (const conversation of group.rows) {
-      list.append(rowOf(conversation, order, folderNames, group.under.get(keyOf(conversation)), now, view.cpuCores))
+      items.append(rowOf(conversation, order, folderNames, group.under.get(keyOf(conversation)), now, view.cpuCores))
       order += 1
       const threads = !state.pick && mailbox.rowsOf(conversation)
       if (threads) {
         threads.dataset.row = rowId(keyOf(conversation))
         threads.id = 'threads-' + threads.dataset.row
-        list.append(threads)
+        items.append(threads)
       }
       if (listedHelpersOf(conversation).length > 0 && state.helpersOpen.has(keyOf(conversation))) {
-        list.append(helperList(conversation, keyOf(conversation), now))
+        items.append(helperList(conversation, keyOf(conversation), now))
       }
     }
+    list.append(items)
   }
   list.append(...asidesOf(view))
   list.scrollTop = scroll
@@ -1135,7 +1148,7 @@ function draw({ force } = { force: false }) {
   mailbox.markRows()
   dropMetaStubs(list)
   holdWorkPhase(list)
-  announceActive()
+  markActive()
   tipAfterRedraw()
 }
 
@@ -1409,25 +1422,43 @@ function setActive(key) {
   if (key === state.activeKey) return
   if (pendingPinMove) pendingPinMove.focus = undefined
   state.activeKey = key
-  for (const row of list.querySelectorAll('.row')) {
-    const active = row.dataset.key === key
-    row.classList.toggle('is-active', active)
-    row.setAttribute('aria-selected', String(active))
-  }
-  announceActive()
+  for (const row of list.querySelectorAll('.row')) row.classList.toggle('is-active', row.dataset.key === key)
+  markActive()
 }
 
-/** The keys stay in the search field, so it names the selected row for a screen reader. */
-function announceActive() {
-  const row = state.activeKey === undefined ? null : document.getElementById(rowId(state.activeKey))
-  if (row) queryInput.setAttribute('aria-activedescendant', row.id)
-  else queryInput.removeAttribute('aria-activedescendant')
+const ROW_CONTROLS = 'button, input, select, textarea, a[href]'
+let announcedKey
+
+/**
+ * Only the selected row and its own controls are Tab stops; the arrow keys reach the other rows.
+ * A row's mailbox threads and subagents sit beside it and follow it.
+ */
+function markActive() {
+  const active = state.activeKey === undefined ? null : document.getElementById(rowId(state.activeKey))
+  const current = active ?? list.querySelector('.row')
+  for (const item of list.querySelectorAll('.group-rows > *')) {
+    const owner = item.matches('.row') ? item : document.getElementById(item.dataset.row)
+    const reachable = owner === current
+    if (item === owner) {
+      item.tabIndex = reachable ? 0 : -1
+      if (item === active) item.setAttribute('aria-current', 'true')
+      else item.removeAttribute('aria-current')
+    }
+    for (const control of item.querySelectorAll(ROW_CONTROLS)) {
+      if (reachable) control.removeAttribute('tabindex')
+      else control.tabIndex = -1
+    }
+  }
+  if (state.activeKey === announcedKey) return
+  announcedKey = state.activeKey
+  // While focus stays in the search field, a screen reader hears the new row from here.
+  const spoken = active && !document.activeElement?.closest('#list .group-rows')
+  listSelection.textContent = spoken ? active.querySelector('.title')?.textContent ?? '' : ''
 }
 
 /** Scrolls a row into view below the group header that sticks over it. */
 function scrollToRow(row) {
-  let head = row.closest('#list > *')
-  while (head && !head.classList.contains('group-head')) head = head.previousElementSibling
+  const head = row.closest('.group-rows')?.previousElementSibling
   list.style.scrollPaddingTop = `${head?.offsetHeight ?? 0}px`
   row.scrollIntoView({ block: 'nearest' })
 }
@@ -2550,7 +2581,8 @@ document.addEventListener('keydown', (event) => {
   if (step !== undefined) {
     event.preventDefault()
     if (event.target === queryInput) tabToConversation = true
-    moveActive(step, event.target.matches('.row'))
+    // From a row's control, focus follows the selection, so it never stays in a row that left the Tab order.
+    moveActive(step, Boolean(event.target.closest('#list .group-rows')))
     return
   }
   if (!mailbox.composing && startsRename(event)) {

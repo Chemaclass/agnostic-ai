@@ -70,7 +70,7 @@ test('redrawing a working row keeps its orbital phase', async ({ page }) => {
 
 test('adds one miniature fractal per native working sub-agent, with five plain base dots in each system', async ({ page }) => {
   await page.request.post('/dev/fixture', { data: { name: 'workers' } })
-  const working = page.getByRole('option', { name: /Build the companion/ })
+  const working = page.locator('#list').getByRole('listitem', { name: /Build the companion/ })
   await expect(working.locator('.state > .work-system .work-traveller')).toHaveCount(5)
   await expect(working.locator('.work-worker')).toHaveCount(3)
   await expect(working.locator('.work-worker .work-system')).toHaveCount(3)
@@ -81,11 +81,11 @@ test('adds one miniature fractal per native working sub-agent, with five plain b
   await expect(working.locator('.worker-count svg')).toHaveCount(1)
   await expect(working.locator('.worker-count')).toHaveAttribute('title', '3 working sub-agents')
   await expect(working.getByRole('img', { name: '3 working sub-agents', exact: true })).toHaveCount(1)
-  const waiting = page.getByRole('option', { name: /Review the implementation/ })
+  const waiting = page.locator('#list').getByRole('listitem', { name: /Review the implementation/ })
   await expect(waiting.locator('.work-worker')).toHaveCount(2)
   // Needs you names the wait; the meta line does not repeat it.
   await expect(waiting.locator('.meta')).not.toContainText('Waiting for you')
-  const unknown = page.getByRole('option', { name: /Activity not available/ })
+  const unknown = page.locator('#list').getByRole('listitem', { name: /Activity not available/ })
   await expect(unknown.locator('.work-worker')).toHaveCount(0)
   await expect(unknown.locator('.worker-count')).toHaveCount(0)
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -99,8 +99,8 @@ test('waiting and idle parents keep still dots, with the lock only where the cir
     return { color: style.backgroundColor, width: style.width, shadow: style.boxShadow }
   })
   await page.request.post('/dev/fixture', { data: { name: 'workers' } })
-  const working = page.getByRole('option', { name: /Build the companion/ })
-  const waiting = page.getByRole('option', { name: /Review the implementation/ })
+  const working = page.locator('#list').getByRole('listitem', { name: /Build the companion/ })
+  const waiting = page.locator('#list').getByRole('listitem', { name: /Review the implementation/ })
   const core = waiting.locator('.state')
   await expect(waiting.locator('.work-worker')).toHaveCount(2)
   await expect(core).toHaveClass('state is-blocked has-lock')
@@ -121,7 +121,7 @@ test('waiting and idle parents keep still dots, with the lock only where the cir
     ['Codex parent after its turn', 'active'],
     ['Waiting parent already read', 'blocked'],
   ]) {
-    const row = page.getByRole('option', { name: new RegExp(name) })
+    const row = page.locator('#list').getByRole('listitem', { name: new RegExp(name) })
     // A wait already read sits under Working: the circle does not count it, so it has no lock.
     await expect(row.locator('.state')).toHaveClass(`state is-${state}`)
     await expect(row.locator('.state > svg')).toHaveCount(0)
@@ -158,7 +158,7 @@ async function sendAndWatch(page: import('@playwright/test').Page) {
 async function sendStraightAndWatch(page: import('@playwright/test').Page) {
   await page.request.post('/dev/fixture', { data: { name: 'one-terminal' } })
   await page.goto('/panel.html')
-  await expect(page.locator('#list > .row').first()).toBeVisible()
+  await expect(page.locator('#list .row').first()).toBeVisible()
   await page.evaluate(() => {
     const seen = { chip: false, named: false }
     ;(window as unknown as { seen: typeof seen }).seen = seen

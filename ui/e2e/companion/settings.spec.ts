@@ -6,7 +6,7 @@ async function openPanel(page: Page) {
   const reset = await page.request.post('/dev/fixture', { data: { name: 'mixed' } })
   expect(reset.ok()).toBe(true)
   await page.goto('/panel.html')
-  await expect(page.locator('#list > .row, #list > .empty').first()).toBeVisible()
+  await expect(page.locator('#list .row, #list > .empty').first()).toBeVisible()
 }
 
 async function openSettings(page: Page) {

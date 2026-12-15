@@ -221,7 +221,8 @@
       <p id="prompt-hint"></p>
       <button id="prompt-action" type="button"></button>
     </dialog>
-    <div class="list" id="list" role="listbox" aria-label="Conversations" tabindex="-1"><p class="loading-conversations" role="status">Loading conversations…</p></div>
+    <div class="list" id="list" role="region" aria-label="Conversations" tabindex="-1"><p class="loading-conversations" role="status">Loading conversations…</p></div>
+    <span class="unseen" id="list-selection" aria-live="polite"></span>
     <p class="tokens-total" id="tokens-total" hidden></p>
     <footer class="foot">
       <div class="places" id="places" role="group" aria-label="Where the conversations run"></div>
