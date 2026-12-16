@@ -4,8 +4,8 @@
     "../companion/frontend/menu.json": "b252beca6640f51525566f93560c7f778cd4256820d27b0d0eadc1f9ad078657",
     "../companion/frontend/session-list.mjs": "48bc7e139ba6c4ce0c1ed6f9618ee1bb8cb9190c1925445c56e15b5bdbcf50a4",
     "index.html": "69111cccd9aaa156cb79e3b800aa2941daa2fcbb5dd1d278c4e88109743083fa",
-    "package-lock.json": "b18e5964278b25e3ab9ffa0db4ab15940fc58526914fc2579b3b1b6e4265c83d",
-    "package.json": "5b050eb1705e0cb7b443e672db0c1ebbd49ee75605192f8caeda63e027ba9ef8",
+    "package-lock.json": "61a9468dce834d16f7f9302eec0da0ccea12fe4b97bc43738187d7ca8387a336",
+    "package.json": "ae07dcd6a43adf0ab6f494058b7b06fca26d4346542555b00e02d1f53f41c8a0",
     "scripts/bundle.mjs": "1ea1033d1ec80c8949a68aa9ca2e2222b602a779a735f80c7cc72ad0711c27ea",
     "scripts/computed-styles.mjs": "e2e6a50fdd20eec92232a81c11af34fe181f215ddbb80efd85e70fa8e4f8d30c",
     "src/App.tsx": "60096239bf03533760196b5d7edce0ab9be70e88419259991afcf53fe45356ac",
@@ -211,12 +211,12 @@
     "assets/factory-BoHOi7Sc.svg": "cf77d7924ae55addfa704bfdf6ceb252cb81351376089c2cd392ca250662920b",
     "assets/fraunces-500-BRG80hqk.woff2": "c4b121e21d4498429d652c5596eab6ee60b4a1b7f81690b3c9735b5a35d08e9a",
     "assets/fraunces-600-E8DYUzaB.woff2": "ca2d49b857fdc9d672315404239ec6442f487f98d742ad73cb89922aa5f802b7",
-    "assets/index-BJ88CnVL.js": "d1b2e9804a1bc69e8146e6acb8594841f4577bbf5833347c3646bf959bd8850c",
     "assets/index-BwpvRoER.css": "34ddf13024392801d9e876161e12a868f947b3a0a704bebb76580af29f39d057",
+    "assets/index-CAdLCsei.js": "de4bb75f68fab81e2d5e68aa71fa26f09b43e203e4595dbf7517b14a4558afa7",
     "assets/openhands-D4PBtzl3.svg": "bd25a937147d458634203f802bb3d92a361696b3e62d9e77dd23a3682c048b02",
     "assets/overview.mock-Blujiy6f.js": "4aa28bcedc4668c3fcb25c93fa05e6fe19663eec6e9ac07e47c29a94734e690e",
     "assets/qoder-Dbj-V8Oc.svg": "fa9e0ebf4c8ca0628e5383a85fa14fe0fc47c20af76ed11be0505be64a6191a3",
-    "index.html": "1eef4473e19e9ee59b7728061b11258aca85fbe930c0e4bbdec2dcf3cb0d9e4a",
-    "third-party-notices.txt": "53536b1c45ee962b1274daeeac604aeb3d8ee36c4152568281d52762bad2afd3"
+    "index.html": "51d8bef0a4e70f11675ce037960ab912f3e5107cb9ff28dba53a597d082133b3",
+    "third-party-notices.txt": "942988d45b7c3155dfe594840f8cb44a40a65a870b1e87d7d2a20df37823e28c"
   }
 }
