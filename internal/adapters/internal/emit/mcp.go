@@ -345,6 +345,26 @@ func addRemoteMCPFields(out, meta, vscodeMeta map[string]any, o mcpOptions) {
 	}
 }
 
+func (o mcpOptions) addClaudeMCPFlags(out map[string]any, e spec.Entry) {
+	if timeout, ok := IntField(e.Meta, "timeout"); ok {
+		out["timeout"] = timeout
+	}
+	meta := ResolveMeta(e.Meta, "claude")
+	if alwaysLoad, ok := meta["alwaysLoad"].(bool); ok {
+		out["alwaysLoad"] = alwaysLoad
+	}
+	if bareElicitationCapability, ok := meta["bareElicitationCapability"].(bool); ok {
+		out["bareElicitationCapability"] = bareElicitationCapability
+	}
+	if raw, present := meta["discoveryCache"]; present && raw != nil {
+		if discoveryCache, ok := raw.(bool); ok {
+			out["discoveryCache"] = discoveryCache
+		} else {
+			*o.badDiscoveryCache++
+		}
+	}
+}
+
 func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 	if o.factoryExtras {
 		e.Meta = ResolveMeta(e.Meta, "factory")
@@ -410,23 +430,7 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 		}
 	}
 	if o.claudeExtras {
-		if timeout, ok := IntField(e.Meta, "timeout"); ok {
-			out["timeout"] = timeout
-		}
-		meta := ResolveMeta(e.Meta, "claude")
-		if alwaysLoad, ok := meta["alwaysLoad"].(bool); ok {
-			out["alwaysLoad"] = alwaysLoad
-		}
-		if bareElicitationCapability, ok := meta["bareElicitationCapability"].(bool); ok {
-			out["bareElicitationCapability"] = bareElicitationCapability
-		}
-		if raw, present := meta["discoveryCache"]; present && raw != nil {
-			if discoveryCache, ok := raw.(bool); ok {
-				out["discoveryCache"] = discoveryCache
-			} else {
-				*o.badDiscoveryCache++
-			}
-		}
+		o.addClaudeMCPFlags(out, e)
 	}
 	// Kiro lists autoApprove and disabledTools in both its local-server
 	// and remote-server tables, so both are transport-independent too.

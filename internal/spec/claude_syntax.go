@@ -143,7 +143,7 @@ func isASCIILetter(b byte) bool {
 }
 
 func isWordBoundary(b byte) bool {
-	return b < 0x80 && !isASCIILetter(b) && !(b >= '0' && b <= '9') && b != '_'
+	return b < 0x80 && !isASCIILetter(b) && (b < '0' || b > '9') && b != '_'
 }
 
 // claudeArgumentsUses reports whether line holds a bare $ARGUMENTS and
