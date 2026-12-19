@@ -90,7 +90,7 @@ args: [mcp]
 
 Claude Code expands the variable when it loads `.mcp.json`. [MCP environment variable expansion](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json)
 
-`alwaysLoad` and `bareElicitationCapability` preserve explicit true and false; `x-claude` overrides them. They are Claude-only fields. See the [MCP reference](https://code.claude.com/docs/en/mcp) for their native behavior.
+`alwaysLoad`, `bareElicitationCapability` and `discoveryCache` preserve explicit true and false; `x-claude` overrides them. A `discoveryCache` that is not a boolean gets a note and is left out. `discoveryCache: false` keeps one server out of the MCP discovery cache (Claude Code 2.1.221 or later). They are Claude-only fields. See the [MCP reference](https://code.claude.com/docs/en/mcp) for their native behavior.
 
 Remote OAuth keeps `clientId`, `callbackPort`, `authServerMetadataUrl`, and space-separated `scopes`. Sync never writes `oauth.clientSecret`; Claude Code keeps it in the system keychain.
 

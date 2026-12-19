@@ -415,6 +415,13 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 		if bareElicitationCapability, ok := meta["bareElicitationCapability"].(bool); ok {
 			out["bareElicitationCapability"] = bareElicitationCapability
 		}
+		if raw, present := meta["discoveryCache"]; present && raw != nil {
+			if discoveryCache, ok := raw.(bool); ok {
+				out["discoveryCache"] = discoveryCache
+			} else {
+				o.notes.FieldNoOp("claude", spec.KindMCP, "discoveryCache", 1, "Claude Code reads discoveryCache as true or false")
+			}
+		}
 	}
 	// Kiro lists autoApprove and disabledTools in both its local-server
 	// and remote-server tables, so both are transport-independent too.
