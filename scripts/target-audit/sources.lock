@@ -325,9 +325,9 @@ trae	docs	https://docs.trae.ai/ide/skills	200	router-data	1f7d639113b15d97b097b8
 trae	docs	https://docs.trae.ai/ide/slash-commands	200	router-data	8d1bb24c1e5e6212c3b27e8c411e91a55281a4d410ced8c267a0386da8244a8b	2026-10-09
 trae	docs	https://docs.trae.ai/ide/subagents	200	router-data	d1850fced7391b2d68b9b8154d8b33c03fa502aff7b054665eafe0dccc668eba	2026-10-09
 vibe	changelog	https://github.com/mistralai/mistral-vibe/releases	200	github-api	d2a5a5612d71147ede523923ee706cfed13a087081b7efde9d6605ada45395c8	2026-12-19
-vibe	code	https://github.com/mistralai/mistral-vibe/blob/v3.2.3/vibe/core/config/models.py	200	raw-github	87954adf387fcf661b9fb4c1a6f5ec31c7b5ecbbc7a02d42825bb6e1b1a4d0c1	2026-12-15
-vibe	code	https://github.com/mistralai/mistral-vibe/blob/v3.2.3/vibe/core/config/vibe_schema.py	200	raw-github	b119ca2d7dee3808f72371b47bcefa2758bf41d0df1c7876419e0debbad4b5b7	2026-12-15
-vibe	code	https://github.com/mistralai/mistral-vibe/blob/v3.2.3/vibe/core/hooks/models.py	200	raw-github	c4060f5c3c9fc3d4247c85c2684e5dfed4e116e067bd8e007ecb65caa3d25519	2026-12-15
+vibe	code	https://github.com/mistralai/mistral-vibe/blob/v3.2.7/vibe/core/config/models.py	200	raw-github	991610aa3811aa77db66cfa4d2d5b15f54b9c28dbe3840fc0df948f699101d21	2026-12-19
+vibe	code	https://github.com/mistralai/mistral-vibe/blob/v3.2.7/vibe/core/config/vibe_schema.py	200	raw-github	abf3e60eca1da853f6da6f7aef9ce99a0377b55de80e95c876e0c8a1508379b6	2026-12-19
+vibe	code	https://github.com/mistralai/mistral-vibe/blob/v3.2.7/vibe/core/hooks/models.py	200	raw-github	9a0706f92215417fabcf95fa72ae2821f392e0b5d3f2af54315d08edd8817ec6	2026-12-19
 vibe	docs	https://docs.mistral.ai/vibe/code/cli/agents	200	html	fb39b7fb82c63dadbf85bab873328837f3066c5b23d3d776778fd863a382579d	2026-12-19
 vibe	docs	https://docs.mistral.ai/vibe/code/cli/configuration-reference	200	html	e906523f30d34736a45723597ee5261bfb2cf1e011bed3595184b09d59dd87ed	2026-12-19
 vibe	docs	https://docs.mistral.ai/vibe/code/cli/hooks	200	html	df8a51a6ef712fec1dcabcaaadcd4313dc353c1bfb3a16526eecde54d28532ba	2026-12-19
