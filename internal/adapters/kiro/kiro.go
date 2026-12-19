@@ -162,6 +162,7 @@
 package kiro
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -292,8 +293,22 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emitSettings(sess, b.Settings, dryRun); err != nil {
 		return err
 	}
-	return sess.WriteMCPFile(b.MCPs, emit.MCPSchemaServersMap,
-		emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun, emit.WithKiroMCPExtras())
+	return writeProjectMCPFile(sess, b.MCPs, emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun)
+}
+
+func writeProjectMCPFile(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) error {
+	if len(mcps) == 0 {
+		return nil
+	}
+	servers := projectMCPServers(mcps, sess.Notes())
+	if len(servers) == 0 {
+		return nil
+	}
+	raw, err := emit.MarshalJSONIndent(map[string]any{"mcpServers": servers})
+	if err != nil {
+		return fmt.Errorf("marshal mcp: %w", err)
+	}
+	return sess.WriteFile(path, string(raw)+"\n", dryRun)
 }
 
 // emitRules writes one `<dir>/<name>.md` per rule. Rules that target a

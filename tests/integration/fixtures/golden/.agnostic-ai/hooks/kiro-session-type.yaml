@@ -1,0 +1,6 @@
+name: kiro-session-type
+targets: [kiro]
+event: SessionStart
+matcher:
+  session_type: [main, subagent]
+command: echo session

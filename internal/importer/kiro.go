@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -105,7 +106,7 @@ func (im Importer) ImportFromKiro(root string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	mcps, err := im.writeMCPYAMLs("kiro", projectServers, im.importSourcePath(root, src.MCPs))
+	mcps, err := im.writeMCPYAMLs("kiro", requestTimeoutsToNative(projectServers), im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
@@ -561,4 +562,25 @@ func (im Importer) writeRuleWithGlobs(path, name, globs, body string) error {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
+}
+
+// requestTimeoutsToNative moves a project server's `requestTimeout` under
+// `x-kiro`, the only place sync reads it from.
+func requestTimeoutsToNative(servers map[string]any) map[string]any {
+	out := make(map[string]any, len(servers))
+	for name, raw := range servers {
+		server, ok := raw.(map[string]any)
+		if !ok || server["requestTimeout"] == nil {
+			out[name] = raw
+			continue
+		}
+		moved := maps.Clone(server)
+		delete(moved, "requestTimeout")
+		native, _ := moved["x-kiro"].(map[string]any)
+		merged := map[string]any{"requestTimeout": server["requestTimeout"]}
+		maps.Copy(merged, native)
+		moved["x-kiro"] = merged
+		out[name] = moved
+	}
+	return out
 }

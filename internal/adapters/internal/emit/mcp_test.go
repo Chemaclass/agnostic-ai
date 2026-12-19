@@ -1124,3 +1124,35 @@ func TestMCPDocument_CopilotNativeExtraServerFields(t *testing.T) {
 		t.Errorf("got %d lines, want %d notes: %s", count, len(want), &warnings)
 	}
 }
+
+func TestMCPDocument_KiroExtras_OAuthResource(t *testing.T) {
+	t.Parallel()
+	remote := func(name string, resource any) spec.Entry {
+		return spec.Entry{Kind: spec.KindMCP, Name: name, Meta: map[string]any{
+			"type": "http", "url": "https://example.test/mcp",
+			"oauth": map[string]any{"clientId": "abc", "resource": resource},
+		}}
+	}
+	mcps := []spec.Entry{remote("str", "api://app"), remote("off", false), remote("num", 5), remote("on", true)}
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap, WithKiroMCPExtras())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed map[string]map[string]map[string]any
+	if err := json.Unmarshal([]byte(got), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	servers := parsed["mcpServers"]
+	oauth := func(name string) map[string]any { return servers[name]["oauth"].(map[string]any) }
+	if oauth("str")["resource"] != "api://app" {
+		t.Errorf("string resource lost: %s", got)
+	}
+	if v, ok := oauth("off")["resource"]; !ok || v != false {
+		t.Errorf("resource: false must be written: %s", got)
+	}
+	for _, name := range []string{"num", "on"} {
+		if _, ok := oauth(name)["resource"]; ok {
+			t.Errorf("%s: invalid resource written: %s", name, got)
+		}
+	}
+}

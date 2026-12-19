@@ -336,7 +336,7 @@ func addRemoteMCPFields(out, meta, vscodeMeta map[string]any, o mcpOptions) {
 	// Kiro documents oauth and oauthScopes on its remote-server
 	// table only; the local-server table has neither. See #634.
 	if o.kiroExtras {
-		if oauth := buildKiroMCPOAuth(meta); len(oauth) > 0 {
+		if oauth := buildKiroMCPOAuth(meta, o.notes); len(oauth) > 0 {
 			out["oauth"] = oauth
 		}
 		if scopes, ok := scopeList(meta, "oauthScopes"); ok {
@@ -610,13 +610,17 @@ func buildJunieMCPOAuth(meta map[string]any) map[string]any {
 // buildKiroMCPOAuth reads the spec's `oauth` object into Kiro's own
 // documented shape (kiro.dev/docs/mcp/configuration/ "OAuth
 // properties"): `clientId`, `clientSecret`, `redirectUri`,
-// `clientMetadataUrl`, `mode`, `issuer`, and an `oauthScopes` array. Explicit field
+// `clientMetadataUrl`, `mode`, `issuer`, `resource` (a string or `false`),
+// and an `oauthScopes` array. Explicit field
 // mapping for the same reason as the Claude Code mapper above.
 //
 // Unlike Claude Code, Kiro does document `clientSecret` inside the
 // config object, with its own warning that "The CLI supports
 // confidential clients (clientId + clientSecret)", so it maps here.
-func buildKiroMCPOAuth(meta map[string]any) map[string]any {
+func buildKiroMCPOAuth(meta map[string]any, notes *Notes) map[string]any {
+	if native, _ := meta[XPrefix+"kiro"].(map[string]any); native["oauth"] != nil {
+		notes.Project("kiro: MCP x-kiro.oauth is not read; set the portable oauth object instead")
+	}
 	raw, ok := meta["oauth"].(map[string]any)
 	if !ok {
 		return nil
@@ -642,6 +646,21 @@ func buildKiroMCPOAuth(meta map[string]any) map[string]any {
 	}
 	if scopes, ok := scopeList(raw, "oauthScopes"); ok {
 		out["oauthScopes"] = scopes
+	}
+	switch resource := raw["resource"].(type) {
+	case nil:
+	case string:
+		if resource != "" {
+			out["resource"] = resource
+		}
+	case bool:
+		if !resource {
+			out["resource"] = false
+		} else {
+			notes.Project("kiro: MCP oauth.resource true is not written; Kiro takes a string or false")
+		}
+	default:
+		notes.Project(fmt.Sprintf("kiro: MCP oauth.resource %v is not written; Kiro takes a string or false", resource))
 	}
 	if len(out) == 0 {
 		return nil

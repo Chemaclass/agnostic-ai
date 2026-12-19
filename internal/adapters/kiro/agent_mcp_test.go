@@ -71,3 +71,33 @@ func TestAgentMCPServers_SkipsInvalidKiroTimeout(t *testing.T) {
 		t.Errorf("note must name each invalid key: %s", notes.String())
 	}
 }
+
+func TestProjectMCPServers_WritesRequestTimeoutOnly(t *testing.T) {
+	collector, notes := adaptertest.NewNotes()
+
+	servers := projectMCPServers([]spec.Entry{
+		{Kind: spec.KindMCP, Name: "db", Meta: map[string]any{
+			"command": "db-mcp",
+			"x-kiro":  map[string]any{"timeout": 90000, "requestTimeout": 600000},
+		}},
+		{Kind: spec.KindMCP, Name: "bad", Meta: map[string]any{
+			"command": "bad-mcp",
+			"x-kiro":  map[string]any{"requestTimeout": 1.5},
+		}},
+	}, collector)
+
+	db := servers["db"].(map[string]any)
+	if db["requestTimeout"] != 600000 {
+		t.Errorf("db = %v, want requestTimeout 600000", db)
+	}
+	if _, set := db["timeout"]; set {
+		t.Errorf("timeout must stay agent-only: %v", db)
+	}
+	if _, set := servers["bad"].(map[string]any)["requestTimeout"]; set {
+		t.Errorf("invalid requestTimeout written: %v", servers["bad"])
+	}
+	collector.FlushCoverageNotes()
+	if !strings.Contains(notes.String(), "x-kiro.requestTimeout") || !strings.Contains(notes.String(), ".kiro/settings/mcp.json") {
+		t.Errorf("want a note naming the key and file: %s", notes.String())
+	}
+}
