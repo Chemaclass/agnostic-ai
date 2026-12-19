@@ -100,7 +100,7 @@ Claude Code replaces some syntax in a skill body before the model reads it ([ski
 | `$ARGUMENTS` | The text typed after the skill name |
 | `$0`, `$1`, ... and `$ARGUMENTS[N]` | One argument each |
 
-Claude Code expands `$N` for one digit only (use `$ARGUMENTS[10]` for a later argument) and leaves it as written right after one or two capital letters, such as `ID$1`; sync does not count that form. Claude Code and CodeBuddy expand all of it in project skills. Warp expands `$ARGUMENTS`, `$0`, `$1`, ... and `$ARGUMENTS[N]` but does not run commands. Other targets expand none of it in project skills. Sync copies the body as written and prints one note per tool and syntax, naming each line:
+Claude Code expands `$N` for one digit only (use `$ARGUMENTS[10]` for a later argument) and leaves it as written when one or two capital letters that start a word come right before it, such as `ID$1`; sync does not count that form. Three capitals (`ABC$1`) or a letter, digit or underscore before the capitals (`xID$1`, `9ID$1`) still count. Claude Code and CodeBuddy expand all of it in project skills. Warp expands `$ARGUMENTS`, `$0`, `$1`, ... and `$ARGUMENTS[N]` but does not run commands. Other targets expand none of it in project skills. Sync copies the body as written and prints one note per tool and syntax, naming each line:
 
 ```
   note: `!`command`` on 1 skill has no effect on codex (the command does not run at .agnostic-ai/skills/pr/SKILL.md:8; put the line in a ::target claude fence)

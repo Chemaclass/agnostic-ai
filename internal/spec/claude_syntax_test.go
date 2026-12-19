@@ -112,6 +112,11 @@ func TestFindClaudeSyntax_PositionalAfterOneOrTwoCapitalsStaysLiteral(t *testing
 		"I_D$1":             true,
 		"A1B$1":             true,
 		"(ID$1)":            false,
+		"\u201cID$1\u201d":  false,
+		"\u00abID$1\u00bb":  false,
+		"\u2014ID$1":        false,
+		"\u00a0ID$1":        false,
+		"\u00e9ID$1":        true,
 		"\\$1.00":           false,
 	} {
 		if got := len(FindClaudeSyntax(body)) > 0; got != want {

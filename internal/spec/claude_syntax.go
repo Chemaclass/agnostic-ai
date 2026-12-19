@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
 )
@@ -135,15 +137,16 @@ func followsCapitalPrefix(before string) bool {
 	if len(run) < 1 || len(run) > 2 || run != strings.ToUpper(run) {
 		return false
 	}
-	return n == 0 || isWordBoundary(before[n-1])
+	return n == 0 || isWordBoundary(before[:n])
 }
 
 func isASCIILetter(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
-func isWordBoundary(b byte) bool {
-	return b < 0x80 && !isASCIILetter(b) && (b < '0' || b > '9') && b != '_'
+func isWordBoundary(before string) bool {
+	r, _ := utf8.DecodeLastRuneInString(before)
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_'
 }
 
 // claudeArgumentsUses reports whether line holds a bare $ARGUMENTS and
