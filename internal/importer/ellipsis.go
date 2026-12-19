@@ -145,6 +145,13 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 			block[key] = v
 		}
 	}
+	for _, key := range []string{"combine", "recheck"} {
+		if agent, ok := doc[key].(map[string]any); ok {
+			if err := checkEllipsisHarness(rel, key, agent); err != nil {
+				return "", nil, err
+			}
+		}
+	}
 	reviewers, _ := doc["reviewers"].([]any)
 	switch len(reviewers) {
 	case 0:
@@ -165,16 +172,32 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 	return prompt, block, nil
 }
 
+// checkEllipsisHarness holds an imported block to the rule sync applies, so
+// an import never writes specs the next sync refuses.
+func checkEllipsisHarness(rel, where string, block map[string]any) error {
+	for _, engine := range ellipsisEngines {
+		if _, ok := block[engine]; ok {
+			return fmt.Errorf("%s: %s uses the %s block of the earlier file shape; Ellipsis now takes harness: {type, model} and a prompt beside it, so move it there and import again", rel, where, engine)
+		}
+	}
+	harness, ok := block["harness"].(map[string]any)
+	if !ok {
+		return fmt.Errorf("%s: %s has no harness block with a type and a model", rel, where)
+	}
+	if kind, _ := harness["type"].(string); !slices.Contains([]string{"claude_code", "codex", "antigravity"}, kind) {
+		return fmt.Errorf("%s: %s harness.type must be one of claude_code, codex, antigravity (gemini is now antigravity)", rel, where)
+	}
+	if model, _ := harness["model"].(string); model == "" {
+		return fmt.Errorf("%s: %s harness.model is not set", rel, where)
+	}
+	return nil
+}
+
 // takeEllipsisPrompt removes the reviewer's prompt and returns it. The
 // review spec owns the prompt, so it must not stay in the settings too.
 func takeEllipsisPrompt(rel string, reviewer map[string]any) (string, error) {
-	for _, engine := range ellipsisEngines {
-		if _, ok := reviewer[engine]; ok {
-			return "", fmt.Errorf("%s: reviewer %v uses the %s block of the earlier file shape; Ellipsis now takes harness: {type, model} and a prompt beside it, so move it there and import again", rel, reviewer["name"], engine)
-		}
-	}
-	if _, ok := reviewer["harness"].(map[string]any); !ok {
-		return "", fmt.Errorf("%s: reviewer %v has no harness block with a type and a model", rel, reviewer["name"])
+	if err := checkEllipsisHarness(rel, fmt.Sprintf("reviewer %v", reviewer["name"]), reviewer); err != nil {
+		return "", err
 	}
 	prompt, _ := reviewer["prompt"].(string)
 	if strings.TrimSpace(prompt) == "" {

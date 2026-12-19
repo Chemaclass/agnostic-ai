@@ -254,14 +254,18 @@ func TestImportEllipsis_UnrepresentableFilesStopWithAnActionableMessage(t *testi
 combine:
 `, 1)
 	for name, tc := range map[string]struct{ native, want string }{
-		"two reviewers":    {twoReviewers, "2 reviewers"},
-		"another kind":     {strings.Replace(handWrittenEllipsis, "kind: code_review", "kind: agent", 1), "code_review"},
-		"unknown field":    {handWrittenEllipsis + "triggers:\n  type: cron\n", "triggers"},
-		"no prompt":        {strings.Replace(handWrittenEllipsis, "    prompt: |\n      Find bugs in this pull request.\n      Mark a comment blocking only when the change must not merge as is.\n", "", 1), "prompt"},
-		"earlier shape":    {strings.Replace(handWrittenEllipsis, "harness:\n      type: claude_code", "claude_code:\n      type: claude_code", 1), "earlier file shape"},
-		"not a mapping":    {"- just\n- a list\n", "code-review.yaml"},
-		"invalid YAML":     {"ellipsis: [unclosed\n", "code-review.yaml"},
-		"no reviewers key": {"ellipsis:\n  kind: code_review\n  name: x\n", "reviewers"},
+		"two reviewers":      {twoReviewers, "2 reviewers"},
+		"another kind":       {strings.Replace(handWrittenEllipsis, "kind: code_review", "kind: agent", 1), "code_review"},
+		"unknown field":      {handWrittenEllipsis + "triggers:\n  type: cron\n", "triggers"},
+		"no prompt":          {strings.Replace(handWrittenEllipsis, "    prompt: |\n      Find bugs in this pull request.\n      Mark a comment blocking only when the change must not merge as is.\n", "", 1), "prompt"},
+		"earlier shape":      {strings.Replace(handWrittenEllipsis, "harness:\n      type: claude_code", "claude_code:\n      type: claude_code", 1), "earlier file shape"},
+		"earlier combine":    {strings.Replace(handWrittenEllipsis, "combine:\n  harness:\n    type: claude_code", "combine:\n  claude_code:\n    type: claude_code", 1), "combine uses the claude_code block"},
+		"recheck no harness": {strings.Replace(handWrittenEllipsis, "recheck:\n  harness:\n    type: claude_code\n    model: claude-opus-5-5\n", "recheck:\n", 1), "recheck has no harness"},
+		"gemini type":        {strings.Replace(handWrittenEllipsis, "type: claude_code", "type: gemini", 1), "gemini is now antigravity"},
+		"empty harness":      {strings.Replace(handWrittenEllipsis, "    harness:\n      type: claude_code\n      model: claude-opus-5-5\n      effort: high\n", "    harness: {}\n", 1), "harness.type must be"},
+		"not a mapping":      {"- just\n- a list\n", "code-review.yaml"},
+		"invalid YAML":       {"ellipsis: [unclosed\n", "code-review.yaml"},
+		"no reviewers key":   {"ellipsis:\n  kind: code_review\n  name: x\n", "reviewers"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := ellipsisImportProject(t, tc.native)
