@@ -260,7 +260,10 @@ func (s *shell) dropEndedKeeps() {
 	if err != nil {
 		return
 	}
-	ended := func(k keptShell) bool { return k.UntilEnd && started[k.PID] != strings.TrimSpace(k.ProcStart) }
+	// A record kept while ps ran was not asked about, so it stays.
+	ended := func(k keptShell) bool {
+		return k.UntilEnd && slices.Contains(pids, k.PID) && started[k.PID] != strings.TrimSpace(k.ProcStart)
+	}
 	if !slices.ContainsFunc(s.keptShells(), ended) {
 		return
 	}

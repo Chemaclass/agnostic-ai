@@ -360,6 +360,23 @@ func TestDropEndedKeeps_DropsAnUntilEndRecordWhoseProcessEnded(t *testing.T) {
 	}
 }
 
+func TestDropEndedKeeps_KeepsARecordSavedWhilePsRan(t *testing.T) {
+	s := shellWith(t, &fakeShortcuts{})
+	s.settings.KeptShells = []keptShell{{Tool: "claude", ID: "a", PID: 1, ProcStart: "start-1", UntilEnd: true, Keeps: 1}}
+	s.processStarts = func([]int) (map[int]string, error) {
+		s.mu.Lock()
+		s.settings.KeptShells = append(s.settings.KeptShells, keptShell{Tool: "claude", ID: "a", PID: 9, ProcStart: "start-9", UntilEnd: true, Keeps: 1})
+		s.mu.Unlock()
+		return map[int]string{}, nil
+	}
+
+	s.dropEndedKeeps()
+
+	if kept := s.keptShells(); len(kept) != 1 || kept[0].PID != 9 {
+		t.Errorf("kept = %+v; want only the record saved while ps ran", kept)
+	}
+}
+
 func TestDropEndedKeeps_KeepsEverythingWhenTheProcessesCannotBeRead(t *testing.T) {
 	s := shellWith(t, &fakeShortcuts{})
 	s.settings.KeptShells = []keptShell{{Tool: "claude", ID: "a", PID: 1, ProcStart: "start-1", UntilEnd: true, Keeps: 1}}
