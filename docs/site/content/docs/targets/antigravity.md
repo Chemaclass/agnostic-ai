@@ -63,6 +63,10 @@ For existing files, check [what `import antigravity` reads](@/docs/targets/antig
 
 For field mappings, output overrides, and import coverage, see the [Antigravity native reference](@/docs/targets/antigravity-reference.md).
 
+## Loading and limits
+
+In Restricted Mode, Antigravity blocks `.agents/hooks.json` and `.agents/mcp_config.json` until you trust every folder in the project. Rules and skills load without trust ([hooks](https://antigravity.google/docs/hooks?tab=ide), [MCP](https://antigravity.google/docs/mcp?tab=ide)).
+
 ## Verify
 
 1. Run `agnostic-ai sync --check`.

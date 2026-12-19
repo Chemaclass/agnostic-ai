@@ -43,7 +43,7 @@ import = "@/docs/targets/augment-reference.md"
 1. Select `augment` in `agnostic-ai.yaml`.
 2. Follow [First rule](@/docs/getting-started.md#first-rule). By default, sync writes the commit-prefix rule to `AGENTS.md`.
 
-MCP and permission settings apply to Auggie CLI. The IDE reads project rules and skills, and runs project hooks from `.augment/settings.json` once you trust the workspace ([Augment changelog](https://www.augmentcode.com/changelog)).
+MCP and permission settings apply to Auggie CLI. The IDE reads project rules and skills, and runs project hooks from `.augment/settings.json` once you trust the workspace. Since 1.3.0 the CLI's terminal UI also asks before it runs MCP servers, extensions, or hooks in a new workspace, and linked Git worktrees inherit trust from the main checkout ([Augment changelog](https://www.augmentcode.com/changelog)).
 
 Already have Augment files? [Import](@/docs/targets/augment-reference.md#import) reads agents, ignore patterns, selected permission rules, the default model and effort, and native project MCP servers and hooks. Entries already supplied by a spec stay with that spec. Import reports a conflict when different native settings would override an existing spec.
 

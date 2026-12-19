@@ -63,6 +63,7 @@ Ignore specs write `.augmentignore`. `import augment` restores a hand-written on
 Servers merge into `.augment/settings.json` under `mcpServers`. This is the Auggie CLI project file Augment recommends for team-shared servers ([config docs](https://docs.augmentcode.com/cli/config)), not the IDE Settings Panel.
 
 - Stdio uses `command`, `args`, `env`, and an optional `cwd`, with no `type`. Project and home output keep the working directory, including Auggie variable references.
+- From Auggie 1.3.0, `command` is an executable run directly, not shell text. `{"command": "node server.js"}` must become `{"command": "node", "args": ["server.js"]}`. The portable `command` is already an executable, so sync output is unaffected ([changelog](https://www.augmentcode.com/changelog)).
 - Remote uses `type: http` or `type: sse`, plus `url` and `headers`.
 - `${NAME}` and `${NAME:-default}` in `env`, `headers`, `url`, and `args` are written as given. Auggie 1.x expands them ([integrations docs](https://docs.augmentcode.com/cli/integrations.md)); 0.x does not. Auggie skips a server whose variable is unset and has no default, and reports an error for it.
 - Sync changes only its own keys. `shell`, `startupScript`, `theme`, plugin keys, and tool permissions stay.

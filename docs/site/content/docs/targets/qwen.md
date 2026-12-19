@@ -62,6 +62,7 @@ Field mappings, user configuration, and config keys: [native reference](@/docs/t
 ## Loading and limits
 
 - `.qwen/rules/` needs a trusted folder. Project hooks need a trusted folder or Qwen's hook approval.
+- In an untrusted folder Qwen skips MCP connections, including user-scope servers. Approve a project server from the prompt, or run `qwen mcp approve <name>` in the project ([MCP docs](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/)).
 - Qwen owns trust and approval. Safe mode and bare mode can disable project customizations.
 - `.qwenignore` applies only to tools that honor it. It does not stop every form of file access.
 - Commands and ignore files sync at project scope only.

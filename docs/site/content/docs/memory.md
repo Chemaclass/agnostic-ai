@@ -131,7 +131,7 @@ Auggie documents startup context injection in 0.x. Its 1.x docs say `SessionStar
 - [`agnostic-ai project`](@/docs/cli-reference/project.md) then finds the project and runs its pinned version.
 - The hook finds the project by the nearest config, which can be the checkout around a worktree: [how built-in hooks find the project](@/docs/cli-reference/maintain.md#hook-project-search).
 - Keep the one it picks up to date with [`agnostic-ai upgrade`](@/docs/cli-reference/upgrades.md#upgrade). An older one prints an upgrade message. With none found, nothing loads.
-- Codex, Cursor, Gemini CLI, and Qoder run it only in a folder you trust.
+- Cline, Codex, Cursor, Gemini CLI, and Qoder run it only in a folder you trust.
 - On Windows, Cursor and Gemini CLI need `sh` on PATH, for example from Git Bash. The Claude Code subagent hook needs it too.
 - Hooks you wrote yourself stay.
 - It keeps the first 6,000 bytes, after dropping hidden characters. Facts past the cut never load on these tools, and `memory lint` names them (the first 10). Every other tool loads both lists whole, hidden characters included, so `memory lint` also warns there once they pass 6,000 bytes. Remove the hidden characters it reports.

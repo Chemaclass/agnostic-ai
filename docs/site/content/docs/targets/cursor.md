@@ -47,7 +47,7 @@ Follow the [official setup guide](https://cursor.com), then open your project in
 
 Select `cursor` in `agnostic-ai.yaml`, then follow [First rule](@/docs/getting-started.md#first-rule) to add the shared commit-prefix rule and sync it. By default, sync writes it to `.cursor/rules/conventional-commits.mdc`.
 
-The Agents Window (IDE) reads `.cursor/rules/*.mdc`; the vendor's Terminal UI does not. For the Terminal UI, select the [`grok`](@/docs/targets/grok.md) target (`.grok/rules/<name>.md`) or use `AGENTS.md`, which both surfaces read ([rules docs](https://cursor.com/docs/rules)). The [permission settings](@/docs/targets/cursor-reference.md#permissions) guard only the Cursor CLI.
+The Agents Window (IDE) reads `.cursor/rules/*.mdc`. The vendor's rules page says the Terminal UI reads them too, except those in subfolders, so the flat files agnostic-ai writes apply; this has not been run on a live Terminal UI ([rules docs](https://cursor.com/docs/rules)). `AGENTS.md` is read by both surfaces, and the [`grok`](@/docs/targets/grok.md) target writes `.grok/rules/<name>.md`. The [permission settings](@/docs/targets/cursor-reference.md#permissions) guard only the Cursor CLI.
 
 For existing files, check [what `import cursor` reads](@/docs/targets/cursor-reference.md#import) before syncing.
 
