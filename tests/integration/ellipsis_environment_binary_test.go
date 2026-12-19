@@ -57,7 +57,8 @@ func TestEllipsisEnvironment_BuiltBinaryWritesSetupMCPAndTheReviewLink(t *testin
 	writeProjectFile(t, dir, ".agnostic-ai/settings/ellipsis.yaml", `x-ellipsis:
   reviewer:
     name: project-review
-    claude_code:
+    harness:
+      type: claude_code
       model: claude-opus-5-5
   environment:
     name: api-environment

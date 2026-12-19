@@ -4,7 +4,8 @@ x-ellipsis:
     draft: false
   reviewer:
     name: project-review
-    claude_code:
+    harness:
+      type: claude_code
       model: claude-opus-5-5
   budget:
     session: 3

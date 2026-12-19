@@ -58,13 +58,14 @@ x-ellipsis:
     draft: false
   reviewer:
     name: project-review
-    claude_code:
+    harness:
+      type: claude_code
       model: claude-opus-5-5
   budget:
     session: 3
 ```
 
-The reviewer needs a name, one engine (`claude_code`, `codex`, or `gemini`), and an explicit model Ellipsis supports. The prompt comes from the review spec, not agent specs or a settings `prompt` field.
+The reviewer needs a name and a `harness` with a `type` (`claude_code`, `codex`, or `antigravity`) and an explicit `model` Ellipsis supports. The prompt comes from the review spec, not agent specs or a settings `prompt` field. A spec in the earlier shape (a `claude_code`, `codex`, or `gemini` block) writes no file; [move it to `harness`](@/docs/targets/ellipsis-reference.md#harness).
 
 Preview with `agnostic-ai sync --dry-run`, then run `agnostic-ai sync` and `agnostic-ai sync --check`. A review spec and complete reviewer produce `.ellipsis/code-review.yaml`. Missing requirements produce a note with the key to fix.
 

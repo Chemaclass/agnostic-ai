@@ -22,7 +22,8 @@ const ellipsisReviewFile = ".ellipsis/code-review.yaml"
 // ellipsisFileKeys are the top-level blocks of a code review file.
 var ellipsisFileKeys = []string{"ellipsis", "pull_requests", "reviewers", "combine", "recheck", "output", "budget"}
 
-// ellipsisEngines name the session block that holds a reviewer's prompt.
+// ellipsisEngines are the session blocks of the earlier file shape, which
+// Ellipsis no longer documents.
 var ellipsisEngines = []string{"claude_code", "codex", "gemini"}
 
 // ImportFromEllipsis reads a hand-written `.ellipsis/code-review.yaml`
@@ -144,6 +145,19 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 			block[key] = v
 		}
 	}
+	for _, key := range []string{"combine", "recheck"} {
+		raw, held := doc[key]
+		if !held {
+			continue
+		}
+		agent, ok := raw.(map[string]any)
+		if !ok {
+			return "", nil, fmt.Errorf("%s: %s must be a mapping with a harness; Ellipsis rejects anything else, so fix it and import again", rel, key)
+		}
+		if err := checkEllipsisHarness(rel, key, agent); err != nil {
+			return "", nil, err
+		}
+	}
 	reviewers, _ := doc["reviewers"].([]any)
 	switch len(reviewers) {
 	case 0:
@@ -154,7 +168,7 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 	}
 	reviewer, ok := reviewers[0].(map[string]any)
 	if !ok {
-		return "", nil, fmt.Errorf("%s: reviewers[0] must be a mapping with a name, an engine block, and a prompt", rel)
+		return "", nil, fmt.Errorf("%s: reviewers[0] must be a mapping with a name, a harness, and a prompt", rel)
 	}
 	prompt, err := takeEllipsisPrompt(rel, reviewer)
 	if err != nil {
@@ -164,21 +178,37 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 	return prompt, block, nil
 }
 
-// takeEllipsisPrompt removes the prompt from the reviewer's engine block
-// and returns it. The review spec owns the prompt, so it must not stay in
-// the settings too.
-func takeEllipsisPrompt(rel string, reviewer map[string]any) (string, error) {
+// checkEllipsisHarness holds an imported block to the rule sync applies, so
+// an import never writes specs the next sync refuses.
+func checkEllipsisHarness(rel, where string, block map[string]any) error {
 	for _, engine := range ellipsisEngines {
-		session, ok := reviewer[engine].(map[string]any)
-		if !ok {
-			continue
+		if _, ok := block[engine]; ok {
+			return fmt.Errorf("%s: %s uses the %s block of the earlier file shape; Ellipsis now takes harness: {type, model} and a prompt beside it, so move it there and import again", rel, where, engine)
 		}
-		prompt, _ := session["prompt"].(string)
-		if strings.TrimSpace(prompt) == "" {
-			return "", fmt.Errorf("%s: reviewer %v has no prompt in %s; agnostic-ai keeps the prompt as a review spec, so add one and import again", rel, reviewer["name"], engine)
-		}
-		delete(session, "prompt")
-		return strings.TrimSpace(prompt), nil
 	}
-	return "", fmt.Errorf("%s: reviewer %v has no claude_code, codex, or gemini block with a prompt", rel, reviewer["name"])
+	harness, ok := block["harness"].(map[string]any)
+	if !ok {
+		return fmt.Errorf("%s: %s has no harness block with a type and a model", rel, where)
+	}
+	if kind, _ := harness["type"].(string); !slices.Contains([]string{"claude_code", "codex", "antigravity"}, kind) {
+		return fmt.Errorf("%s: %s harness.type must be one of claude_code, codex, antigravity (gemini is now antigravity)", rel, where)
+	}
+	if model, _ := harness["model"].(string); model == "" {
+		return fmt.Errorf("%s: %s harness.model is not set", rel, where)
+	}
+	return nil
+}
+
+// takeEllipsisPrompt removes the reviewer's prompt and returns it. The
+// review spec owns the prompt, so it must not stay in the settings too.
+func takeEllipsisPrompt(rel string, reviewer map[string]any) (string, error) {
+	if err := checkEllipsisHarness(rel, fmt.Sprintf("reviewer %v", reviewer["name"]), reviewer); err != nil {
+		return "", err
+	}
+	prompt, _ := reviewer["prompt"].(string)
+	if strings.TrimSpace(prompt) == "" {
+		return "", fmt.Errorf("%s: reviewer %v has no prompt text; agnostic-ai keeps the prompt as a review spec, so add one and import again", rel, reviewer["name"])
+	}
+	delete(reviewer, "prompt")
+	return strings.TrimSpace(prompt), nil
 }
