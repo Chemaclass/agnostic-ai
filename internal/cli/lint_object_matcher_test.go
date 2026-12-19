@@ -15,30 +15,39 @@ func objectMatcherHook(meta map[string]any) spec.Entry {
 }
 
 func TestLintObjectMatcher(t *testing.T) {
-	support := kindSupport{spec.KindHook: setOf("kiro", "claude", "codex")}
+	support := kindSupport{spec.KindHook: setOf("kiro", "claude", "codex", "kimi", "grok")}
 	object := map[string]any{"session_type": []any{"main"}}
+	arrayMatcher := []any{"Edit"}
+	const (
+		kiroOnly = "only kiro reads it; move it to x-kiro.matcher"
+		noOne    = "no target reads it"
+	)
 	tests := []struct {
 		name    string
 		meta    map[string]any
 		targets []string
-		want    string
+		list    string
+		advice  string
 	}{
-		{"default targets", map[string]any{"matcher": object}, []string{"kiro", "claude", "codex"}, "claude, codex"},
-		{"per-spec targets", map[string]any{"matcher": object, "targets": []any{"kiro", "codex"}}, []string{"kiro", "claude", "codex"}, "codex"},
-		{"kiro only spec", map[string]any{"matcher": object, "targets": []any{"kiro"}}, []string{"kiro", "claude", "codex"}, ""},
-		{"kiro only config", map[string]any{"matcher": object}, []string{"kiro"}, ""},
-		{"string matcher", map[string]any{"matcher": "Edit"}, []string{"kiro", "claude"}, ""},
-		{"x-kiro matcher", map[string]any{"x-kiro": map[string]any{"matcher": object}}, []string{"kiro", "claude"}, ""},
-		{"target string matcher", map[string]any{"matcher": object, "x-claude": map[string]any{"matcher": "Edit"}}, []string{"kiro", "claude"}, ""},
-		{"target string matcher keeps the others", map[string]any{"matcher": object, "x-claude": map[string]any{"matcher": "Edit"}}, []string{"kiro", "claude", "codex"}, "codex"},
-		{"target without the event", map[string]any{"matcher": object, "event": "PostFileSave"}, []string{"kiro", "codex"}, ""},
-		{"array matcher", map[string]any{"matcher": []any{"Edit"}}, []string{"kiro", "claude"}, "claude"},
-		{"target without hooks", map[string]any{"matcher": object}, []string{"kiro", "windsurf"}, ""},
+		{"default targets", map[string]any{"matcher": object, "event": "SessionStart"}, []string{"kiro", "claude", "codex"}, "claude, codex do not read", kiroOnly},
+		{"per-spec targets", map[string]any{"matcher": object, "event": "SessionStart", "targets": []any{"kiro", "codex"}}, []string{"kiro", "claude", "codex"}, "codex does not read", kiroOnly},
+		{"object on a tool event", map[string]any{"matcher": object}, []string{"kiro", "claude", "codex"}, "claude, codex do not read", noOne},
+		{"kiro only spec", map[string]any{"matcher": object, "targets": []any{"kiro"}}, []string{"kiro", "claude", "codex"}, "", ""},
+		{"kiro only config", map[string]any{"matcher": object}, []string{"kiro"}, "", ""},
+		{"string matcher", map[string]any{"matcher": "Edit"}, []string{"kiro", "claude"}, "", ""},
+		{"x-kiro matcher", map[string]any{"x-kiro": map[string]any{"matcher": object}}, []string{"kiro", "claude"}, "", ""},
+		{"target string matcher", map[string]any{"matcher": object, "x-claude": map[string]any{"matcher": "Edit"}}, []string{"kiro", "claude"}, "", ""},
+		{"target string matcher keeps the others", map[string]any{"matcher": object, "x-claude": map[string]any{"matcher": "Edit"}}, []string{"kiro", "claude", "codex"}, "codex does not read", noOne},
+		{"target object over a string", map[string]any{"matcher": "Edit", "x-claude": map[string]any{"matcher": object}}, []string{"kiro", "claude", "codex"}, "claude does not read", noOne},
+		{"target without the event", map[string]any{"matcher": object, "event": "PostFileSave"}, []string{"kiro", "codex"}, "", ""},
+		{"array matcher", map[string]any{"matcher": arrayMatcher}, []string{"kiro", "claude"}, "claude does not read", noOne},
+		{"kimi and grok left out", map[string]any{"matcher": object}, []string{"kiro", "kimi", "grok"}, "", ""},
+		{"target without hooks", map[string]any{"matcher": object}, []string{"kiro", "windsurf"}, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := lintObjectMatcher(tt.targets, support, []spec.Entry{objectMatcherHook(tt.meta)})
-			if tt.want == "" {
+			if tt.list == "" {
 				if len(got) != 0 {
 					t.Fatalf("expected no finding, got %v", got)
 				}
@@ -47,8 +56,8 @@ func TestLintObjectMatcher(t *testing.T) {
 			if len(got) != 1 || got[0].Code != "LINT074" || got[0].Severity != lintWarn || got[0].Path != "hooks/scoped.yaml" {
 				t.Fatalf("expected one LINT074 warning, got %v", got)
 			}
-			if !strings.Contains(got[0].Message, tt.want) || !strings.Contains(got[0].Message, "x-kiro.matcher") {
-				t.Errorf("message %q lacks targets %q or x-kiro.matcher", got[0].Message, tt.want)
+			if !strings.Contains(got[0].Message, "matcher that "+tt.list+", so") || !strings.Contains(got[0].Message, tt.advice) {
+				t.Errorf("message %q lacks %q or %q", got[0].Message, tt.list, tt.advice)
 			}
 		})
 	}
