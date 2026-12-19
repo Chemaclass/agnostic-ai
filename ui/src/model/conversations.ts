@@ -2,7 +2,7 @@
 
 import { groupOf, groupRows, HELPER_WAITING_LABEL, HELPERS_SHOWN, keyOf as conversationKey, listedHelpersOf, needsReason, PLAIN_KINDS, quietAgeOf, runsOnOf, TOOL_LABELS } from '../../../companion/frontend/session-list.mjs'
 import type { GroupId, Placement, StateGroupId } from '../../../companion/frontend/session-list.mjs'
-import type { Conversation, ConversationActivity, ConversationApp, ConversationHelper, ConversationOpenReply, ConversationOpenRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationState, ConversationTool, ConversationsView, StuckShell, TokenCounts } from '../contract'
+import type { Conversation, ConversationActivity, ConversationApp, ConversationHelper, ConversationOpenReply, ConversationOpenRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationState, ConversationTool, ConversationsView, PlanLimit, StuckShell, TokenCounts } from '../contract'
 import { plural } from './format'
 
 export { runsOnOf }
@@ -215,11 +215,50 @@ export function conversationTokensTotalTooltip(view: TokenTotals): string | unde
   return total && tokenSum(total) > 0 ? `All Claude Code and Codex sessions since midnight: ${tokenParts(total)}. Other tools record no tokens.` : undefined
 }
 
+function windowLabel(minutes: number): string {
+  if (minutes % 1440 === 0) return `${minutes / 1440}-day`
+  if (minutes % 60 === 0) return `${minutes / 60}-hour`
+  return `${minutes}-minute`
+}
+
+function timeUntil(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000))
+  if (minutes < 60) return `${minutes} min`
+  if (minutes < 48 * 60) {
+    const hours = Math.floor(minutes / 60)
+    const rest = minutes % 60
+    return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`
+  }
+  const hours = Math.ceil(minutes / 60)
+  const days = plural(Math.floor(hours / 24), 'day')
+  return hours % 24 === 0 ? days : `${days} ${hours % 24} h`
+}
+
+type PlanLimitView = Pick<ConversationsView, 'planLimit'> | undefined
+
+function currentPlanLimit(view: PlanLimitView, now: Date): PlanLimit | undefined {
+  const limit = view?.planLimit
+  return limit && Date.parse(limit.resetsAt) > now.getTime() ? limit : undefined
+}
+
+/** The plan-limit share Codex last recorded, such as `Codex plan 43% used`; none once its window reset. */
+export function conversationPlanLimit(view: PlanLimitView, now: Date): string | undefined {
+  const limit = currentPlanLimit(view, now)
+  return limit ? `Codex plan ${Math.round(limit.usedPercent)}% used` : undefined
+}
+
+export function conversationPlanLimitTooltip(view: PlanLimitView, now: Date): string | undefined {
+  const limit = currentPlanLimit(view, now)
+  if (!limit) return undefined
+  const used = Number(limit.usedPercent.toFixed(1))
+  return `Codex last recorded ${used}% of its ${windowLabel(limit.windowMinutes)} limit used. It resets in ${timeUntil(Date.parse(limit.resetsAt) - now.getTime())}. Codex does not record the account, so with two logins this is the one that ran last.`
+}
+
 /** Whether two first pages have the same visible content, ignoring when they were read. */
 export function sameFirstPage(a: ConversationsView, b: ConversationsView): boolean {
   if (a.cloudNote !== b.cloudNote || a.cpuRefreshSeconds !== b.cpuRefreshSeconds ||
     a.cpuTotalPercent !== b.cpuTotalPercent || a.cpuCores !== b.cpuCores) return false
-  const shown = (view: ConversationsView) => JSON.stringify([view.tools, view.conversations, view.needsYou, view.openCodeCatalog, view.tokensTodayTotal, view.next !== undefined])
+  const shown = (view: ConversationsView) => JSON.stringify([view.tools, view.conversations, view.needsYou, view.openCodeCatalog, view.tokensTodayTotal, view.planLimit, view.next !== undefined])
   return shown(a) === shown(b)
 }
 

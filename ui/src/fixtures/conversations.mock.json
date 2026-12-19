@@ -6,6 +6,7 @@
   "to": "2026-11-07T15:30:00Z",
   "tokensTodayTotal": { "input": 220000, "cacheRead": 13900000, "cacheWrite": 1180000, "output": 160000 },
   "tokensSince": "2026-11-07T00:00:00Z",
+  "planLimit": { "tool": "codex", "usedPercent": 42.5, "windowMinutes": 300, "resetsAt": "2026-11-07T17:58:00Z", "recordedAt": "2026-11-07T15:20:00Z" },
   "tools": [
     { "tool": "claude", "label": "Claude Code", "found": true, "count": 37, "shown": 5 },
     { "tool": "codex", "label": "Codex", "found": true, "count": 14, "shown": 2 },

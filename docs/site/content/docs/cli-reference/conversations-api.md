@@ -74,6 +74,7 @@ Returns `tools` and `conversations`:
 - Each of `conversations` is `{tool, app, id, title, folder?, branch?, startedAt?, updatedAt, opening?, prompt?, reply?, withheld?, model?, effort?, live?, activity?, workingSince?, cpuPercent?, cpuAgentPercent?, tokensToday?, waiting?, quietSince?, workingSubagents?, helpers?, stuckShells?, stoppable?, deleteUnsupported?, parent?, cloud?, cloudResumeCommand?, approvals?, threads?, claimCount?, claimedPaths?, claimConflicts?, open}`.
 - `cpuTotalPercent` counts the CPU use of known working local process trees across all pages and filters in this server's scope. Divide it by `cpuCores` for the percentage of the machine's cores in use, which the clients show as `agents CPU 62%`. Other programs are not counted. It is never below the largest `cpuPercent` in the same answer. `cpuRefreshSeconds` gives the next refresh interval. It is five seconds while sampling, 30 seconds if a sample fails or no process can be verified, and omitted when no local session is working. A search (`q`) carries no CPU fields.
 - `tokensTodayTotal` is `{input, cacheRead, cacheWrite, output}`: the tokens every listed Claude Code and Codex session used since `tokensSince`, the server's local midnight in RFC 3339. It covers all pages and filters in this server's scope. Both are omitted when no session used any today, and a search (`q`) carries neither. The web client shows the sum at the end of the list; [`conversations stats`](@/docs/cli-reference/conversations.md#conversations-stats) prints it.
+- `planLimit` is `{tool, usedPercent, windowMinutes, resetsAt, recordedAt}`: the share of the plan's usage limit Codex last recorded, from `rate_limits.primary` in a rollout: the latest rollouts in Codex's session folders for today and yesterday, including runs the list leaves out such as `codex exec`, or a listed session written today. `tool` is `codex`; Claude Code records no share. `usedPercent` runs from 0 to 100, `windowMinutes` is the limit's window (300 is five hours), and `resetsAt` and `recordedAt` are RFC 3339. The limit belongs to an account, and the record does not say which one: with two Codex logins on one machine it is the share of whichever ran last. It is omitted for a search, when no record holds one, and once `resetsAt` has passed. The web client shows it at the end of the list, such as `Codex plan 43% used`.
 - With the [mailbox](@/docs/mailbox.md#hand-off-files), a row that holds file claims has `claimCount` and `claimedPaths`, a row in an active path conflict has `claimConflicts`, each with an `id` for the dismiss route, and the view has `mailboxClaims: {paths, stale, conflicts}` while any claim or conflict exists.
 - `approvalsMode` shows the loosest active mode (`edits`, `review` or `yolo`). Omitted when inactive.
 - A thread with a waiting message can include `waitingMessage: {from, to, n, type, setup, recipientLive}` for its oldest waiting message. The receiver setup is `auto`, `off`, `trust`, `disabled` or `unknown`. The `recipientLive` flag says whether the list found a running receiver.
@@ -207,32 +208,9 @@ Body: `{tool, id, editor?, helper?}` with `Content-Type: application/json`, from
 | 400 | Any other field, or a `helper` that is not an agent id: 1 to 128 letters, digits, `-`, `_` or `@`. |
 {% </details> %}
 
-## `POST /api/conversations/send`
+## `POST /api/conversations/send` {#post-api-conversations-send}
 
-Body: `{tool, id, text, html?}` with `Content-Type: application/json`, from the server's own origin, with the companion's secret or the key of a tab `view` opened ([who can change this](@/docs/approvals.md#who-can-change-this)).
-
-Types `text` into a conversation's input, never pressing Enter, and returns `{sent, message}`. Sending from a script or any other headless caller is retired: only the companion or an unlocked `view` tab can send. A server with neither, such as a project server, one started with `--api-only`, or one on Windows, refuses every send and says it cannot type into sessions.
-
-{% <details summary="Send details, which chats get no text, and status codes"> %}
-
-- `sent` is true only when the text was typed into a live tab of a tab app.
-- The conversation comes from the server's own scan, never from the request.
-- Right before typing, the server checks that the session still runs and holds its terminal in front. An ended session is never resumed and typed into.
-- `html`, the copied HTML, goes as Markdown instead when it holds links, tables, code blocks, headings or lists, and shows only words of `text`, in order. It keeps no attribute but short `http`, `https` and `mailto` link targets.
-- The text keeps its newlines and tabs. Other control characters, escape sequences and bracketed paste markers are removed, and trailing newlines are trimmed.
-- Every tab app but Terminal takes the text as one paste, so several lines never submit one by one. Terminal pastes the clipboard with Cmd+V. Only Markdown is put there first, and `message` says so; plain text that cleaning would change, such as a trailing newline, is not pasted.
-- Never typed into: a Cursor session, which does not say when it waits; a working Codex session, which may drop the text; a session waiting for your answer, or in a state it does not report; a Codex thread shown by a client, which may have switched thread. Working Claude Code keeps the text.
-- Anywhere else the server switches to the conversation as `POST /api/conversations/open` does, and `message` says to paste with Cmd+V, such as for editor terminals.
-- macOS asks once for Automation access to each app. Terminal also needs Accessibility access.
-
-| Status | Meaning |
-|--------|---------|
-| 200 `{sent, message}` | A send that typed, and one that did not. |
-| 400 | An unknown tool or any other field. |
-| 403 | No companion secret or session key, or another origin. Nothing is typed. |
-| 404 | A conversation outside the list. |
-| 413 | `text` is over 256 KB. |
-{% </details> %}
+See the [conversation send API](@/docs/cli-reference/conversations-send-api.md#post-api-conversations-send).
 
 ## `POST /api/conversations/mark`
 

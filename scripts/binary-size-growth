@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Import code gets the data stream check as an argument on its file access value, not from a package variable (#5325).
-24576
+# The conversations list reads Codex's plan-limit share from rollouts, and the embedded web client shows it (#5096).
+40960

@@ -4,7 +4,7 @@
 // Normalizing never invents a decision: a missing effect stays missing
 // and renders as its raw value, a missing list becomes an empty list.
 
-import type { ContextLoad, ContextReport, ContextSize, ContextView, Conversation, ConversationHelper, ConversationRoute, ConversationSource, ConversationsView, Gap, Improvements, OverviewView, Section, Snapshot, StuckShell, TokenCounts, ToolCatalog } from '../contract'
+import type { ContextLoad, ContextReport, ContextSize, ContextView, Conversation, ConversationHelper, ConversationRoute, ConversationSource, ConversationsView, Gap, Improvements, OverviewView, PlanLimit, Section, Snapshot, StuckShell, TokenCounts, ToolCatalog } from '../contract'
 import { isConversationProcessRef, isConversationTool } from './conversations'
 
 type Loose = Record<string, unknown>
@@ -148,6 +148,16 @@ function tokenCounts(raw: unknown): TokenCounts | undefined {
   if (!nonNegativeInteger(input) || !nonNegativeInteger(cacheRead) || !nonNegativeInteger(cacheWrite) || !nonNegativeInteger(output)) return undefined
   if (input + cacheRead + cacheWrite + output === 0) return undefined
   return { input, cacheRead, cacheWrite, output }
+}
+
+function planLimit(raw: unknown): PlanLimit | undefined {
+  const p = obj(raw)
+  const { tool, usedPercent, windowMinutes, resetsAt, recordedAt } = p
+  if (tool !== 'codex' || typeof usedPercent !== 'number' || !Number.isFinite(usedPercent) || usedPercent < 0 || usedPercent > 100) return undefined
+  const window = positiveInteger(windowMinutes)
+  if (!window || typeof resetsAt !== 'string' || !Number.isFinite(Date.parse(resetsAt))) return undefined
+  if (typeof recordedAt !== 'string' || !Number.isFinite(Date.parse(recordedAt))) return undefined
+  return { tool, usedPercent, windowMinutes: window, resetsAt, recordedAt }
 }
 
 function count(value: unknown): number {
@@ -298,6 +308,7 @@ export function normalizeConversationsView(raw: unknown): ConversationsView {
   const v = obj(raw)
   const catalog = obj(v.openCodeCatalog)
   const tokensTodayTotal = tokenCounts(v.tokensTodayTotal)
+  const limit = planLimit(v.planLimit)
   return {
     // Another version still renders; loadConversations reports it as a schema warning.
     schemaVersion: text(v.schemaVersion) as ConversationsView['schemaVersion'],
@@ -313,6 +324,7 @@ export function normalizeConversationsView(raw: unknown): ConversationsView {
     cpuTotalPercent: positiveInteger(v.cpuTotalPercent),
     cpuCores: positiveInteger(v.cpuCores),
     ...(tokensTodayTotal && typeof v.tokensSince === 'string' && Number.isFinite(Date.parse(v.tokensSince)) ? { tokensTodayTotal, tokensSince: v.tokensSince } : {}),
+    ...(limit ? { planLimit: limit } : {}),
     ...(Array.isArray(catalog.sessions) ? { openCodeCatalog: {
       sessions: catalog.sessions.flatMap((rawRow) => {
         const row = obj(rawRow)
