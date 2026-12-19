@@ -663,3 +663,19 @@ After the importers left `internal/cli` (#5066), the next candidate was `serve`.
 **Accepted limits:** the counts are a floor, since names reached through an embedded field or an interface value are not seen. Linux and Windows were not checked.
 
 **Revisit when:** `internal/cli` test jobs pass the CI shard limit with no cheaper shard split, or a caller outside the CLI needs the `serve` handlers as a library.
+
+## 039: The list shows the plan-limit share Codex last recorded, with no account
+
+2026-12-19 · [#5096](https://github.com/Chemaclass/agnostic-ai/issues/5096)
+
+The conversations list shows one figure for the whole list: the share of the plan's usage limit Codex last recorded, such as `Codex plan 43% used`, with the window and reset time of the same record. Claude Code shows none.
+
+- Codex writes `rate_limits.primary` (`used_percent`, `window_minutes`, `resets_at`) on its `token_count` events. On the machine checked for this change, Codex CLI 0.179.0 wrote a five-hour primary window and a seven-day secondary one; the issue's survey on 0.175.0 found a seven-day primary. Only the primary is shown, as the maintainer decided on 2026-12-17.
+- The reading is the newest by record time among the listed Codex sessions written today and the five latest rollout files in Codex's session folders for today and yesterday. The folders are read too because the list leaves out runs a program started, such as `codex exec`, and on the machine checked every Codex run of the day was one. Five files, because a run that just started, or stopped before its first token count, holds no reading. Only the end of each file is read (512 KiB), and again only when its size or time changed.
+- A share whose `resets_at` has passed is not shown: the window started again and the record no longer says how much of it is used.
+
+**Why:** the limit is what a subscription user actually spends, and Codex is the only tool that writes it locally. The issue's survey found no plan-limit fields in Claude Code's transcripts; its documented status line has them, but only while it runs and opted in.
+
+**Accepted limits:** no Codex record names the account (checked on 0.175.0 and 0.179.0, with one login each time), so with two Codex logins on one machine the figure is the share of whichever ran last, and the page says so. A session started two or more days ago that is not listed is not read. A Codex session that last wrote more than a day ago shows nothing even when its window has not reset.
+
+**Revisit when:** a local Codex or Claude Code record carries a reliable account key, which allows one figure per account, or Claude Code writes its limit to a file.

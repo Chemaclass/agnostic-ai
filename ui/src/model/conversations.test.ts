@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Conversation, ConversationHelper, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import fixture from '../fixtures/conversations.mock.json'
-import { appLabel, compactCount, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationTokens, conversationTokensTooltip, conversationTokensTotal, conversationTokensTotalTooltip, conversationToolLabel, needsYouReason, nextWorkingMinute, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
+import { appLabel, compactCount, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationTokens, conversationTokensTooltip, conversationTokensTotal, conversationTokensTotalTooltip, conversationPlanLimit, conversationPlanLimitTooltip, conversationToolLabel, needsYouReason, nextWorkingMinute, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
 import { normalizeConversationsView } from './normalize'
 
 // Fixed local time for ages in the list.
@@ -267,6 +267,30 @@ describe('conversation CPU', () => {
     expect(conversationTokensTotal({})).toBeUndefined()
     expect(conversationTokensTotal(undefined)).toBeUndefined()
     expect(conversationTokensTotalTooltip(undefined)).toBeUndefined()
+  })
+
+  it('shows the plan-limit share Codex last recorded until its window resets', () => {
+    const now = new Date('2026-12-08T10:00:00Z')
+    const planLimit = { tool: 'codex' as const, usedPercent: 42.54, windowMinutes: 300, resetsAt: '2026-12-08T12:28:00Z', recordedAt: '2026-12-08T09:50:00Z' }
+    expect(conversationPlanLimit({ planLimit }, now)).toBe('Codex plan 43% used')
+    expect(conversationPlanLimitTooltip({ planLimit }, now)).toBe('Codex last recorded 42.5% of its 5-hour limit used. It resets in 2 h 28 min. Codex does not record the account, so with two logins this is the one that ran last.')
+    const week = { ...planLimit, windowMinutes: 10080, resetsAt: '2026-12-11T10:00:00Z' }
+    expect(conversationPlanLimitTooltip({ planLimit: week }, now)).toContain('of its 7-day limit used. It resets in 3 days.')
+    expect(conversationPlanLimitTooltip({ planLimit: { ...week, resetsAt: '2026-12-11T08:30:00Z' } }, now)).toContain('It resets in 2 days 23 h.')
+    expect(conversationPlanLimitTooltip({ planLimit: { ...planLimit, resetsAt: '2026-12-08T10:00:20Z' } }, now)).toContain('It resets in 1 min.')
+    expect(conversationPlanLimit({ planLimit: { ...planLimit, resetsAt: '2026-12-08T10:00:00Z' } }, now)).toBeUndefined()
+    expect(conversationPlanLimit({}, now)).toBeUndefined()
+    expect(conversationPlanLimitTooltip(undefined, now)).toBeUndefined()
+  })
+
+  it('keeps only a well-formed Codex plan limit', () => {
+    const planLimit = { tool: 'codex', usedPercent: 42.5, windowMinutes: 300, resetsAt: '2026-12-08T12:28:00Z', recordedAt: '2026-12-08T09:50:00Z' }
+    expect(normalizeConversationsView({ ...fixture, planLimit }).planLimit).toEqual(planLimit)
+    expect(normalizeConversationsView({ ...fixture, planLimit: { ...planLimit, tool: 'claude' } }).planLimit).toBeUndefined()
+    expect(normalizeConversationsView({ ...fixture, planLimit: { ...planLimit, usedPercent: -1 } }).planLimit).toBeUndefined()
+    expect(normalizeConversationsView({ ...fixture, planLimit: { ...planLimit, usedPercent: 250 } }).planLimit).toBeUndefined()
+    expect(normalizeConversationsView({ ...fixture, planLimit: { ...planLimit, resetsAt: 'soon' } }).planLimit).toBeUndefined()
+    expect(normalizeConversationsView({ ...fixture, planLimit: { ...planLimit, windowMinutes: 0 } }).planLimit).toBeUndefined()
   })
 
   it('normalizes positive integer CPU fields and supported refresh intervals', () => {

@@ -205,6 +205,7 @@ type View struct {
 	// server's local midnight.
 	TokensTodayTotal *TokenCounts   `json:"tokensTodayTotal,omitempty"`
 	TokensSince      string         `json:"tokensSince,omitempty"`
+	PlanLimit        *PlanLimit     `json:"planLimit,omitempty"`
 	Tools            []Source       `json:"tools"`
 	Conversations    []Conversation `json:"conversations"`
 	// Pinned is ScanOptions.NeedsYou: rows that need the person whatever

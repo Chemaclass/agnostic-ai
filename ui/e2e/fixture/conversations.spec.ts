@@ -1168,11 +1168,12 @@ test.describe('conversations by week', () => {
     expect(mocks.views).toHaveLength(before + 3)
   })
 
-  test('shows the tokens each session used today and the total, and none in a search', async ({ page }) => {
+  test('shows the tokens each session used today, the total and the Codex plan share, and none in a search', async ({ page }) => {
     // The server sends no token figures for a search, as it sends no CPU figures.
     const searched = structuredClone(conversations)
     delete searched.tokensTodayTotal
     delete searched.tokensSince
+    delete searched.planLimit
     for (const chat of searched.conversations) delete chat.tokensToday
     await mockServer(page, opened, (_before, params) => ({ json: params.get('q') ? searched : conversations }))
     await page.goto('/')
@@ -1185,11 +1186,14 @@ test.describe('conversations by week', () => {
     const total = page.locator('.conversation-tokens-total')
     await expect(total).toHaveText('15.5M tokens today. All Claude Code and Codex sessions since midnight: 220,000 new input, 13,900,000 read from cache, 1,180,000 written to cache, 160,000 output. Other tools record no tokens.')
     await expect(total).toHaveAttribute('title', 'All Claude Code and Codex sessions since midnight: 220,000 new input, 13,900,000 read from cache, 1,180,000 written to cache, 160,000 output. Other tools record no tokens.')
+    const planLimit = page.locator('.conversation-plan-limit')
+    await expect(planLimit).toHaveText('Codex plan 43% used. Codex last recorded 42.5% of its 5-hour limit used. It resets in 2 h 28 min. Codex does not record the account, so with two logins this is the one that ran last.')
 
     await page.getByRole('searchbox', { name: 'Search conversations' }).fill('sqlite')
     await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Speed up the sqlite reader'])
     await expect(page.locator('.conversation-tokens')).toHaveCount(0)
     await expect(total).toHaveCount(0)
+    await expect(planLimit).toHaveCount(0)
   })
 
   test('samples CPU every five seconds when offered and restores the ordinary refresh', async ({ page }) => {

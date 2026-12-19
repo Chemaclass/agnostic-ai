@@ -76,6 +76,9 @@ type tokenCache struct {
 	// listings keeps each session's subagent files by subagents folder, so
 	// a refresh checks only the files written lately.
 	listings map[string]*subagentListing
+	// rollouts are the latest Codex rollouts of today or yesterday,
+	// listed or not, by path, with the plan reading each one's end holds.
+	rollouts map[string]rolloutTail
 }
 
 const (
@@ -108,6 +111,7 @@ type tokenCursor struct {
 	// base and last are a Codex thread's running totals: the last one
 	// before midnight and the last one since.
 	base, last TokenCounts
+	plan       planReading
 }
 
 func (cursor *tokenCursor) today(codex bool) TokenCounts {
@@ -140,6 +144,7 @@ func (s *Scanner) FillTokens(view *View) {
 	listed := make(map[string]bool)
 	rows := make(map[Ref]TokenCounts)
 	var total TokenCounts
+	var plan planReading
 	for ref, source := range view.tokenSources {
 		if source.written.Before(midnight) {
 			continue
@@ -159,6 +164,9 @@ func (s *Scanner) FillTokens(view *View) {
 			if !read[path] {
 				read[path] = true
 				total.add(file)
+				if cursor := s.tokens.files[path]; cursor != nil && cursor.plan.newerThan(plan) {
+					plan = cursor.plan
+				}
 			}
 			counts.add(file)
 		}
@@ -186,6 +194,10 @@ func (s *Scanner) FillTokens(view *View) {
 		view.TokensTodayTotal = &total
 		view.TokensSince = midnight.Format(time.RFC3339)
 	}
+	if newest := s.tokens.newestRolloutPlan(s.Stores.CodexDir, now); newest.newerThan(plan) {
+		plan = newest
+	}
+	view.PlanLimit = plan.limit(now)
 }
 
 func startOfDay(at time.Time) time.Time {
@@ -388,7 +400,10 @@ type codexTokenLine struct {
 	Timestamp string `json:"timestamp"`
 	Payload   struct {
 		Type string `json:"type"`
-		Info *struct {
+		// RateLimits is decoded on its own, so a field of an unexpected
+		// type there does not lose the line's token total.
+		RateLimits json.RawMessage `json:"rate_limits"`
+		Info       *struct {
 			Total *struct {
 				Input  int64 `json:"input_tokens"`
 				Cached int64 `json:"cached_input_tokens"`
@@ -398,19 +413,25 @@ type codexTokenLine struct {
 	} `json:"payload"`
 }
 
-// codexLine keeps a thread's running total: Codex writes the whole
-// thread's usage on each event, its input including cached input.
+// codexLine keeps a thread's running total, Codex writing the whole
+// thread's usage on each event, its input including cached input, and its
+// latest plan-limit reading.
 func (cursor *tokenCursor) codexLine(line []byte, midnight time.Time) {
 	if !bytes.Contains(line, tokenCountField) {
 		return
 	}
 	var event codexTokenLine
-	if json.Unmarshal(line, &event) != nil || event.Payload.Type != "token_count" ||
-		event.Payload.Info == nil || event.Payload.Info.Total == nil {
+	if json.Unmarshal(line, &event) != nil || event.Payload.Type != "token_count" {
 		return
 	}
 	at, err := time.Parse(time.RFC3339Nano, event.Timestamp)
 	if err != nil {
+		return
+	}
+	if reading, ok := codexPlanReading(event.Payload.RateLimits, at); ok && !at.Before(cursor.plan.at) {
+		cursor.plan = reading
+	}
+	if event.Payload.Info == nil || event.Payload.Info.Total == nil {
 		return
 	}
 	total := event.Payload.Info.Total

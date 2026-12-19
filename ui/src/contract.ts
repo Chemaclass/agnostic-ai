@@ -956,6 +956,19 @@ export interface TokenCounts {
   output: number
 }
 
+/** The share of a plan's usage limit a tool recorded. */
+export interface PlanLimit {
+  tool: ConversationTool
+  /** From 0 to 100. */
+  usedPercent: number
+  /** The limit's window, such as 300 for five hours. */
+  windowMinutes: number
+  /** When the window starts again, as RFC 3339. */
+  resetsAt: string
+  /** When the tool wrote the share, as RFC 3339. */
+  recordedAt: string
+}
+
 export interface Conversation {
   tool: ConversationTool
   app: ConversationApp
@@ -1094,6 +1107,8 @@ export interface ConversationsView {
   tokensTodayTotal?: TokenCounts
   /** The server's local midnight, as RFC 3339; set with `tokensTodayTotal`. */
   tokensSince?: string
+  /** The share of the plan's usage limit Codex last recorded, in its latest rollouts of today or yesterday or a listed session written today. It belongs to an account the record does not name. Absent for a search, when no record holds one, and once its window reset. */
+  planLimit?: PlanLimit
   /** Why the marks file could not be read or written; rows then carry no marks. */
   marksNote?: string
   /** Why a tool's cloud conversations are missing, on a server started with --cloud-sessions; rows then hold none of them. */

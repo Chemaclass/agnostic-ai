@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, typ
 import { CONVERSATIONS_NEED_SERVER, loadConversations, findConversation, markConversation, renameConversation, deleteConversation, openConversation, stopConversationShell, type ConversationOpenOutcome, type LoadedConversations } from '../api'
 import type { Conversation, ConversationHelper, ConversationOpenRequest, ConversationMarkRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import { baseName } from '../model/config-switch'
-import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationTokens, conversationTokensTooltip, conversationTokensTotal, conversationTokensTotalTooltip, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, runsOnOf, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
+import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationTokens, conversationTokensTooltip, conversationTokensTotal, conversationTokensTotalTooltip, conversationPlanLimit, conversationPlanLimitTooltip, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, runsOnOf, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
 import { planFirstPageRefresh, rowKey, type FirstPageRefresh } from '../model/conversation-list'
 import type { DataSource } from '../model/url'
 import { effectiveEditor } from '../model/editor'
@@ -342,6 +342,7 @@ export function ConversationsPage() {
   const matches = pages[0]?.matches
   const cpuLoad = query.trim() === '' ? conversationCPULoad(pages[0]) : undefined
   const tokensToday = query.trim() === '' ? conversationTokensTotal(pages[0]) : undefined
+  const planLimit = query.trim() === '' ? conversationPlanLimit(pages[0], now) : undefined
   const filtered = tool !== 'all' || place !== 'all'
   const queryMatchesPage = query.trim() === displayedQuery
   const searchFailed = error !== undefined && searched === query.trim()
@@ -445,9 +446,10 @@ export function ConversationsPage() {
         {showEndNote && (
           <p ref={endNote} className="muted conversations-end" tabIndex={-1}>{cloudNote || "That's every conversation."}</p>
         )}
-        {(cpuLoad || tokensToday) && <div className="conversations-usage">
+        {(cpuLoad || tokensToday || planLimit) && <div className="conversations-usage">
           {cpuLoad && <p className="conversations-end conversation-cpu-total" title={conversationCPULoadTooltip(pages[0])}>{cpuLoad}</p>}
           {tokensToday && <p className="conversations-end conversation-tokens-total" title={conversationTokensTotalTooltip(pages[0])}>{tokensToday}<span className="sr-only">. {conversationTokensTotalTooltip(pages[0])}</span></p>}
+          {planLimit && <p className="conversations-end conversation-plan-limit" title={conversationPlanLimitTooltip(pages[0], now)}>{planLimit}<span className="sr-only">. {conversationPlanLimitTooltip(pages[0], now)}</span></p>}
         </div>}
       </div>}
     </>
