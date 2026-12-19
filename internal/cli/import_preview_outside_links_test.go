@@ -200,7 +200,7 @@ func TestImportPreview_CopiesAnIgnoredFolderLinkAnImporterOpensByName(t *testing
 			name: "file an output names", source: "ellipsis",
 			config: "outputs:\n  ellipsis:\n    review-file: ci/review.yaml\n",
 			link:   "ci", target: "ignored/ci",
-			files: map[string]string{"ignored/ci/review.yaml": "ellipsis:\n  kind: code_review\n  name: api-review\nreviewers:\n  - name: bugs\n    claude_code:\n      prompt: Find bugs.\n"},
+			files: map[string]string{"ignored/ci/review.yaml": "ellipsis:\n  kind: code_review\n  name: api-review\nreviewers:\n  - name: bugs\n    harness:\n      type: claude_code\n      model: claude-opus-5-5\n    prompt: Find bugs.\n"},
 			want:  "create    .agnostic-ai/reviews/",
 		},
 		{

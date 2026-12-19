@@ -124,7 +124,7 @@ function ellipsis_project() {
   printf 'version: 1\ntargets: [ellipsis]\ngitignore:\n  enabled: false\n' > agnostic-ai.yaml
   printf -- '---\nname: general\n---\n\nFlag handlers that query the database directly.\n' > .agnostic-ai/reviews/general.md
   printf -- '---\nname: contracts\n---\n\nReject a change that renames a public response field.\n' > .agnostic-ai/reviews/services/api/contracts.md
-  printf 'x-ellipsis:\n  reviewer:\n    name: project-review\n    claude_code:\n      model: claude-opus-5-5\n' > .agnostic-ai/settings/ellipsis.yaml
+  printf 'x-ellipsis:\n  reviewer:\n    name: project-review\n    harness:\n      type: claude_code\n      model: claude-opus-5-5\n' > .agnostic-ai/settings/ellipsis.yaml
 }
 
 function test_ellipsis_plans_then_writes_root_and_scoped_guidance() {
@@ -164,7 +164,7 @@ function test_ellipsis_import_of_a_hand_written_file_syncs_without_drift() {
   ellipsis_project
   rm -rf .agnostic-ai/reviews .agnostic-ai/settings
   mkdir -p .ellipsis
-  printf 'ellipsis:\n  kind: code_review\n  name: code-review\nreviewers:\n  - name: bugs\n    claude_code:\n      prompt: Find bugs in this pull request.\n      model: claude-opus-5-5\noutput:\n  on_fail: request_changes\n' > .ellipsis/code-review.yaml
+  printf 'ellipsis:\n  kind: code_review\n  name: code-review\nreviewers:\n  - name: bugs\n    harness:\n      type: claude_code\n      model: claude-opus-5-5\n    prompt: Find bugs in this pull request.\noutput:\n  on_fail: request_changes\n' > .ellipsis/code-review.yaml
   "$BIN" import ellipsis >/dev/null 2>&1
   "$BIN" sync >/dev/null 2>&1
   "$BIN" sync --check >/dev/null 2>&1

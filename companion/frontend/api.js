@@ -104,9 +104,9 @@ export function stopShell(conversation, shell) {
   return change('/api/stop-shell', { tool: conversation.tool, id: conversation.id, pid: shell.pid, procStart: shell.procStart })
 }
 
-/** The stuck shells the person kept running, saved in the companion settings: {shells: [{tool, id, pid, procStart, wakeAt, keeps}]}. */
+/** The stuck shells the person kept running, saved in the companion settings: {shells: [{tool, id, pid, procStart, wakeAt or untilEnd, keeps}]}. */
 export const readKeptShells = () => call('/api/kept-shells')
-/** Saves one record from keepOf; answers the kept shells as readKeptShells does. */
+/** Saves one record from keepOf or keepUntilEndOf; answers the kept shells as readKeptShells does. */
 export const keepShell = (record) => post('/api/kept-shells/keep', record)
 /** Removes the records of these shells; answers the kept shells as readKeptShells does. */
 export function forgetShells(shells) {

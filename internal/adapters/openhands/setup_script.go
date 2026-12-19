@@ -12,11 +12,11 @@ import (
 // `.openhands/setup.sh` (docs.openhands.dev/openhands/usage/customization/repository).
 // Whether it runs depends on the product: in standalone Agent Canvas
 // "Setup is manual" (run `bash .openhands/setup.sh` from the repository
-// root), "Standalone prompt automations skip the repository setup
-// script during startup", and "Enterprise attempts to run
-// .openhands/setup.sh automatically before the agent's first turn",
-// but "Automatic setup fails with source: not found because Enterprise
-// calls source through /bin/sh", so the script may never run. The vendor names a SessionStart hook as the newer
+// root), and "Standalone prompt automations skip the repository setup
+// script during startup". "On Enterprise 1.113.0 or later, OpenHands runs
+// .openhands/setup.sh with Bash before the agent's first turn"; "On
+// Enterprise 1.112.0 and earlier, automatic setup can fail with source:
+// not found". The vendor names a SessionStart hook as the newer
 // option for workspace preparation.
 //
 // Only the spec's `install` field maps here: it is a shell command

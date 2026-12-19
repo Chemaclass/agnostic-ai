@@ -86,7 +86,7 @@ The app and the Agent CLI keep separate MCP settings ([CLI configuration](https:
 
 - User-level servers written by sync reach the app only. `sync --scope user` does not write the CLI file, so the CLI gets your rules and skills but no user-level MCP servers.
 - To copy your app setup to the CLI once, run `/tui-migrate-setup` in the CLI. Later changes to `~/.warp/.mcp.json` do not follow.
-- CLI file path: Warp documents only macOS, `~/.warp_cli/.mcp.json`. For other systems the path comes from Warp's source, not its docs: `cli/.mcp.json` in the Warp config directory. A running CLI has not confirmed it. The `/mcp` header shows the file the CLI reads.
+- CLI file path ([Warp docs](https://docs.warp.dev/agents/cli/configuration)): macOS `~/.warp_cli/.mcp.json`, Linux `~/.config/warp-terminal/cli/.mcp.json` (respects `$XDG_CONFIG_HOME`), Windows `%LOCALAPPDATA%\warp\Warp\config\cli\.mcp.json`. A running CLI has not confirmed them. The `/mcp` header shows the file the CLI reads.
 - Warp's CLI page says project MCP files are not detected, but the shipped CLI lists servers from `.warp/.mcp.json` in `/mcp`. They stay off until you enable each one.
 
 ## Import

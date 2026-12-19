@@ -9,7 +9,7 @@ group = "Reference"
 
 # Conversations commands
 
-For actions on a listed conversation, see the [Conversations API](@/docs/cli-reference/conversations-api.md) and learn how to [stop a forgotten shell](@/docs/cli-reference/companion-list.md#stop-a-forgotten-shell).
+For actions on a listed conversation, see the [Conversations API](@/docs/cli-reference/conversations-api.md) and learn how to [stop a forgotten shell](@/docs/cli-reference/companion-shells.md).
 
 ## conversations catalog
 

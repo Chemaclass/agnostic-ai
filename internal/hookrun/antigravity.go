@@ -42,8 +42,8 @@ import (
 //   - Replies: see readAntigravity.
 //
 // Not documented, so hook run assumes them or does not count the result:
-//   - The shell: a command is "The shell command to execute", with no
-//     shell named and nothing on Windows.
+//   - The shell, for the CLI: the IDE tab says "Antigravity runs it
+//     through sh on macOS and Linux and through cmd.exe on Windows."
 //   - The working directory a command runs in.
 //   - Whether a hook is organization-required, which stays fail-closed.
 //

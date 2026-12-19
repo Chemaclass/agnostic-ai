@@ -109,10 +109,11 @@ x-crush:
 Hooks merge into `crush.json` under `hooks`, beside `mcp`.
 
 - Crush v0.99.0 supports `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionResult`, `SessionStart`, `SessionEnd`, `TurnStart`, `TurnEnd`, `StopFailure`, `Interrupt`, `PreCompact`, and `PostCompact` ([Crush hooks](https://github.com/charmbracelet/crush/blob/v0.99.0/docs/hooks/README.md)). Unknown events get a sync note.
-- Tool and turn events run for the top-level agent, including its call to a subagent. Tool activity and turns inside the subagent skip these hooks. [Crush v0.105.0 hook execution](https://github.com/charmbracelet/crush/blob/v0.105.0/docs/integrations/hooks/02-execution.md)
+- From Crush v1.1.0, tool events fire for every agent, subagents included, so a guard hook cannot be sidestepped by delegating the call. Turn events fire for the top-level agent only. Before v1.1.0, tool activity inside a subagent skipped these hooks. [Crush v1.1.0 hook execution](https://github.com/charmbracelet/crush/blob/v1.1.0/docs/integrations/hooks/02-execution.md)
 - Any case or snake_case spelling is accepted and written canonically (`session_start` to `SessionStart`).
-- Each hook is one flat array item: `{"name": ..., "matcher": ..., "command": ..., "timeout": ...}`. It is not the Claude-style `{"matcher": ..., "hooks": [...]}` group.
+- Each hook is one flat array item: `{"name": ..., "matcher": ..., "command": ..., "timeout": ..., "on_error": ...}`. It is not the Claude-style `{"matcher": ..., "hooks": [...]}` group.
 - `command` is required. `timeout` is in seconds, default 30.
+- `x-crush.on_error: deny` on a `PreToolUse` hook is written as `on_error` and denies the tool call when the hook fails; `allow` keeps the default. Sync leaves out the key, with a note, on another event or for another value. Import keeps `allow` and `deny` from `crush.json` as `x-crush.on_error`. [Crush hook failure handling](https://github.com/charmbracelet/crush/blob/main/docs/integrations/hooks/02-execution.md)
 - Crush runs a command as a script only when it starts with `./`, `../`, or `/`.
   - A command starting with a `.agnostic-ai/scripts/<name>` script (which sync copies) becomes `./.crush/hooks/<name>`.
   - Other commands, such as `bin/guard` or `.crush/hooks/guard`, stay as written.

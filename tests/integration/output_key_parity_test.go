@@ -95,7 +95,7 @@ var probeKinds = map[string]string{
 var probeCompanions = map[string][]spec.Entry{
 	"ellipsis.review-file": {{Kind: spec.KindSettings, Name: "reviewer", Path: "settings/ellipsis.yaml", Meta: map[string]any{
 		"x-ellipsis": map[string]any{"reviewer": map[string]any{
-			"name": "probe", "claude_code": map[string]any{"model": "claude-opus-5-5"},
+			"name": "probe", "harness": map[string]any{"type": "claude_code", "model": "claude-opus-5-5"},
 		}},
 	}}},
 	"copilot.setup-file": {{Kind: spec.KindEnvironment, Name: "setup", Path: "environments/copilot.yaml", Meta: map[string]any{

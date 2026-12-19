@@ -20,7 +20,7 @@ group = "Reference"
 
 Other tools report review specs as unsupported. Goose 1.60 removed its native review command; see [legacy review guidance](@/docs/targets/goose-reference.md#reviews).
 
-Ellipsis takes the reviewer, its model, and any posting rules from `x-ellipsis` in a [settings spec](@/docs/spec-format/settings.md). Without a reviewer, sync writes no file and says what is missing.
+Ellipsis takes the reviewer, its harness and model, and any posting rules from `x-ellipsis` in a [settings spec](@/docs/spec-format/settings.md). Without a reviewer, sync writes no file and says what is missing.
 
 ## Write one
 

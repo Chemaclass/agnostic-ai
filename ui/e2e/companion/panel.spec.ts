@@ -4405,6 +4405,45 @@ test('Keep running quiets a shell for 30 minutes, then doubles the wait up to 4 
   expect((await keptShells(page))[0].keeps).toBe(5)
 })
 
+test('Keep until it ends shows once a kept shell asks again, and holds it with no wake time', async ({ page }) => {
+  const reset = await page.request.post('/dev/fixture', { data: { name: 'stuck-shells' } })
+  expect(reset.ok()).toBe(true)
+  await page.clock.install({ time: NOW })
+  await page.goto('/panel.html')
+  const waiting = row(page, 'Preview the reporting changes')
+  const line = shellLine(waiting, 'review.bash')
+  await expect(line.getByRole('button', { name: /^Keep until it ends/ })).toHaveCount(0)
+  await waiting.getByRole('button', { name: 'Keep running: bash scripts/run-preview.bash' }).click()
+
+  await page.clock.fastForward('30:00')
+  await expect(waiting).toHaveClass(/needs-you/)
+  await expect(line).toHaveClass(/is-stacked/)
+  const request = page.waitForRequest((request) => request.url().endsWith('/api/kept-shells/keep'))
+  await line.getByRole('button', { name: 'Keep until it ends: bash scripts/run-preview.bash' }).click()
+  expect((await request).postDataJSON()).toEqual({ tool: 'claude', id: 'shell-blocked', pid: 531, procStart: '2026-11-07T00:30:00.000Z', untilEnd: true, keeps: 2 })
+  await expect(line.locator('.shell-text')).toHaveText('Kept running until it ends: bash script…review.bash')
+  await expect(line.getByRole('button', { name: 'Stop shell: bash scripts/run-preview.bash' })).toBeVisible()
+  await expect(line.getByRole('button', { name: /^Keep/ })).toHaveCount(0)
+  await page.clock.fastForward('05:00:00')
+  await expect(waiting).not.toHaveClass(/needs-you/)
+
+  await waiting.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Keep shell until it ends' })).toBeHidden()
+  await page.getByRole('menuitem', { name: 'Ask about this shell again' }).click()
+  await expect(waiting).toHaveClass(/needs-you/)
+  expect(await keptShells(page)).toEqual([])
+})
+
+test('the row menu keeps a stuck shell until it ends', async ({ page }) => {
+  await openPanel(page, 'stuck-shells')
+  const waiting = row(page, 'Preview the reporting changes')
+  await waiting.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Keep shell until it ends' }).click()
+  await expect(waiting).not.toHaveClass(/needs-you/)
+  await expect(shellLine(waiting, 'review.bash').locator('.shell-text')).toHaveText('Kept running until it ends: bash script…review.bash')
+  expect((await keptShells(page)).map((shell) => shell.pid)).toEqual([531])
+})
+
 test('Ask about this shell again brings the row back at once', async ({ page }) => {
   await openPanel(page, 'stuck-shells')
   const waiting = row(page, 'Preview the reporting changes')

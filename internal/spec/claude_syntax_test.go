@@ -93,3 +93,34 @@ func TestBodyLocation_FallsBackToThePathWhenTheBodyWasRewritten(t *testing.T) {
 		t.Errorf("BodyLocation = %q", got)
 	}
 }
+
+func TestFindClaudeSyntax_PositionalAfterOneOrTwoCapitalsStaysLiteral(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]bool{
+		"Ticket ID$1 here.": false,
+		"AB$1 x":            false,
+		"A$1":               false,
+		"ABC$1":             true,
+		"xID$1":             true,
+		"id$1":              true,
+		"run $1 now":        true,
+		"(ID) $1":           true,
+		"-$1":               true,
+		"ID$1 and $2":       true,
+		"ID$1$2":            true,
+		"9ID$1":             true,
+		"I_D$1":             true,
+		"A1B$1":             true,
+		"(ID$1)":            false,
+		"\u201cID$1\u201d":  false,
+		"\u00abID$1\u00bb":  false,
+		"\u2014ID$1":        false,
+		"\u00a0ID$1":        false,
+		"\u00e9ID$1":        true,
+		"\\$1.00":           false,
+	} {
+		if got := len(FindClaudeSyntax(body)) > 0; got != want {
+			t.Errorf("%q counted = %v, want %v", body, got, want)
+		}
+	}
+}
