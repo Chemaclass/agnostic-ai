@@ -125,7 +125,7 @@ func buildHookEntriesWithSession(sess *emit.Session, h spec.Entry) ([]map[string
 	if len(actions) == 0 {
 		return nil, nil
 	}
-	matcher, _ := h.Meta["matcher"].(string)
+	matcher := hookMatcher(sess.Notes(), h, trigger)
 	timeout, hasTimeout := hookTimeout(h.Meta)
 	description, _ := h.Meta["description"].(string)
 	disabled, _ := h.Meta["disabled"].(bool)
@@ -142,7 +142,7 @@ func buildHookEntriesWithSession(sess *emit.Session, h spec.Entry) ([]map[string
 			"action":  action,
 		}
 		var keys []string
-		if matcher != "" {
+		if matcher != nil {
 			entry["matcher"] = matcher
 		}
 		if hasTimeout {
@@ -213,4 +213,52 @@ func hookActions(sess *emit.Session, h spec.Entry) ([]any, error) {
 		actions = append(actions, commandHookAction{Type: "command", Command: sess.ShellHookCommand(command, target, h.Meta)})
 	}
 	return actions, nil
+}
+
+var sessionTypes = map[string]bool{"main": true, "subagent": true, "workflow_step": true}
+
+// hookMatcher returns the string matcher, or on SessionStart and
+// SessionEnd the `{session_type: [...]}` object Kiro CLI 3.12.0 reads,
+// from the spec or from `x-kiro.matcher`. It returns nil for none.
+func hookMatcher(notes *emit.Notes, h spec.Entry, trigger string) any {
+	if s, ok := h.Meta["matcher"].(string); ok {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	raw, ok := h.Meta["matcher"]
+	if !ok {
+		native, _ := h.Meta[emit.XPrefix+target].(map[string]any)
+		raw, ok = native["matcher"]
+	}
+	if !ok || raw == nil {
+		return nil
+	}
+	if s, isString := raw.(string); isString {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	if !strings.EqualFold(trigger, "SessionStart") && !strings.EqualFold(trigger, "SessionEnd") {
+		notes.Project(fmt.Sprintf("%s: hook %s matcher object is only written on SessionStart and SessionEnd, so no matcher is written", target, h.Name))
+		return nil
+	}
+	obj, _ := raw.(map[string]any)
+	list, _ := obj["session_type"].([]any)
+	if len(obj) != 1 || len(list) == 0 {
+		notes.Project(fmt.Sprintf("%s: hook %s matcher must be {session_type: [main, subagent, workflow_step]}, so no matcher is written", target, h.Name))
+		return nil
+	}
+	types := make([]any, 0, len(list))
+	for _, v := range list {
+		name, _ := v.(string)
+		if !sessionTypes[name] {
+			notes.Project(fmt.Sprintf("%s: hook %s matcher session_type %v is not main, subagent or workflow_step, so no matcher is written", target, h.Name, v))
+			return nil
+		}
+		types = append(types, name)
+	}
+	return map[string]any{"session_type": types}
 }

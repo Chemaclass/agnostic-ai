@@ -35,13 +35,15 @@ var kiroHookOwnedKeys = map[string]bool{
 // split into the fields the portable spec carries and the `native`
 // remainder destined for `x-kiro`.
 type kiroHookEntry struct {
-	name        string
-	trigger     string
-	matcher     string
-	description string
-	timeout     int
-	hasTimeout  bool
-	disabled    bool
+	name    string
+	trigger string
+	matcher string
+	// matcherObject is the `{session_type: [...]}` form of Kiro CLI 3.12.0.
+	matcherObject map[string]any
+	description   string
+	timeout       int
+	hasTimeout    bool
+	disabled      bool
 	// command is set only for a plain `{"type": "command", "command":
 	// ...}` action, the one shape the portable `command:` field carries.
 	// Anything else lands in native["action"].
@@ -150,8 +152,9 @@ func (im Importer) groupKiroHookEntries(raw []map[string]any, path string) [][]k
 // action under `x-kiro`, so the two never group together.
 func kiroHookGroupKey(e kiroHookEntry) string {
 	native, _ := json.Marshal(e.native)
-	return fmt.Sprintf("%s\x00%s\x00%s\x00%d\x00%t\x00%t\x00%s",
-		e.trigger, e.matcher, e.description, e.timeout, e.hasTimeout, e.disabled, native)
+	matcherObject, _ := json.Marshal(e.matcherObject)
+	return fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%d\x00%t\x00%t\x00%s",
+		e.trigger, e.matcher, matcherObject, e.description, e.timeout, e.hasTimeout, e.disabled, native)
 }
 
 // readKiroHookEntry splits one decoded hook object into portable and
@@ -174,6 +177,9 @@ func (im Importer) readKiroHookEntry(raw map[string]any, path string) (kiroHookE
 		return kiroHookEntry{}, false
 	}
 	e.matcher = stringField(raw, "matcher")
+	if obj, ok := raw["matcher"].(map[string]any); ok {
+		e.matcherObject = obj
+	}
 	e.description = stringField(raw, "description")
 	e.timeout, e.hasTimeout = kiroHookTimeout(raw["timeout"])
 	// The vendor default is `true` and the emit side writes no key for
@@ -267,6 +273,8 @@ func (im Importer) writeKiroHookSpec(dstDir string, group []kiroHookEntry, used 
 	}
 	if first.matcher != "" {
 		doc["matcher"] = first.matcher
+	} else if len(first.matcherObject) > 0 {
+		doc["matcher"] = first.matcherObject
 	}
 	if first.description != "" {
 		doc["description"] = first.description

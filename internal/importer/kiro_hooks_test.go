@@ -380,3 +380,24 @@ func TestImportFromKiro_ReportsHooksInSummary(t *testing.T) {
 		t.Errorf("hook spec not written: %v", err)
 	}
 }
+
+func TestImportKiroHooks_KeepsSessionTypeMatcher(t *testing.T) {
+	dir := t.TempDir()
+	writeKiroHookFile(t, dir, "boot", `{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "boot",
+      "trigger": "SessionStart",
+      "matcher": {"session_type": ["main", "subagent"]},
+      "action": {"type": "command", "command": "echo hi"}
+    }
+  ]
+}`)
+
+	dst, _ := importKiroHooksInto(t, dir, newDefaultImportTestImporter())
+	got := readFile(t, filepath.Join(dst, "boot.yaml"))
+	if !strings.Contains(got, "session_type") || !strings.Contains(got, "subagent") {
+		t.Errorf("object matcher lost:\n%s", got)
+	}
+}

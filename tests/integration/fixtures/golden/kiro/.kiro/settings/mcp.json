@@ -6,6 +6,22 @@
       },
       "type": "http",
       "url": "https://example.test/mcp"
+    },
+    "kiro-oauth-resource": {
+      "oauth": {
+        "clientId": "example-client",
+        "resource": "api://example-app"
+      },
+      "type": "http",
+      "url": "https://example.test/entra-mcp"
+    },
+    "kiro-request-timeout": {
+      "args": [
+        "-y",
+        "example-mcp"
+      ],
+      "command": "npx",
+      "requestTimeout": 600000
     }
   }
 }

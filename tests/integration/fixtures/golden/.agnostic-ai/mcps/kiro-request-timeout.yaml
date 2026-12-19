@@ -1,0 +1,6 @@
+name: kiro-request-timeout
+targets: [kiro]
+command: npx
+args: [-y, example-mcp]
+x-kiro:
+  requestTimeout: 600000

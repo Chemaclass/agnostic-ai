@@ -1,0 +1,19 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "action": {
+        "type": "command",
+        "command": "echo session"
+      },
+      "matcher": {
+        "session_type": [
+          "main",
+          "subagent"
+        ]
+      },
+      "name": "kiro-session-type",
+      "trigger": "SessionStart"
+    }
+  ]
+}

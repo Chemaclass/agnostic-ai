@@ -1,0 +1,7 @@
+name: kiro-oauth-resource
+targets: [kiro]
+type: http
+url: https://example.test/entra-mcp
+oauth:
+  clientId: example-client
+  resource: api://example-app

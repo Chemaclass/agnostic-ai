@@ -450,3 +450,39 @@ func TestEmit_PermissionRequestRejectsAgentActions(t *testing.T) {
 		})
 	}
 }
+
+func TestHookMatcher_SessionType(t *testing.T) {
+	objectMatcher := map[string]any{"session_type": []any{"main", "subagent"}}
+	want := map[string]any{"session_type": []any{"main", "subagent"}}
+	tests := []struct {
+		name    string
+		event   string
+		meta    map[string]any
+		want    any
+		wantErr string
+	}{
+		{"spec object", "SessionStart", map[string]any{"matcher": objectMatcher}, want, ""},
+		{"x-kiro object", "SessionEnd", map[string]any{"x-kiro": map[string]any{"matcher": objectMatcher}}, want, ""},
+		{"string kept", "PostToolUse", map[string]any{"matcher": "Edit"}, "Edit", ""},
+		{"other event", "PostToolUse", map[string]any{"matcher": objectMatcher}, nil, "only written on SessionStart"},
+		{"bad value", "SessionStart", map[string]any{"matcher": map[string]any{"session_type": []any{"main", "bogus"}}}, nil, "bogus"},
+		{"bad shape", "SessionStart", map[string]any{"matcher": map[string]any{"other": []any{"main"}}}, nil, "must be {session_type"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			collector, notes := adaptertest.NewNotes()
+			h := spec.Entry{Kind: spec.KindHook, Name: "h", Meta: tt.meta}
+			got := hookMatcher(collector, h, tt.event)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("matcher = %v, want %v", got, tt.want)
+			}
+			collector.FlushCoverageNotes()
+			if tt.wantErr == "" && notes.Len() != 0 {
+				t.Errorf("unexpected note: %s", notes.String())
+			}
+			if tt.wantErr != "" && !strings.Contains(notes.String(), tt.wantErr) {
+				t.Errorf("note %q missing %q", notes.String(), tt.wantErr)
+			}
+		})
+	}
+}
