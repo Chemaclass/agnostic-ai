@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -228,5 +229,18 @@ func TestBuildAntigravity_PostToolUseSharesTheToolCallID(t *testing.T) {
 	if json.Unmarshal(pre.Body, &a) != nil || json.Unmarshal(post.Body, &b) != nil ||
 		a.ToolCall.ID == "" || a.ToolCall.ID != b.ToolCall.ID || b.HookEventName != "PostToolUse" {
 		t.Errorf("pre %s, post %s", pre.Body, post.Body)
+	}
+}
+
+func TestArgv_AntigravityUsesTheDocumentedShell(t *testing.T) {
+	h := Handler{Command: "[[ -n x ]] && echo yes"}
+	for goos, want := range map[string][]string{
+		"darwin":  {"sh", "-c", h.Command},
+		"linux":   {"sh", "-c", h.Command},
+		"windows": {"cmd.exe", "/d", "/s", "/c", h.Command},
+	} {
+		if got := Argv("antigravity", goos, h); !slices.Equal(got, want) {
+			t.Errorf("%s = %q, want %q", goos, got, want)
+		}
 	}
 }

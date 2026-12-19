@@ -39,11 +39,15 @@ import (
 //     `""` or `"*"` match all tools, and `"run_command"` matches "exactly
 //     run_command", so hook run anchors it.
 //   - Timeout: "Timeout in seconds. Defaults to 30."
+//   - Shell (IDE tab, rechecked 2026-12-19): "Antigravity runs it through
+//     sh on macOS and Linux and through cmd.exe on Windows", so hook run
+//     starts a command with sh -c, or cmd.exe /d /s /c on Windows. The
+//     page documents no args field, and no CLI page repeats the shell.
 //   - Replies: see readAntigravity.
 //
 // Not documented, so hook run assumes them or does not count the result:
-//   - The shell, for the CLI: the IDE tab says "Antigravity runs it
-//     through sh on macOS and Linux and through cmd.exe on Windows."
+//   - The cmd.exe flags: the page names cmd.exe only, so hook run assumes
+//     /d /s /c on Windows and reports it.
 //   - The working directory a command runs in.
 //   - Whether a hook is organization-required, which stays fail-closed.
 //
@@ -323,12 +327,27 @@ func antigravityHooks(body []byte) (map[string][]nativeGroup, error) {
 	return events, nil
 }
 
+func antigravityAssumptions(goos string, _ Handler) ([]Assumption, string) {
+	out := []Assumption{{Item: "working directory", Value: "project root", Reason: "Antigravity does not document the directory a hook command runs in"}}
+	if goos == "windows" {
+		out = append([]Assumption{{Item: "shell", Value: "cmd.exe /d /s /c", Reason: "Antigravity documents cmd.exe on Windows, not its flags"}}, out...)
+	}
+	return out, ""
+}
+
+func antigravityArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		return []string{"cmd.exe", "/d", "/s", "/c", h.Command}
+	}
+	return shArgv(goos, h)
+}
+
 var antigravityRules = targetRules{
 	name:    "antigravity",
 	payload: payloadRules{build: buildAntigravity, raw: antigravityRawPayload},
-	runtime: runtimeRules{timeout: antigravityDefaultTimeout, argv: shArgv, decideHandler: decisionForResult(antigravityDecision), addsContext: antigravityAddsContext, notes: antigravityResultNotes},
+	runtime: runtimeRules{timeout: antigravityDefaultTimeout, argv: antigravityArgv, rawCmdLine: windowsShellForm, decideHandler: decisionForResult(antigravityDecision), addsContext: antigravityAddsContext, notes: antigravityResultNotes},
 	native: nativeRules{
 		parseHooks: antigravityHooks,
-		contract:   assumedContract{name: "Antigravity", docs: antigravityDocs, cwdReason: "Antigravity does not document the directory a hook command runs in"},
+		contract:   assumedContract{name: "Antigravity", docs: antigravityDocs, assume: antigravityAssumptions},
 	},
 }
