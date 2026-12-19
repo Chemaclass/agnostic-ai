@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -573,16 +574,11 @@ func requestTimeoutsToNative(servers map[string]any) map[string]any {
 			out[name] = raw
 			continue
 		}
-		moved := make(map[string]any, len(server)+1)
-		for k, v := range server {
-			moved[k] = v
-		}
+		moved := maps.Clone(server)
 		delete(moved, "requestTimeout")
 		native, _ := moved["x-kiro"].(map[string]any)
 		merged := map[string]any{"requestTimeout": server["requestTimeout"]}
-		for k, v := range native {
-			merged[k] = v
-		}
+		maps.Copy(merged, native)
 		moved["x-kiro"] = merged
 		out[name] = moved
 	}
