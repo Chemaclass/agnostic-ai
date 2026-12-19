@@ -6,6 +6,58 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 ## [Unreleased]
 
+## v0.106.0 - 2026-12-19
+
+### Highlights
+
+- **Breaking:** Ellipsis reviewers now sync in the new `harness` shape; a spec still using a `claude_code`, `codex`, or `gemini` block writes no file (#5356).
+- The Conversations page shows how much of your Codex plan limit is used, such as `Codex plan 43% used` (#5096).
+- `sync` writes Kiro `requestTimeout`, `oauth.resource` and `session_type` matchers, and Crush `on_error` on a `PreToolUse` hook (#5357, #5358, #5359, #5360).
+
+### General
+
+- The Conversations page shows the Codex plan limit used, with window and reset on hover; the view API returns it as `planLimit` (#5096).
+- `sync` no longer notes `ID$1` as a placeholder; Claude Code keeps it as text, and the note failed `on-unsupported: error` (#5363).
+
+#### Companion
+
+- Choose **Keep until it ends** to stop the companion asking about a stuck shell, such as a dev server, while that process runs (#5355).
+
+### By tool
+
+#### Ellipsis
+
+- **Breaking:** `sync` writes `harness: {type, model}` and a top-level `prompt`; `combine` and `recheck` now need a `harness` (#5356).
+- A spec with a `claude_code`, `codex`, or `gemini` block writes no file and prints the new shape; `gemini` becomes `antigravity` (#5356).
+- `import ellipsis` reads the new shape and stops on the old one (#5356).
+
+#### Claude Code
+
+- `sync` notes that 13 more global-config or managed-only keys do nothing in project settings, and drops the removed `feedbackDrafts` (#5362, #5365, #5368).
+- `sync` writes `discoveryCache` on MCP servers, from the top level or `x-claude`, and keeps an explicit `false`; a non-boolean value gets a note (#5361).
+
+#### Kiro
+
+- `lint` warns (LINT074) when a non-string hook matcher is written to a target other than Kiro, which runs the hook on every event there (#5372).
+- `sync` writes `x-kiro.requestTimeout` to MCP servers and keeps `oauth.resource` (a string or `false`) for Entra ID sign-in (#5357, #5358).
+- `sync` and `import` keep a `{session_type: [...]}` matcher on `SessionStart` and `SessionEnd` hooks (#5359).
+
+#### Crush
+
+- `sync` writes `x-crush.on_error` (`allow` or `deny`) on a `PreToolUse` hook so a guard can fail closed, and `import` keeps it (#5360).
+
+#### Antigravity
+
+- `hook run` uses `sh -c` on macOS and Linux and `cmd.exe /d /s /c` on Windows, and no longer refuses shell syntax or Windows (#5371).
+
+#### OpenHands, Augment
+
+- `hook run` passes `cmd.exe` on Windows its command line unescaped, so a quoted path with spaces works (#5371).
+
+### Site
+
+- Five target pages say which synced files wait for folder trust, and six pages got fact corrections (#5364, #5365).
+
 ## v0.105.0 - 2026-12-15
 
 ### Highlights
