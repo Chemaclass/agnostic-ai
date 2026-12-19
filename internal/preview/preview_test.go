@@ -398,7 +398,7 @@ func TestDisplay_HelperPathsAndReferencesRemainVisible(t *testing.T) {
 }
 
 func TestDisplay_ReviewPostingRulesAndEnvironmentNamesStayVisible(t *testing.T) {
-	body := "output:\n  on_pass: approve\n  on_fail: request_changes\nreviewers:\n  - name: bugs\n    environment: api-environment\n    claude_code:\n      model: claude-opus-5-5\n"
+	body := "output:\n  on_pass: approve\n  on_fail: request_changes\nreviewers:\n  - name: bugs\n    environment: api-environment\n    harness:\n      type: claude_code\n      model: claude-opus-5-5\n"
 	got := Display(".ellipsis/code-review.yaml", body)
 	if got.Hidden || got.Text != body {
 		t.Errorf("approval settings and an environment name are not credentials:\n%s", got.Text)
