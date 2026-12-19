@@ -13,6 +13,7 @@ const (
 	userOrManagedReason     = "Claude Code ignores it in project settings; set it in a home settings spec and run `sync --scope user`, or in managed settings"
 	userOnlyReason          = "Claude Code reads it from user settings only; set it in a home settings spec and run `sync --scope user`"
 	managedOnlyReason       = "Claude Code reads it from managed settings only"
+	globalConfigReason      = "Claude Code reads it from the global config `~/.claude.json` and ignores it in settings.json"
 	userManagedOrFlagReason = "Claude Code ignores it in project settings; it reads it from user or managed settings or `--settings`, and `sync --scope user` does not write it"
 )
 
@@ -23,6 +24,7 @@ const (
 	userOnly
 	managedOnly
 	userManagedOrFlag
+	globalConfigOnly
 )
 
 func (s settingScope) reason() string {
@@ -33,6 +35,8 @@ func (s settingScope) reason() string {
 		return managedOnlyReason
 	case userManagedOrFlag:
 		return userManagedOrFlagReason
+	case globalConfigOnly:
+		return globalConfigReason
 	}
 	return userOrManagedReason
 }
@@ -46,7 +50,7 @@ type projectIgnoredKey struct {
 	ignored any
 }
 
-// Scope column of the code.claude.com/docs/en/settings-reference index, fetched 2026-10-30; the Managed rows were checked again on 2026-12-05; the settings reference was read again on 2026-12-15.
+// Scope column of the code.claude.com/docs/en/settings-reference index, fetched 2026-10-30; the Managed rows were checked again on 2026-12-05; the settings reference was read again on 2026-12-15 and 2026-12-19.
 var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "allowAllClaudeAiMcps", scope: managedOnly},
 	{path: "allowClaudeInChromeWithManagedMcp", scope: managedOnly},
@@ -56,6 +60,8 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "allowManagedHooksOnly", scope: managedOnly},
 	{path: "allowManagedMcpServersOnly", scope: managedOnly},
 	{path: "allowManagedPermissionRulesOnly", scope: managedOnly},
+	{path: "allowMobileSimulatorToolsOutsideSandbox", scope: managedOnly},
+	{path: "allowNestedModelAccessUnderForceLogin", scope: managedOnly},
 	{path: "appendPlugins"},
 	{path: "askUserQuestionTimeout"},
 	{path: "attributionProjectPolicy", scope: managedOnly},
@@ -86,6 +92,7 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "forceRemoteSettingsRefresh", scope: managedOnly},
 	{path: "gatewayInternalNetworks", scope: managedOnly},
 	{path: "inferenceIdpOidc", scope: managedOnly},
+	{path: "leftArrowOpensAgents", scope: globalConfigOnly},
 	{path: "managedMcpServers", scope: managedOnly},
 	{path: "managedSourcesBehavior", scope: managedOnly},
 	{path: "modelPicker"},
@@ -97,6 +104,7 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "pluginTrustMessage", scope: managedOnly},
 	{path: "policyHelper", scope: managedOnly},
 	{path: "prependPlugins"},
+	{path: "prStatusFooterEnabled", scope: globalConfigOnly},
 	{path: "processWrapper"},
 	{path: "requiredMaximumVersion", scope: managedOnly},
 	{path: "requiredMinimumVersion", scope: managedOnly},
@@ -117,6 +125,7 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "sandbox.socatPath", scope: managedOnly},
 	{path: "skipAutoPermissionPrompt"},
 	{path: "skipDangerousModePermissionPrompt", ignored: true},
+	{path: "showNotificationPreviews", scope: globalConfigOnly},
 	{path: "spellcheck"},
 	{path: "sshConfigs"},
 	{path: "sshHostAllowlist", scope: managedOnly},
@@ -172,12 +181,12 @@ func noteProjectSettingsScope(entries []spec.Entry, custom map[string]any, notes
 	}
 }
 
-// UserIgnoredSetting returns the managed-only key that a dotted user
+// UserIgnoredSetting returns the managed-only or global-config key that a dotted user
 // settings key sits at or under, with the reason Claude Code ignores it.
 func UserIgnoredSetting(key string) (field, reason string, ok bool) {
 	for _, k := range projectIgnoredKeys {
-		if k.scope == managedOnly && (key == k.path || strings.HasPrefix(key, k.path+".")) {
-			return k.path, managedOnlyReason, true
+		if (k.scope == managedOnly || k.scope == globalConfigOnly) && (key == k.path || strings.HasPrefix(key, k.path+".")) {
+			return k.path, k.scope.reason(), true
 		}
 	}
 	return "", "", false

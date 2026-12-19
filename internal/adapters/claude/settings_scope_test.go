@@ -254,3 +254,43 @@ func TestEmit_NotesUserOrManagedSettingsAndDesktopListScope(t *testing.T) {
 		}
 	}
 }
+
+func TestEmit_NotesManagedAndGlobalConfigKeysAddedOnDecember19(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	notes, buf := adaptertest.NewNotes()
+
+	want := map[string]string{
+		"allowMobileSimulatorToolsOutsideSandbox": managedOnlyReason,
+		"allowNestedModelAccessUnderForceLogin":   managedOnlyReason,
+		"showNotificationPreviews":                globalConfigReason,
+		"leftArrowOpensAgents":                    globalConfigReason,
+		"prStatusFooterEnabled":                   globalConfigReason,
+	}
+	custom := map[string]any{}
+	for key := range want {
+		custom[key] = true
+	}
+	entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": custom})}
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	notes.FlushCoverageNotes()
+	out := buf.String()
+	for key, reason := range want {
+		note := "`x-claude." + key + "` on 1 settings has no effect on claude (" + reason + ")"
+		if !strings.Contains(out, note) {
+			t.Errorf("missing note %q in:\n%s", note, out)
+		}
+	}
+}
+
+func TestUserIgnoredSetting_NamesGlobalConfigKeys(t *testing.T) {
+	for _, key := range []string{"showNotificationPreviews", "prStatusFooterEnabled", "leftArrowOpensAgents"} {
+		if _, reason, ok := UserIgnoredSetting(key); !ok || reason != globalConfigReason {
+			t.Errorf("%s: want the global-config reason, got ok=%v reason=%q", key, ok, reason)
+		}
+	}
+	if _, _, ok := UserIgnoredSetting("model"); ok {
+		t.Errorf("model must not be ignored")
+	}
+}

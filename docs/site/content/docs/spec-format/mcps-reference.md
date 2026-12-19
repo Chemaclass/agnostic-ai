@@ -22,7 +22,7 @@ See [MCP servers](@/docs/spec-format/mcps.md) for the shared fields.
 | [Kiro](@/docs/targets/kiro.md) | `autoApprove`, `disabledTools`, `oauth`, `oauthScopes` |
 | [Factory](@/docs/targets/factory.md) | `x-factory.enabledTools`, `disabledTools`, `connectTimeout` |
 | [Windsurf / Devin Desktop](@/docs/targets/windsurf.md) | `disabledTools`, `oauthScopes` (remote servers) |
-| [Claude Code](@/docs/targets/claude.md) | `alwaysLoad`, `bareElicitationCapability`, `headersHelper` |
+| [Claude Code](@/docs/targets/claude.md) | `alwaysLoad`, `bareElicitationCapability`, `discoveryCache`, `headersHelper` |
 | [Cursor](@/docs/targets/cursor.md) | `envFile`, `auth` |
 | [Copilot / VS Code](@/docs/targets/copilot.md) | `envFile`, `dev`, `sandboxEnabled` and `sandbox` (VS Code file only), `tools` (Copilot CLI files only) |
 | [Continue](@/docs/targets/continue.md) | `connectionTimeout`, `requestOptions` |

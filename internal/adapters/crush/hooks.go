@@ -51,7 +51,7 @@ func buildHooksBlock(hooks []spec.Entry, notes *emit.Notes) (map[string]any, err
 
 func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) (map[string]any, error) {
 	byEvent := map[string]any{}
-	var otherEvents, claudeMatchers int
+	var otherEvents, claudeMatchers, badOnError int
 
 	for _, h := range hooks {
 		rawEvent, _ := h.Meta["event"].(string)
@@ -78,6 +78,16 @@ func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, notes *e
 			claudeMatchers++
 		}
 		timeout := emit.HookIntMeta(h.Meta, "timeout")
+		onError := ""
+		if native, ok := h.Meta["x-crush"].(map[string]any); ok {
+			if raw, present := native["on_error"]; present && raw != nil {
+				if value, ok := raw.(string); ok && (value == "allow" || value == "deny") && event == "PreToolUse" {
+					onError = value
+				} else {
+					badOnError++
+				}
+			}
+		}
 
 		for _, command := range commands {
 			// Crush's embedded POSIX shell runs hooks on every platform.
@@ -102,6 +112,9 @@ func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, notes *e
 			if timeout > 0 {
 				entry["timeout"] = timeout
 			}
+			if onError != "" {
+				entry["on_error"] = onError
+			}
 			entries, _ := byEvent[event].([]any)
 			byEvent[event] = append(entries, entry)
 		}
@@ -111,6 +124,9 @@ func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, notes *e
 		"Crush does not support this hook event; use a released lifecycle event")
 	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
 		"Crush's own tool names are lowercase (bash, edit, write, mcp__<server>__<tool>), not Claude's; a Claude-style matcher parses but matches nothing")
+
+	notes.FieldNoOp(target, spec.KindHook, "x-crush.on_error", badOnError,
+		"Crush reads on_error only on PreToolUse, and only as allow or deny")
 
 	if len(byEvent) == 0 {
 		return nil, nil

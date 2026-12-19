@@ -46,17 +46,18 @@ const (
 type MCPOption func(*mcpOptions)
 
 type mcpOptions struct {
-	notes            *Notes
-	cursorExtras     bool
-	stdioCWD         bool
-	claudeExtras     bool
-	junieTimeout     bool
-	junieOAuth       bool
-	kiroExtras       bool
-	vscodeExtras     bool
-	factoryExtras    bool
-	copilotCLIExtras bool
-	copilotCLIEnums  map[string][]string
+	notes             *Notes
+	badDiscoveryCache *int
+	cursorExtras      bool
+	stdioCWD          bool
+	claudeExtras      bool
+	junieTimeout      bool
+	junieOAuth        bool
+	kiroExtras        bool
+	vscodeExtras      bool
+	factoryExtras     bool
+	copilotCLIExtras  bool
+	copilotCLIEnums   map[string][]string
 }
 
 // WithCopilotCLIMCPExtras turns on native client settings and the `tools` allowlist
@@ -175,11 +176,13 @@ func (s *Session) WriteMCPFile(mcps []spec.Entry, schema MCPSchema, path string,
 }
 
 func (notes *Notes) MCPDocument(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) (string, error) {
-	o := mcpOptions{notes: notes}
+	var badDiscoveryCache int
+	o := mcpOptions{notes: notes, badDiscoveryCache: &badDiscoveryCache}
 	for _, opt := range opts {
 		opt(&o)
 	}
 	servers := buildServersMap(mcps, schema, o)
+	notes.FieldNoOp("claude", spec.KindMCP, "discoveryCache", badDiscoveryCache, "Claude Code reads discoveryCache as true or false")
 	if len(servers) == 0 {
 		return "", nil
 	}
@@ -199,11 +202,13 @@ func (notes *Notes) MCPDocument(mcps []spec.Entry, schema MCPSchema, opts ...MCP
 
 // BuildMCPServersMap returns nil when no entry renders, so callers can omit the key.
 func (notes *Notes) BuildMCPServersMap(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) map[string]any {
-	o := mcpOptions{notes: notes}
+	var badDiscoveryCache int
+	o := mcpOptions{notes: notes, badDiscoveryCache: &badDiscoveryCache}
 	for _, opt := range opts {
 		opt(&o)
 	}
 	servers := buildServersMap(mcps, schema, o)
+	notes.FieldNoOp("claude", spec.KindMCP, "discoveryCache", badDiscoveryCache, "Claude Code reads discoveryCache as true or false")
 	if len(servers) == 0 {
 		return nil
 	}
@@ -340,6 +345,26 @@ func addRemoteMCPFields(out, meta, vscodeMeta map[string]any, o mcpOptions) {
 	}
 }
 
+func (o mcpOptions) addClaudeMCPFlags(out map[string]any, e spec.Entry) {
+	if timeout, ok := IntField(e.Meta, "timeout"); ok {
+		out["timeout"] = timeout
+	}
+	meta := ResolveMeta(e.Meta, "claude")
+	if alwaysLoad, ok := meta["alwaysLoad"].(bool); ok {
+		out["alwaysLoad"] = alwaysLoad
+	}
+	if bareElicitationCapability, ok := meta["bareElicitationCapability"].(bool); ok {
+		out["bareElicitationCapability"] = bareElicitationCapability
+	}
+	if raw, present := meta["discoveryCache"]; present && raw != nil {
+		if discoveryCache, ok := raw.(bool); ok {
+			out["discoveryCache"] = discoveryCache
+		} else {
+			*o.badDiscoveryCache++
+		}
+	}
+}
+
 func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 	if o.factoryExtras {
 		e.Meta = ResolveMeta(e.Meta, "factory")
@@ -405,16 +430,7 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 		}
 	}
 	if o.claudeExtras {
-		if timeout, ok := IntField(e.Meta, "timeout"); ok {
-			out["timeout"] = timeout
-		}
-		meta := ResolveMeta(e.Meta, "claude")
-		if alwaysLoad, ok := meta["alwaysLoad"].(bool); ok {
-			out["alwaysLoad"] = alwaysLoad
-		}
-		if bareElicitationCapability, ok := meta["bareElicitationCapability"].(bool); ok {
-			out["bareElicitationCapability"] = bareElicitationCapability
-		}
+		o.addClaudeMCPFlags(out, e)
 	}
 	// Kiro lists autoApprove and disabledTools in both its local-server
 	// and remote-server tables, so both are transport-independent too.

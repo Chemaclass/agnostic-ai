@@ -761,3 +761,18 @@ func TestImportUser_QwenReasoningEffortRoundTrips(t *testing.T) {
 		t.Errorf("import/sync changed existing settings: %s", got)
 	}
 }
+
+func TestSyncUser_SettingsNoteClaudeGlobalConfigKeys(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "settings", "defaults.yaml"), "x-claude:\n  showNotificationPreviews: false\n")
+	_, warnings, err := runUserAgentTest("--only", "claude")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, warnings)
+	}
+	if !strings.Contains(warnings, "x-claude.showNotificationPreviews") || !strings.Contains(warnings, "~/.claude.json") {
+		t.Errorf("warnings lack the global-config note:\n%s", warnings)
+	}
+	if raw := readFile(t, filepath.Join(home, ".claude", "settings.json")); !strings.Contains(raw, `"showNotificationPreviews"`) {
+		t.Errorf("sync must keep writing the key: %s", raw)
+	}
+}

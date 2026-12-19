@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
 )
@@ -46,9 +48,8 @@ func (u ClaudeSyntaxUse) ReachesTarget(target string) bool {
 // Claude Code runs the inline form only when `!` opens the line or
 // follows whitespace.
 var (
-	claudeShellRe      = regexp.MustCompile("(?:^|\\s)!`[^`]+`")
-	claudeArgumentsRe  = regexp.MustCompile(`(^|[^\\])\$ARGUMENTS(\[\d+\])?`)
-	claudePositionalRe = regexp.MustCompile(`(^|[^\\])\$\d`)
+	claudeShellRe     = regexp.MustCompile("(?:^|\\s)!`[^`]+`")
+	claudeArgumentsRe = regexp.MustCompile(`(^|[^\\])\$ARGUMENTS(\[\d+\])?`)
 )
 
 // FindClaudeSyntax returns each line of body that uses ClaudeSyntax,
@@ -102,11 +103,50 @@ func FindClaudeSyntax(body string) []ClaudeSyntaxUse {
 		if plain {
 			add(ClaudeArguments)
 		}
-		if indexed || code == "" && claudePositionalRe.MatchString(line) {
+		if indexed || code == "" && hasClaudePositional(line) {
 			add(ClaudePositional)
 		}
 	}
 	return out
+}
+
+// hasClaudePositional reports whether line holds a $N that Claude Code
+// expands. It keeps a $N written right after one or two capitals that
+// start a word, such as ID$1, as literal text.
+func hasClaudePositional(line string) bool {
+	for i := 0; i+1 < len(line); i++ {
+		if line[i] != '$' || line[i+1] < '0' || line[i+1] > '9' {
+			continue
+		}
+		if i > 0 && line[i-1] == '\\' {
+			continue
+		}
+		if !followsCapitalPrefix(line[:i]) {
+			return true
+		}
+	}
+	return false
+}
+
+func followsCapitalPrefix(before string) bool {
+	n := len(before)
+	for n > 0 && isASCIILetter(before[n-1]) {
+		n--
+	}
+	run := before[n:]
+	if len(run) < 1 || len(run) > 2 || run != strings.ToUpper(run) {
+		return false
+	}
+	return n == 0 || isWordBoundary(before[:n])
+}
+
+func isASCIILetter(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+}
+
+func isWordBoundary(before string) bool {
+	r, _ := utf8.DecodeLastRuneInString(before)
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_'
 }
 
 // claudeArgumentsUses reports whether line holds a bare $ARGUMENTS and

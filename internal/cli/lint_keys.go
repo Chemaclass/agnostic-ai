@@ -37,7 +37,7 @@ var (
 	mcpSpecKeys = []string{
 		spec.MCPCommandCandidatesField,
 		"agent-only", "url", "headers", "allowedEnvVars", "env", "cwd", "oauth", "roots", "auth", "trust", "version",
-		"alwaysAllow", "alwaysLoad", "bareElicitationCapability", "api_key", "bearer_token_env_var", "connectionTimeout",
+		"alwaysAllow", "alwaysLoad", "bareElicitationCapability", "discoveryCache", "api_key", "bearer_token_env_var", "connectionTimeout",
 		"default_tools_approval_mode", "disabled_tools", "enabled_tools", "env_http_headers",
 		"env_vars", "excludeTools", "includeTools", "http_headers_helper", "http_headers_helper_env_vars", "oauth_callback_port",
 		"oauth_client_id", "oauth_client_secret", "oauth_resource", "oauthClientId",
