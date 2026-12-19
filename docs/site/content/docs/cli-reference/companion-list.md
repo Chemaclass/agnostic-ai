@@ -289,6 +289,7 @@ Each warning line has two buttons, for Claude Code on macOS and Linux:
 
 - **Stop** asks before it stops that shell.
 - **Keep running** says you meant to leave the shell running.
+- **Keep until it ends** shows once a shell you kept asks again. It stops asking about that shell while it runs.
 
 To stop a shell:
 
@@ -302,6 +303,8 @@ To stop a shell:
 - A shell with a new process ID or start time asks on its own, even when another shell of the same chat is kept.
 - A kept shell does not bring a hidden circle back.
 - To be asked now, right-click the row and choose **Ask about this shell again**.
+
+For a shell meant to run all day, such as a dev server, choose **Keep until it ends**, or right-click the row and choose **Keep shell until it ends**. The line turns grey and reads "Kept running until it ends", with **Stop** on it. The companion stops asking while the shell's process runs, and forgets the choice once that process ends. It checks every 10 minutes on macOS and Linux. On other systems the choice lasts until the shell leaves the chat or you choose **Ask about this shell again**.
 
 Warnings start after 30 minutes by default. To change the time or turn off the warnings and action, set [`conversations.stuckShellAfter`](@/docs/global-configuration-reference.md#global-conversations).
 

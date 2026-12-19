@@ -421,6 +421,7 @@ func runLiveHarness() {
 	in.start()
 	s.armKeptWake()
 	updateContext, stopUpdates := context.WithCancel(context.Background())
+	go s.watchEndedKeeps(updateContext)
 	go s.appCommands.watchUpdates(updateContext)
 	go s.watchSettings(updateContext)
 

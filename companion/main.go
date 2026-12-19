@@ -147,6 +147,9 @@ type shell struct {
 	tellPreferences func(preferences)
 	tellUpdate      func(updateStatus)
 	tellKeptShells  func([]keptShell)
+	// processStarts maps each of pids that runs to its start time, as
+	// keptShell.ProcStart names it; nil reads the system's process table.
+	processStarts func(pids []int) (map[int]string, error)
 	// openPage opens a web page in the default browser.
 	openPage func(string) error
 	// dashboardOpener replaces the browser when the dashboard's address is
@@ -1003,6 +1006,7 @@ func main() {
 		s.registerShortcuts()
 		in.start()
 		s.armKeptWake()
+		go s.watchEndedKeeps(updateContext)
 		go s.appCommands.watchUpdates(updateContext)
 		go s.watchSettings(updateContext)
 	})

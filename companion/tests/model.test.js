@@ -1248,7 +1248,7 @@ test('a saved completion offers Undo complete, and an archived row can still be 
   const completedAt = '2026-11-09T13:00:00Z'
   assert.deepEqual(rowMenuOf(row('app-archive', 'dormant', { completedAt })), ['rename', 'pin', 'copy-session-id', 'send-to', 'claim-files', 'reopen', 'hide', 'delete'])
   const waiting = row('shell-wait', 'blocked', { completedAt, live: true, waiting: { for: 'shell' }, stuckShells: [shell] })
-  assert.deepEqual(rowMenuOf(waiting), ['read', 'rename', 'pin', 'copy-session-id', 'send-to', 'claim-files', 'reopen', 'stop-shell'])
+  assert.deepEqual(rowMenuOf(waiting), ['read', 'rename', 'pin', 'copy-session-id', 'send-to', 'claim-files', 'reopen', 'stop-shell', 'keep-shell-until-end'])
   assert.equal(rowActionOf(waiting), undefined)
 })
 
@@ -1274,10 +1274,10 @@ test('offers Stop chat only on a live chat the server can stop, and says how it 
 
 test('warns about each shell with its age, command and owner when known', () => {
   const conversation = row('a', 'blocked', { live: true, stuckShells: [shell, { ...shell, pid: 45, command: 'npm run watch', helperName: 'Faramir' }] })
-  assert.deepEqual(rowMenuOf(conversation), ['read', 'rename', 'pin', 'copy-session-id', 'send-to', 'claim-files', 'complete', 'stop-shell'])
+  assert.deepEqual(rowMenuOf(conversation), ['read', 'rename', 'pin', 'copy-session-id', 'send-to', 'claim-files', 'complete', 'stop-shell', 'keep-shell-until-end'])
   assert.deepEqual(rowMenuOf({ ...conversation, live: false }), ['read', 'rename', 'pin', 'copy-session-id', 'send-to', 'claim-files', 'complete'])
   assert.deepEqual(rowMenuOf({ ...conversation, stuckShells: [] }), ['read', 'rename', 'pin', 'copy-session-id', 'send-to', 'claim-files', 'complete'])
-  assert.deepEqual(rowMenuOf({ ...conversation, state: 'working' }), ['rename', 'pin', 'copy-session-id', 'send-to', 'claim-files', 'stop-shell'])
+  assert.deepEqual(rowMenuOf({ ...conversation, state: 'working' }), ['rename', 'pin', 'copy-session-id', 'send-to', 'claim-files', 'stop-shell', 'keep-shell-until-end'])
   assert.deepEqual(conversation.stuckShells.map((entry) => shellWarningOf(entry, shellNow)), [
     'Shell running for 1h: npm run dev',
     'Faramir left a shell running for 1h: npm run watch',
@@ -1476,6 +1476,38 @@ test('offers Ask about this shell again only on a row with a kept shell', async 
   assert.ok(!rowMenuOf({ ...conversation, stuckShells: [shell] }).includes('ask-shell-again'))
   const record = { tool: 'claude', id: 'a', pid: 42, procStart: 'shell-start', wakeAt: '2026-11-09T12:30:00Z', keeps: 1 }
   assert.deepEqual(keptShellsOfRow(conversation, [record, { ...record, pid: 7 }]), [record])
+})
+
+test('Keep until it ends holds a shell under Active with no wake time, until asked again', async () => {
+  const { UNTIL_END, keepOf, keepUntilEndOf, keptShellLineOf, keptViewOf, keptShellsOfRow } = await import('../frontend/model.js')
+  const waitingRow = row('a', 'blocked', { live: true, waiting: { for: 'shell' }, stuckShells: [shell] })
+  const timed = keepOf(waitingRow, shell, [], shellNow)
+  const record = keepUntilEndOf(waitingRow, shell, [timed])
+  assert.deepEqual(record, { tool: 'claude', id: 'a', pid: 42, procStart: 'shell-start', untilEnd: true, keeps: 2 })
+  assert.equal(keepUntilEndOf(waitingRow, shell, []).keeps, 1)
+
+  const kept = keptViewOf({ needsYou: 1, conversations: [waitingRow] }, [record], shellNow + 30 * 24 * 3600 * 1000)
+  assert.equal(kept.conversations[0].state, 'active')
+  assert.equal(kept.conversations[0].stuckShells[0].keptUntil, UNTIL_END)
+  assert.equal(kept.needsYou, 0)
+  assert.equal(keptShellLineOf(kept.conversations[0].stuckShells[0], shellNow), 'Kept running until it ends: npm run dev')
+
+  assert.ok(rowMenuOf(kept.conversations[0]).includes('ask-shell-again'))
+  assert.ok(!rowMenuOf(kept.conversations[0]).includes('keep-shell-until-end'))
+  assert.deepEqual(keptShellsOfRow(kept.conversations[0], [record]), [record])
+  const timedRow = keptViewOf({ needsYou: 1, conversations: [waitingRow] }, [timed], shellNow).conversations[0]
+  assert.ok(rowMenuOf(timedRow).includes('keep-shell-until-end'))
+})
+
+test('a shell kept before that asks again offers Keep until it ends', async () => {
+  const { askedAgainOf, keepOf, keptViewOf } = await import('../frontend/model.js')
+  const waitingRow = row('a', 'blocked', { live: true, waiting: { for: 'shell' }, stuckShells: [shell] })
+  const record = keepOf(waitingRow, shell, [], shellNow)
+  const shown = (now) => keptViewOf({ needsYou: 1, conversations: [waitingRow] }, [record], now).conversations[0].stuckShells[0]
+  assert.equal(askedAgainOf(shown(shellNow), [record]), false, 'still kept')
+  assert.equal(askedAgainOf(shown(Date.parse(record.wakeAt)), [record]), true, 'due')
+  assert.equal(askedAgainOf(shell, []), false, 'never kept')
+  assert.equal(askedAgainOf(shell, [{ ...record, procStart: 'other' }]), false, 'another process')
 })
 
 test('the stop confirm warns only while the agent still works', async () => {
