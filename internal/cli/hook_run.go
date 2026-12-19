@@ -542,7 +542,7 @@ func (run *hookTargetRun) runHandler(c hookCall, h hookrun.Handler, precomputed 
 		r = *precomputed
 		run.Assumptions = mergeAssumptions(run.Assumptions, hookrun.CrushAssumptions(r))
 	} else {
-		r = hookrun.Run(hookrun.Argv(c.target, runtime.GOOS, h), dir, env, c.payload.Body, timeout)
+		r = hookrun.RunHandler(c.target, runtime.GOOS, h, dir, env, c.payload.Body, timeout)
 	}
 	d, notes, failed := hookrun.AdjustDecision(c.target, c.event, c.payload.Body, hookrun.DecideHandler(c.target, c.event, h, r), r)
 	run.Notes = append(run.Notes, notes...)

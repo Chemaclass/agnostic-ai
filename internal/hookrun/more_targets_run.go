@@ -379,3 +379,16 @@ func PayloadPrompt(body []byte) string {
 	_ = json.Unmarshal(body, &doc)
 	return doc.Prompt
 }
+
+func windowsShellForm(goos string, h Handler) bool { return goos == "windows" && len(h.Args) == 0 }
+
+func augmentRawCmdLine(goos string, h Handler) bool {
+	if goos != "windows" {
+		return false
+	}
+	if len(h.Args) == 0 {
+		return true
+	}
+	ext := strings.ToLower(filepath.Ext(h.Command))
+	return ext == ".cmd" || ext == ".bat"
+}

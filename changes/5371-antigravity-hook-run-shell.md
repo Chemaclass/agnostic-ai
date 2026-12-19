@@ -2,7 +2,7 @@
 
 #### Antigravity
 
-- `hook run` runs an Antigravity command with `sh -c` on macOS and Linux and `cmd.exe /c` on Windows, the shells the hooks page documents, and no longer refuses shell syntax or Windows (#5371). Only the working directory stays assumed.
+- `hook run` runs an Antigravity command with `sh -c` on macOS and Linux and `cmd.exe /d /s /c` on Windows, the shells the hooks page documents, and no longer refuses shell syntax or Windows (#5371). The `cmd.exe` flags and the working directory stay assumed.
 
 #### OpenHands, Augment
 

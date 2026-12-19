@@ -21,6 +21,7 @@ type runtimeRules struct {
 	eventTimeout     func(event string) (fallback, limit time.Duration)
 	timeoutNote      func(event string, specTimeout time.Duration) string
 	argv             func(goos string, h Handler) []string
+	rawCmdLine       func(goos string, h Handler) bool
 	gitBashOnWindows bool
 	decide           func(event string, r Result) Decision
 	decideHandler    func(event string, h Handler, r Result) Decision
@@ -163,6 +164,17 @@ type Result struct {
 // Run starts argv in dir with env and stdin, and kills it, with any
 // child it started, once timeout passes.
 func Run(argv []string, dir string, env []string, stdin []byte, timeout time.Duration) Result {
+	return run(argv, false, dir, env, stdin, timeout)
+}
+
+// RunHandler runs h as target starts it on goos. A target whose rules ask
+// for it hands cmd.exe its command line unescaped.
+func RunHandler(target, goos string, h Handler, dir string, env []string, stdin []byte, timeout time.Duration) Result {
+	raw := rulesFor(target).runtime.rawCmdLine
+	return run(Argv(target, goos, h), raw != nil && raw(goos, h), dir, env, stdin, timeout)
+}
+
+func run(argv []string, rawCmd bool, dir string, env []string, stdin []byte, timeout time.Duration) Result {
 	argv, cleanup, err := gitBashScript(argv)
 	if err != nil {
 		return Result{StartErr: err}
@@ -171,7 +183,9 @@ func Run(argv []string, dir string, env []string, stdin []byte, timeout time.Dur
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	rawCmdLine(cmd, argv)
+	if rawCmd {
+		rawCmdLine(cmd, argv)
+	}
 	cmd.Dir = dir
 	cmd.Env = env
 	cmd.Stdin = bytes.NewReader(stdin)

@@ -7,16 +7,14 @@ import (
 	"syscall"
 )
 
-// rawCmdLine hands cmd.exe /s /c its command as one quoted string, since
+// rawCmdLine hands an argv a target builds as cmd.exe ... /s /c to
+// cmd.exe with its command as one quoted string, since
 // Go would escape inner quotes as \", which cmd.exe does not read. A
 // lone command string stays raw; a program with arguments is escaped
 // word by word.
 func rawCmdLine(cmd *exec.Cmd, argv []string) {
-	if len(argv) < 4 || !strings.EqualFold(argv[0], "cmd.exe") {
-		return
-	}
 	i := slices.Index(argv, "/c")
-	if i < 0 || !slices.Contains(argv[:i], "/s") {
+	if i < 0 {
 		return
 	}
 	rest := argv[i+1:]
