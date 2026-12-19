@@ -538,6 +538,7 @@ export function rowMenuOf(conversation) {
   if (group === 'archived' && !conversation.live) offered.push('delete')
   if (conversation.cloud) offered.push('web')
   if (stuckShellsOf(conversation).length > 0) offered.push('stop-shell')
+  if (stuckShellsOf(conversation).some((shell) => shell.keptUntil !== UNTIL_END)) offered.push('keep-shell-until-end')
   if (stuckShellsOf(conversation).some((shell) => shell.keptUntil)) offered.push('ask-shell-again')
   if (conversation.live && conversation.stoppable) offered.push('stop-session')
   return offered
@@ -1032,6 +1033,9 @@ export function stateIconOf(conversation) {
   return conversation.waiting?.for === 'shell' ? 'terminal' : 'lock'
 }
 
+/** What `keptUntil` holds, in place of a wake time, on a shell kept until it ends. */
+export const UNTIL_END = 'end'
+
 /** How long Keep running holds a shell quiet after it was kept that many times before: 30 min, doubling to 4 h. */
 export function keepWaitOf(keepsBefore) {
   return Math.min(30 * MINUTE * 2 ** keepsBefore, 4 * HOUR)
@@ -1041,17 +1045,30 @@ function keptRecordOf(kept, shell) {
   return kept.find((record) => record.pid === shell.pid && record.procStart === shell.procStart)
 }
 
-/** The record Keep running saves for a shell of a row: a wait one step longer than the last one. */
-export function keepOf(conversation, shell, kept, now) {
-  const keeps = keptRecordOf(kept, shell)?.keeps ?? 0
+function keptRecordFor(conversation, shell, kept) {
   return {
     tool: conversation.tool,
     id: conversation.id,
     pid: shell.pid,
     procStart: shell.procStart,
-    wakeAt: new Date(now + keepWaitOf(keeps)).toISOString(),
-    keeps: keeps + 1,
+    keeps: (keptRecordOf(kept, shell)?.keeps ?? 0) + 1,
   }
+}
+
+/** The record Keep running saves for a shell of a row: a wait one step longer than the last one. */
+export function keepOf(conversation, shell, kept, now) {
+  const record = keptRecordFor(conversation, shell, kept)
+  return { ...record, wakeAt: new Date(now + keepWaitOf(record.keeps - 1)).toISOString() }
+}
+
+/** The record Keep until it ends saves: the companion holds it while the shell's process runs. */
+export function keepUntilEndOf(conversation, shell, kept) {
+  return { ...keptRecordFor(conversation, shell, kept), untilEnd: true }
+}
+
+/** Whether a shell kept before asks again, so its line also offers Keep until it ends. */
+export function askedAgainOf(shell, kept) {
+  return !shell.keptUntil && Boolean(keptRecordOf(kept, shell))
 }
 
 function waitText(ms) {
@@ -1062,20 +1079,21 @@ function waitText(ms) {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`
 }
 
-/** What a kept shell's grey line says before its command, until its wake time. */
+/** What a kept shell's grey line says before its command, until its wake time or while it runs. */
 export function keptShellNoteOf(shell, now) {
+  if (shell.keptUntil === UNTIL_END) return 'Kept running until it ends'
   return `Kept running · asks again in ${waitText(Date.parse(shell.keptUntil) - now)}`
 }
 
-/** A kept shell's grey line, until its wake time. */
+/** A kept shell's grey line, until its wake time or while it runs. */
 export function keptShellLineOf(shell, now) {
   return `${keptShellNoteOf(shell, now)}: ${shellCommandOf(shell)}`
 }
 
 /**
- * The view as the person sees it with their kept shells: each stuck shell held quiet carries `keptUntil`, and a row
- * that waits only on such shells sits under Active, out of the Needs you count. A due record, or a shell with another
- * PID or start time, changes nothing. A working row stays working.
+ * The view as the person sees it with their kept shells: each stuck shell held quiet carries `keptUntil`, its wake time
+ * or UNTIL_END, and a row that waits only on such shells sits under Active, out of the Needs you count. A due record,
+ * or a shell with another PID or start time, changes nothing. A working row stays working.
  */
 export function keptViewOf(view, kept, now) {
   if (!view || kept.length === 0) return view
@@ -1085,6 +1103,7 @@ export function keptViewOf(view, kept, now) {
     if (shells.length === 0) return conversation
     const marked = shells.map((shell) => {
       const record = keptRecordOf(kept, shell)
+      if (record?.untilEnd) return { ...shell, keptUntil: UNTIL_END }
       return record && Date.parse(record.wakeAt) > now ? { ...shell, keptUntil: record.wakeAt } : shell
     })
     const quiet = { ...conversation, stuckShells: marked }
@@ -1106,7 +1125,7 @@ export function keptShellsOfRow(conversation, kept) {
  * The records a full list shows are over: the shell is gone from a live chat that the server reads shells for, one
  * waiting on a shell or listing other shells, and that is not working: the server leaves out a shell it cannot tell
  * from the turn's own work. A chat that waits on a permission or a question, or is idle, lists no shells at all, so
- * its records stay until the companion drops them a day after their wake time.
+ * its records stay until the companion drops them: a day after their wake time, or once the shell's process ends.
  */
 export function finishedKeepsOf(view, kept) {
   const readsShells = (conversation) => conversation.waiting?.for === 'shell' || stuckShellsOf(conversation).length > 0

@@ -2,7 +2,7 @@ import { Events, System } from '/wails/runtime.js'
 import { mailboxPanel } from '/panel-mailbox.js'
 import { promptPanel } from '/panel-prompt.js'
 import { CallError, GivenUp, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
-import { finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
+import { UNTIL_END, askedAgainOf, finishedKeepsOf, firstWaitingOf, keepOf, keepUntilEndOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
 import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, tokensDetailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
@@ -532,9 +532,10 @@ function shellButton(shell, label, accessibleName, press) {
 }
 
 /**
- * A stuck shell's line: its run time and its command cut in the middle, with Keep running and Stop; the grey line of a
- * kept shell with Stop; or the stop on its way. The buttons wrap under the words in a row of several shells, or when
- * the panel is narrow. The hover shows the whole command, the start time, the PID and the processes.
+ * A stuck shell's line: its run time and its command cut in the middle, with Keep running and Stop, and Keep until it
+ * ends once a shell kept before asks again; the grey line of a kept shell with Stop; or the stop on its way. The buttons
+ * wrap under the words in a row of several shells, with three buttons, or when the panel is narrow. The hover shows the
+ * whole command, the start time, the PID and the processes.
  */
 function shellLine(conversation, shell, label, now, stacked) {
   const line = element('div', 'shell-warning')
@@ -562,9 +563,12 @@ function shellLine(conversation, shell, label, now, stacked) {
   words.append(element('code', 'shell-command', label.command))
   line.append(words)
   line.classList.toggle('is-kept', Boolean(shell.keptUntil))
-  line.classList.toggle('is-stacked', stacked)
+  const askedAgain = askedAgainOf(shell, state.keptShells)
+  line.classList.toggle('is-stacked', stacked || askedAgain)
   const buttons = element('span', 'shell-actions')
   if (!shell.keptUntil) buttons.append(shellButton(shell, 'Keep running', 'Keep running: ' + command, () => keepRunning(conversation, shell)))
+  // Its accessible name must not start with "Keep running", which names the timed keep.
+  if (askedAgain) buttons.append(shellButton(shell, 'Keep until it ends', 'Keep until it ends: ' + command, () => keepUntilEnd(conversation, [shell])))
   buttons.append(shellButton(shell, 'Stop', 'Stop shell: ' + command, () => confirmations.openStopShell(conversation, shell)))
   line.append(buttons)
   return line
@@ -585,6 +589,15 @@ async function keepRunning(conversation, shell) {
   } catch (error) {
     sayFailure(error)
     return
+  }
+  redrawKeepingKeys()
+}
+
+async function keepUntilEnd(conversation, shells) {
+  try {
+    for (const shell of shells) ({ shells: state.keptShells } = await keepShell(keepUntilEndOf(conversation, shell, state.keptShells)))
+  } catch (error) {
+    sayFailure(error)
   }
   redrawKeepingKeys()
 }
@@ -1097,7 +1110,7 @@ function draw({ force } = { force: false }) {
   })
   const shellAges = view.conversations.flatMap((conversation) => {
     const shells = stuckShellsOf(conversation)
-    return shellLabelsOf(shells, now).map((label, index) => [label.full, shells[index].keptUntil && keptShellNoteOf(shells[index], now)])
+    return shellLabelsOf(shells, now).map((label, index) => [label.full, shells[index].keptUntil && keptShellNoteOf(shells[index], now), askedAgainOf(shells[index], state.keptShells)])
   })
   // The count covers weeks not read yet, so it waits for the last page.
   const stillSearching = state.query !== '' && state.readingOlder === state.query
@@ -2154,6 +2167,7 @@ const menuItems = {
   delete: document.getElementById('delete'),
   web: document.getElementById('open-web'),
   'stop-shell': document.getElementById('stop-shell'),
+  'keep-shell-until-end': document.getElementById('keep-shell-until-end'),
   'ask-shell-again': document.getElementById('ask-shell-again'),
   'stop-session': document.getElementById('stop-session'),
 }
@@ -2406,6 +2420,13 @@ menuItems['stop-shell'].addEventListener('click', () => {
   closeRowMenu()
   queryInput.focus()
   if (conversation) confirmations.openStopShell(conversation)
+})
+
+menuItems['keep-shell-until-end'].addEventListener('click', () => {
+  const conversation = rowMenuTarget('keep-shell-until-end')
+  closeRowMenu()
+  queryInput.focus()
+  if (conversation) keepUntilEnd(conversation, stuckShellsOf(conversation).filter((shell) => shell.keptUntil !== UNTIL_END))
 })
 
 menuItems['ask-shell-again'].addEventListener('click', () => {

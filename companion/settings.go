@@ -42,7 +42,7 @@ type settings struct {
 	SmallCompanion bool `json:"smallCompanion,omitempty"`
 	// CheckForUpdates is whether the companion checks for updates on its own; nil means it does.
 	CheckForUpdates *bool `json:"checkForUpdates,omitempty"`
-	// KeptShells are the stuck shells the person chose to keep running for now.
+	// KeptShells are the stuck shells the person chose to keep running, for a while or until they end.
 	KeptShells []keptShell `json:"keptShells,omitempty"`
 }
 
