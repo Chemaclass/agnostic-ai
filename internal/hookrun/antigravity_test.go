@@ -237,7 +237,7 @@ func TestArgv_AntigravityUsesTheDocumentedShell(t *testing.T) {
 	for goos, want := range map[string][]string{
 		"darwin":  {"sh", "-c", h.Command},
 		"linux":   {"sh", "-c", h.Command},
-		"windows": {"cmd.exe", "/c", h.Command},
+		"windows": {"cmd.exe", "/d", "/s", "/c", h.Command},
 	} {
 		if got := Argv("antigravity", goos, h); !slices.Equal(got, want) {
 			t.Errorf("%s = %q, want %q", goos, got, want)

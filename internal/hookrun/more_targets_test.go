@@ -182,7 +182,7 @@ func TestArgv_MoreTargets(t *testing.T) {
 		{"trae", "linux", "echo hi", []string{"bash", "-c", "echo hi"}},
 		{"trae", "windows", "echo hi", []string{"powershell.exe", "-NoProfile", "-Command", "echo hi"}},
 		{"openhands", "darwin", "echo hi", []string{"/bin/sh", "-c", "echo hi"}},
-		{"openhands", "windows", "echo hi", []string{"cmd.exe", "/c", "echo hi"}},
+		{"openhands", "windows", "echo hi", []string{"cmd.exe", "/d", "/s", "/c", "echo hi"}},
 		{"goose", "windows", "echo hi", []string{"sh", "-c", "echo hi"}},
 		{"augment", "linux", ".augment/hooks/guard.sh", []string{"/bin/sh", "-c", ".augment/hooks/guard.sh"}},
 		{"augment", "windows", ".augment/hooks/guard.ps1", []string{"cmd.exe", "/d", "/s", "/c", ".augment/hooks/guard.ps1"}},

@@ -47,15 +47,14 @@ func antigravityProject(t *testing.T, hook, body string) {
 
 const antigravityHookSpec = "name: protect-files\nevent: PreToolUse\ncommand: .agnostic-ai/scripts/protect-files.sh\n"
 
-func TestHookRun_AntigravityReadsItsDecisionOnAnAssumedShell(t *testing.T) {
+func TestHookRun_AntigravityReadsItsDecision(t *testing.T) {
 	skipWithoutPOSIXShell(t)
 	antigravityProject(t, antigravityHookSpec, antigravityGuardScript)
 
 	out, err := runHookRun(t, "protect-files", "--bash", "rm -rf /", "--expect", "block")
 	for _, want := range []string{
 		"claude: block (exit 2",
-		"antigravity: block (exit 0", "(assumed: shell, working directory)", "event: PreToolUse (run_command)",
-		"assumed shell: sh -c (Antigravity does not document the shell that runs a hook command)",
+		"antigravity: block (exit 0", "(assumed: working directory)", "event: PreToolUse (run_command)",
 		"assumed working directory: project root (Antigravity does not document the directory a hook command runs in)",
 		"docs: https://antigravity.google/docs/hooks",
 		"1 checked, 1 assumed (not counted; --include-assumed to count)",
@@ -67,7 +66,7 @@ func TestHookRun_AntigravityReadsItsDecisionOnAnAssumedShell(t *testing.T) {
 	if err != nil {
 		t.Errorf("the counted claude result passes --expect: %v", err)
 	}
-	if strings.Contains(out, "warning:") || strings.Contains(out, "assumed timeout") {
+	if strings.Contains(out, "warning:") || strings.Contains(out, "assumed timeout") || strings.Contains(out, "assumed shell") {
 		t.Errorf("a fresh sync warns, or the documented 30s timeout is marked assumed:\n%s", out)
 	}
 
@@ -111,13 +110,13 @@ func TestHookRun_AntigravityReadsAReplyWithoutADecisionAsAllow(t *testing.T) {
 	}
 }
 
-func TestHookRun_AntigravitySkipsAnInlineShellCommand(t *testing.T) {
+func TestHookRun_AntigravityRunsAnInlineShellCommand(t *testing.T) {
 	skipWithoutPOSIXShell(t)
-	antigravityProject(t, "name: protect-files\nevent: PreToolUse\ncommand: 'cat | grep -q rm && exit 2'\n", antigravityGuardScript)
+	antigravityProject(t, "name: protect-files\nevent: PreToolUse\ncommand: 'cat | grep -q rm && echo ''{\"decision\":\"deny\"}'''\n", antigravityGuardScript)
 
-	out, _ := runHookRun(t, "protect-files", "--bash", "rm -rf /")
-	if !strings.Contains(out, "antigravity: not run (Antigravity does not document its shell; use a script path)") {
-		t.Errorf("output = %s", out)
+	out, _ := runHookRun(t, "protect-files", "--target", "antigravity", "--bash", "rm -rf /")
+	if !strings.Contains(out, "antigravity: block (exit 0") || strings.Contains(out, "not run") {
+		t.Errorf("a shell-form command runs under the documented sh: %s", out)
 	}
 }
 
@@ -144,8 +143,8 @@ func TestHookRun_AntigravityJSONListsItsAssumptions(t *testing.T) {
 		if r.Target != "antigravity" {
 			continue
 		}
-		if r.Decision != "block" || r.Trigger != "run_command" || r.Counted || len(r.Assumptions) != 2 || r.Assumptions[0].Item != "shell" || r.Assumptions[0].Value != "sh -c" || r.Assumptions[1].Item != "working directory" || r.Assumptions[1].Value != "project root" {
-			t.Errorf("antigravity = %+v; want block on run_command, not counted, shell and cwd assumed", r)
+		if r.Decision != "block" || r.Trigger != "run_command" || r.Counted || len(r.Assumptions) != 1 || r.Assumptions[0].Item != "working directory" || r.Assumptions[0].Value != "project root" {
+			t.Errorf("antigravity = %+v; want block on run_command, not counted, only cwd assumed", r)
 		}
 		return
 	}

@@ -109,7 +109,7 @@ Commands come from the spec, so a command that calls a hook script needs a `sync
 | Copilot | Exec-form `args` with no shell. A `command` is script path only. | 30 seconds |
 | Factory | Script path only, where `"$FACTORY_PROJECT_DIR"` counts as a plain word | 60 seconds |
 | Qoder | Exec-form `args` with no shell; `shell: bash` with `bash -c` on macOS and Linux. Without `shell`, script path only, where `"$QODER_PROJECT_DIR"` or `"${QODER_PROJECT_DIR}"` counts as a plain word. `shell: powershell`, exec form with a `$` in `command` or `args`, and a shell-form command on Windows are not run. | 600 seconds; `QueryEnd` 5 seconds, and `hook run` stops it at 15, Qoder's documented maximum |
-| Antigravity | Script path only | 30 seconds |
+| Antigravity | `sh -c` on macOS and Linux, `cmd.exe /c` on Windows, as the hooks page documents | 30 seconds |
 | Cline | `bash`, running the event script sync writes. Not run on Windows. | 120 seconds on `PreToolUse` and `PostToolUse`; sync drops `timeout` |
 | Kiro | Script path only | 60 seconds, and assumed 60 for `timeout: 0` |
 | Windsurf | Script path only | Assumed 30 seconds |
@@ -214,7 +214,7 @@ Undocumented behavior and gaps in the preview can lead to assumptions. `hook run
 
 | Assumption | Targets | What `hook run` assumes |
 |---|---|---|
-| Shell | Cursor, Antigravity, Kiro, Windsurf, Copilot's `command` form, Qoder without `shell` | `sh -c` on macOS and Linux, only for a script path with plain or single-quoted arguments. A command with shell syntax, such as a pipe, is not run, with a note to use a script path; Windows is not run. Copilot's and Qoder's exec form (`args`) runs with no shell and assumes none. |
+| Shell | Cursor, Kiro, Windsurf, Copilot's `command` form, Qoder without `shell` | `sh -c` on macOS and Linux, only for a script path with plain or single-quoted arguments. A command with shell syntax, such as a pipe, is not run, with a note to use a script path; Windows is not run. Copilot's and Qoder's exec form (`args`) runs with no shell and assumes none. |
 | Shell | Factory | The preview still marks `sh -c` as assumed. It accepts plain commands and single-quoted arguments, including script paths, but skips shell operators, general expansions, and Windows commands. This is a local diagnostic limit; Factory documents its launcher. |
 | Timeout | Cursor, Windsurf | 30 seconds when the spec sets none. Set `timeout` to remove it. |
 | Timeout | Kiro | 60 seconds for `timeout: 0`, which Kiro documents as no limit. |

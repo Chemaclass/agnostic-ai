@@ -56,7 +56,7 @@ func traeArgv(goos string, h Handler) []string {
 
 func openHandsArgv(goos string, h Handler) []string {
 	if goos == "windows" {
-		return []string{"cmd.exe", "/c", h.Command}
+		return []string{"cmd.exe", "/d", "/s", "/c", h.Command}
 	}
 	return []string{"/bin/sh", "-c", h.Command}
 }
