@@ -423,6 +423,12 @@ var lintCodes = map[string]lintCode{
 		Cause:    "With Gemini enabled, an agent's name has a character other than a lowercase letter, number, hyphen or underscore, or starts with `_`. Gemini CLI's agent loader rejects the file, so the agent never appears in `/agents`. Sync still writes the file and prints one note.",
 		Fix:      "Rename the agent, for example `Code.Reviewer` to `code-reviewer`, or add `target-exclude: gemini`.",
 	},
+	"LINT074": {
+		Severity: lintWarn,
+		Title:    "Non-string hook matcher that targets other than Kiro do not read",
+		Cause:    "A hook's `matcher`, as a target resolves it, is not a string, such as `{session_type: [main]}` or a list. Only Kiro reads one, and only a `session_type` object on `SessionStart` or `SessionEnd`; it drops the rest. A target that writes the hook but does not read the matcher runs it on every event. Kimi and Grok are not named: Kimi writes no project hook and sync fails on a non-string matcher, and Grok copies the value as is, with behavior not verified. A string matcher, or a string `x-<target>.matcher` for that target, is not flagged.",
+		Fix:      "For a `session_type` object on `SessionStart` or `SessionEnd`, move it to `x-kiro.matcher` or add `targets: [kiro]`. Otherwise use a string matcher.",
+	},
 	"LINT068": {
 		Severity: lintWarn,
 		Title:    "Spec folder sync does not read",
