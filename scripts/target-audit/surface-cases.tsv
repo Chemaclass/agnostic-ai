@@ -212,7 +212,7 @@ kiro-mcp-oauth-resource-key	kiro	`oauth.resource` | String or `false` | No | In 
 kiro-session-type-matcher	kiro	Use a `session_type` matcher to run one in selected session types: { "matcher": { "session_type": ["main", "subagent"] } }	yes	5359
 crush-hook-on-error-deny	crush	`"deny"` denies the tool call whenever the hook fails, with a reason starting `hook failed:`.	yes	signal:cap-crush-hook-on-error
 claude-mcp-discovery-cache-field	claude	To keep one server out of the cache, set the discoveryCache field to false in that server's configuration.	yes	5361
-antigravity-restricted-mode-blocks-project-files	antigravity	Repository-level mcp_config.json files stay blocked in Restricted Mode until you trust every folder in the project.	yes	signal:cap-antigravity-workspace-trust-gating
+antigravity-restricted-mode-blocks-project-files	antigravity	Repository-level mcp_config.json files stay blocked in Restricted Mode until you trust the workspace	yes	signal:cap-antigravity-workspace-trust-gating
 openhands-enterprise-runs-setup-script	openhands	On Enterprise 1.113.0 or later, OpenHands runs .openhands/setup.sh with Bash before the agent's first turn.	yes	5365
 claude-notification-previews-global-config	claude	Scope : Global config, `~/.claude.json`. Claude Code ignores this key in settings.json	no	5362
 claude-allow-nested-model-access-managed	claude	`allowNestedModelAccessUnderForceLogin`: Scope : Managed. Claude Code ignores the key in server-managed settings and the HKCU registry	no	5362

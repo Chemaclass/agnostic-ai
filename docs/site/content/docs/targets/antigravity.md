@@ -65,7 +65,7 @@ For field mappings, output overrides, and import coverage, see the [Antigravity 
 
 ## Loading and limits
 
-In Restricted Mode, Antigravity blocks `.agents/hooks.json` and `.agents/mcp_config.json` until you trust every folder in the project. Rules and skills load without trust ([hooks](https://antigravity.google/docs/hooks?tab=ide), [MCP](https://antigravity.google/docs/mcp?tab=ide)).
+In Restricted Mode, Antigravity blocks `.agents/mcp_config.json`, `.agents/hooks.json`, workspace custom agents under `.agents/agents/`, and the executable parts of plugins bundled in the repository, until you trust every folder in the project ([hooks](https://antigravity.google/docs/hooks?tab=ide), [MCP](https://antigravity.google/docs/mcp?tab=ide)). Rules and skills load without trust ([customization discovery](https://antigravity.google/docs/customization-discovery)).
 
 ## Verify
 
