@@ -23,19 +23,19 @@ var brokenSettings = []struct {
 	{"no x-ellipsis block", nil, "x-ellipsis.reviewer"},
 	{"no reviewer", map[string]any{"budget": map[string]any{"session": 3}}, "x-ellipsis.reviewer"},
 	{"reviewer is not a mapping", map[string]any{"reviewer": "bugs"}, "x-ellipsis.reviewer must be a mapping"},
-	{"no name", map[string]any{"reviewer": map[string]any{"claude_code": map[string]any{"model": "claude-opus-5-5"}}}, "x-ellipsis.reviewer.name"},
-	{"no engine", map[string]any{"reviewer": map[string]any{"name": "r"}}, "claude_code, codex, or gemini"},
-	{"two engines", map[string]any{"reviewer": map[string]any{"name": "r",
-		"claude_code": map[string]any{"model": "claude-opus-5-5"}, "codex": map[string]any{"model": "gpt-6-sol"}}}, "only one"},
-	{"two engines with gemini", map[string]any{"reviewer": map[string]any{"name": "r",
-		"codex": map[string]any{"model": "gpt-6-sol"}, "gemini": map[string]any{"model": "gemini-4-argon"}}}, "only one"},
-	{"three engines", map[string]any{"reviewer": map[string]any{"name": "r",
-		"claude_code": map[string]any{"model": "claude-opus-5-5"}, "codex": map[string]any{"model": "gpt-6-sol"},
-		"gemini": map[string]any{"model": "gemini-4-argon"}}}, "only one"},
-	{"no gemini model", map[string]any{"reviewer": map[string]any{"name": "r", "gemini": map[string]any{}}}, "x-ellipsis.reviewer.gemini.model"},
-	{"no model", map[string]any{"reviewer": map[string]any{"name": "r", "claude_code": map[string]any{}}}, "x-ellipsis.reviewer.claude_code.model"},
+	{"no name", map[string]any{"reviewer": map[string]any{"harness": harness("claude_code", "claude-opus-5-5")}}, "x-ellipsis.reviewer.name"},
+	{"no harness", map[string]any{"reviewer": map[string]any{"name": "r"}}, "x-ellipsis.reviewer.harness is not set"},
+	{"harness is not a mapping", map[string]any{"reviewer": map[string]any{"name": "r", "harness": "claude_code"}}, "harness must be a mapping"},
+	{"unknown harness type", map[string]any{"reviewer": map[string]any{"name": "r", "harness": harness("copilot", "m")}}, "must be one of claude_code, codex, antigravity"},
+	{"gemini harness type", map[string]any{"reviewer": map[string]any{"name": "r", "harness": harness("gemini", "gemini-4-argon")}}, "gemini is now antigravity"},
+	{"no model", map[string]any{"reviewer": map[string]any{"name": "r", "harness": map[string]any{"type": "codex"}}}, "x-ellipsis.reviewer.harness.model"},
+	{"earlier claude_code block", map[string]any{"reviewer": map[string]any{"name": "r", "claude_code": map[string]any{"model": "claude-opus-5-5"}}}, "harness: {type: claude_code, model: ...}"},
+	{"earlier codex block", map[string]any{"reviewer": map[string]any{"name": "r", "codex": map[string]any{"model": "gpt-6-sol"}}}, "harness: {type: codex, model: ...}"},
+	{"earlier gemini block", map[string]any{"reviewer": map[string]any{"name": "r", "gemini": map[string]any{"model": "gemini-4-argon"}}}, "harness: {type: antigravity, model: ...}"},
 	{"prompt in settings", map[string]any{"reviewer": map[string]any{"name": "r",
-		"claude_code": map[string]any{"model": "claude-opus-5-5", "prompt": "Find bugs."}}}, "prompt comes from the review specs"},
+		"harness": harness("claude_code", "claude-opus-5-5"), "prompt": "Find bugs."}}, "prompt comes from the review specs"},
+	{"combine without harness", map[string]any{"reviewer": reviewer(nil), "combine": map[string]any{"prompt": "Approve."}}, "x-ellipsis.combine.harness is not set"},
+	{"recheck in the earlier shape", map[string]any{"reviewer": reviewer(nil), "recheck": map[string]any{"codex": map[string]any{"model": "gpt-6-sol", "prompt": "x"}}}, "x-ellipsis.recheck.codex is the earlier review file shape"},
 	{"unknown top-level key", map[string]any{"reviewer": reviewer(nil), "triggers": map[string]any{}}, "x-ellipsis.triggers"},
 	{"wrong kind", map[string]any{"reviewer": reviewer(nil), "ellipsis": map[string]any{"kind": "agent"}}, "code_review"},
 	{"description is not a string", map[string]any{"reviewer": reviewer(nil), "ellipsis": map[string]any{"description": 3}}, "x-ellipsis.ellipsis.description must be a string"},
@@ -105,13 +105,13 @@ func TestEmit_BrokenReviewerConfigIsQuietUnderOnUnsupportedSilent(t *testing.T) 
 func TestEmit_ReportsEveryProblemAtOnce(t *testing.T) {
 	testutil.TempCwd(t)
 	notes, buf := adaptertest.NewNotes()
-	x := map[string]any{"reviewer": map[string]any{"claude_code": map[string]any{}}, "triggers": 1}
+	x := map[string]any{"reviewer": map[string]any{"harness": map[string]any{"type": "codex"}}, "triggers": 1}
 	b := spec.NewBundle([]spec.Entry{review("r", "", "Check."), settings(x)})
 	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	notes.FlushCoverageNotes()
-	for _, want := range []string{"x-ellipsis.reviewer.name", "claude_code.model", "x-ellipsis.triggers"} {
+	for _, want := range []string{"x-ellipsis.reviewer.name", "harness.model", "x-ellipsis.triggers"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, buf)
 		}
@@ -164,7 +164,7 @@ func TestEmit_ProblemsRewriteTheGeneratedFileUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := adaptertest.ReadFile(t, reviewFile)
-	bad := []spec.Entry{review("r", "", "Changed."), settings(map[string]any{"reviewer": map[string]any{"name": "project-review", "claude_code": map[string]any{}}})}
+	bad := []spec.Entry{review("r", "", "Changed."), settings(map[string]any{"reviewer": map[string]any{"name": "project-review", "harness": map[string]any{}}})}
 	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	if err := New().Emit(sess, spec.NewBundle(bad), &config.Config{}, false); err != nil {

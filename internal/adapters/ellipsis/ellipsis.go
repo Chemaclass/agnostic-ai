@@ -9,7 +9,7 @@
 // Review specs feed one reviewer. Root reviews open its prompt; each
 // scoped review follows as a section that applies only when the pull
 // request changes a file under that directory. The reviewer itself, its
-// engine and model, the pull request filters, the posted review, and the
+// harness and model, the pull request filters, the posted review, and the
 // budget are Ellipsis settings, so they come from an `x-ellipsis` block
 // on a settings spec and are copied as written. Nothing is inferred: no
 // reviewer means no file. With no `combine` block Ellipsis uses its own
@@ -199,7 +199,7 @@ func noteIgnoredSettings(settings []spec.Entry, notes *emit.Notes) {
 			protected++
 		}
 	}
-	notes.FieldNoOp(target, spec.KindSettings, "model", models, "the reviewer's model is x-ellipsis.reviewer.<engine>.model; no portable model reaches it")
+	notes.FieldNoOp(target, spec.KindSettings, "model", models, "the reviewer's model is x-ellipsis.reviewer.harness.model; no portable model reaches it")
 	notes.FieldNoOp(target, spec.KindSettings, "permissions", permissions, "a review file has no command permissions; GitHub access is x-ellipsis.reviewer.permissions")
 	notes.FieldNoOp(target, spec.KindSettings, "protected", protected, "a review file cannot block edits")
 }

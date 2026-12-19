@@ -3,11 +3,13 @@ x-ellipsis:
     draft: false
   reviewer:
     name: sample-review
-    claude_code:
+    harness:
+      type: claude_code
       model: claude-opus-5-5
   combine:
-    claude_code:
-      prompt: Approve at 2 or less. Request changes at 5 or more.
+    harness:
+      type: claude_code
       model: claude-opus-5-5
+    prompt: Approve at 2 or less. Request changes at 5 or more.
   budget:
     session: 3

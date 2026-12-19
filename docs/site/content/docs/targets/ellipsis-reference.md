@@ -20,17 +20,29 @@ Start with [one Ellipsis review](@/docs/targets/ellipsis.md). This reference cov
 | A review spec scoped to `services/api` | A later section of the same prompt |
 | `x-ellipsis.ellipsis` | `ellipsis`. `kind` is always `code_review`; `name` defaults to `code-review`; `description`, `enabled` (`false` pauses the file), and `metadata` are copied as written |
 | `x-ellipsis.pull_requests` | `pull_requests`, copied as written |
-| `x-ellipsis.recheck` | `recheck`, the optional agent that checks comments from earlier runs |
-| `x-ellipsis.reviewer` | The one entry of `reviewers`, with the `prompt` filled in from the review specs |
-| `x-ellipsis.combine` | `combine`, copied as written, after `reviewers` |
+| `x-ellipsis.recheck` | `recheck`, the optional agent that checks comments from earlier runs. It needs a `harness` too |
+| `x-ellipsis.reviewer` | The one entry of `reviewers`: its `harness` as written, and the `prompt` filled in from the review specs |
+| `x-ellipsis.combine` | `combine`, copied as written, after `reviewers`. It needs a `harness` and takes its `prompt` beside it |
 | `x-ellipsis.output` | `output`, copied as written. Ellipsis accepts it and ignores it, so sync prints a note |
 | `x-ellipsis.budget` | `budget`, copied as written |
 
-The reviewer needs a `name`, one engine block (`claude_code`, `codex`, or `gemini`), and that block's `model`. Ellipsis names the model for every session, so none is guessed. Other native reviewer keys, such as `paths`, `environment`, `skills`, `permissions`, `budget`, and `comments`, pass through. A later settings spec replaces each top-level `x-ellipsis` block it sets (`ellipsis`, `pull_requests`, `reviewer`, `combine`, `recheck`, `output`, `budget`) as a whole.
+The reviewer needs a `name` and a `harness` with a `type` and a `model`. Ellipsis names the model for every session, so none is guessed. Other native reviewer keys, such as `paths`, `environment`, `skills`, `permissions`, `budget`, and `comments`, pass through. A later settings spec replaces each top-level `x-ellipsis` block it sets (`ellipsis`, `pull_requests`, `reviewer`, `combine`, `recheck`, `output`, `budget`) as a whole.
 
 With no `combine` block, Ellipsis runs its own combine agent on `claude-opus-5-5`. See [the default verdicts](@/docs/targets/ellipsis.md#verify). To customize the verdict, write a `combine` block with its own prompt. It takes the reviewer fields except `name`, `paths`, and `comments`; `recheck` takes the same. Sync still writes any of those three keys under either block and prints a note, because Ellipsis fails its sync on them. Under `on-unsupported: error`, sync stops with an error that names the keys. Ellipsis accepts and ignores the legacy `output` block.
 
 The prompt comes only from review specs. A `prompt` inside `x-ellipsis.reviewer` is an error, because the file would then have two sources for it. Agent specs never become a reviewer.
+
+### Harness
+
+`harness` names the agent that runs the reviewer, `combine`, or `recheck`. `type` is `claude_code`, `codex`, or `antigravity`, and `model` is required. Other keys under it pass through unchecked, after `type` and `model`, so a typo fails in the Ellipsis config check. Each harness takes its own keys, per its Ellipsis page:
+
+| `type` | Other keys the Ellipsis page lists | Source |
+|--------|------------------------------------|--------|
+| `claude_code` | `effort` (`low` to `max`), `max_turns`, `fallback_model`, `settings` (with `path` and optional `repository`) | [Claude Code](https://www.ellipsis.dev/docs/claude) |
+| `codex` | `effort` (`none`, `low` to `max`) | [Codex](https://www.ellipsis.dev/docs/codex) |
+| `antigravity` | `effort` (`low` to `max`), on Gemini models | [Antigravity](https://www.ellipsis.dev/docs/antigravity) |
+
+The earlier file shape put `prompt` and `model` inside a `claude_code`, `codex`, or `gemini` block, which the Ellipsis schema no longer lists. Sync does not convert it, because the keys moved differently per engine. A spec in that shape writes no file, keeps the file already deployed, and prints a note that names the new shape. To migrate, replace the block with `harness: {type: <claude_code|codex|antigravity>, model: ...}` (`gemini` becomes `antigravity`), keep `effort` and the other keys that block held under `harness`, and move a `combine` or `recheck` prompt to a `prompt` key beside `harness`. The reviewer's prompt stays in the review specs. [Import](#import) of a file in the earlier shape stops with the same instruction.
 
 ### Directory-specific checks
 
@@ -39,16 +51,17 @@ A scoped review follows the root guidance in the same prompt, under a heading th
 ```yaml
 reviewers:
   - name: project-review
-    claude_code:
-      prompt: |-
-        Flag any handler that talks to the database directly instead of going through a repository.
-
-        ## Checks for changes under services/api/
-
-        Apply the checks in this section only when the pull request changes a file under `services/api/`. Skip them otherwise.
-
-        Reject a change that removes or renames a field of a public response.
+    harness:
+      type: claude_code
       model: claude-opus-5-5
+    prompt: |-
+      Flag any handler that talks to the database directly instead of going through a repository.
+
+      ## Checks for changes under services/api/
+
+      Apply the checks in this section only when the pull request changes a file under `services/api/`. Skip them otherwise.
+
+      Reject a change that removes or renames a field of a public response.
 ```
 
 Sections follow in sorted directory order. The condition is text the model reads. Ellipsis has its own reviewer-level `paths` filter, which starts or skips a whole reviewer. agnostic-ai does not use it for scopes, because that needs one reviewer per directory. Check on a real pull request that Ellipsis applies the scoped checks as written before you depend on them.
@@ -181,7 +194,7 @@ The environment, its servers, and its setup are scoped to `targets: [ellipsis]`,
 
 When the reviewer has no `environment` and an environment file imports too, import sets `x-ellipsis.reviewer.environment: null`, so the review keeps running in the basic sandbox and does not move into the imported environment. The next sync writes the same behavior back. Comments and key order in the hand-written files are not kept. A file that carries the generated header imports nothing, since its specs are the source.
 
-Import stops with a message and writes nothing when the review file has more than one reviewer, is not a `code_review` file, has a field Ellipsis does not list, or has a reviewer without a prompt. Keep one reviewer and import again, or leave the file hand-written and list it under [`sync.unmanaged`](@/docs/sync-settings.md#syncunmanaged).
+Import stops with a message and writes nothing when the review file has more than one reviewer, is not a `code_review` file, has a field Ellipsis does not list, has a reviewer without a `harness` or a prompt, or still uses a `claude_code`, `codex`, or `gemini` block. Keep one reviewer and import again, or leave the file hand-written and list it under [`sync.unmanaged`](@/docs/sync-settings.md#syncunmanaged).
 
 Import leaves unsupported environment files intact and reports the reason. It refuses a file with more than one repository, a field outside the schema, a variable holding a credential, a credential in a server's `url` or `args`, or a server with both `url` and `command`.
 

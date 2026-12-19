@@ -10,10 +10,10 @@ import (
 )
 
 // reviewerOrder follows the order Ellipsis documents a reviewer in.
-var reviewerOrder = []string{"name", "paths", "claude_code", "codex", "gemini", "environment", "skills", "permissions", "budget", "comments"}
+var reviewerOrder = []string{"name", "paths", "harness", "prompt", "environment", "skills", "permissions", "budget", "comments"}
 
 // combineOrder follows a reviewer's order for the keys a combine agent shares with it.
-var combineOrder = []string{"claude_code", "codex", "gemini", "environment", "skills", "permissions"}
+var combineOrder = []string{"harness", "prompt", "environment", "skills", "permissions"}
 
 // render writes the file with the keys in documented order. Nested
 // settings keep their own values and sort by key, so a sync is stable.
@@ -27,10 +27,10 @@ func render(f *reviewConfig, prompt string) (string, error) {
 	}
 	add(top, "reviewers", &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{reviewerNode(f, prompt)}})
 	if f.combine != nil {
-		add(top, "combine", orderedMap(f.combine, combineOrder))
+		add(top, "combine", agentNode(f.combine, combineOrder))
 	}
 	if f.recheck != nil {
-		add(top, "recheck", orderedMap(f.recheck, combineOrder))
+		add(top, "recheck", agentNode(f.recheck, combineOrder))
 	}
 	if f.output != nil {
 		add(top, "output", orderedMap(f.output, nil))
@@ -51,16 +51,30 @@ func render(f *reviewConfig, prompt string) (string, error) {
 }
 
 func reviewerNode(f *reviewConfig, prompt string) *yaml.Node {
-	reviewer := orderedMap(f.reviewer, reviewerOrder)
-	engine, _ := f.reviewer[f.engine].(map[string]any)
-	session := orderedMap(engine, []string{"model"})
-	session.Content = append([]*yaml.Node{keyNode("prompt"), textNode(prompt)}, session.Content...)
-	for i := 0; i+1 < len(reviewer.Content); i += 2 {
-		if reviewer.Content[i].Value == f.engine {
-			reviewer.Content[i+1] = session
+	withPrompt := maps.Clone(f.reviewer)
+	withPrompt["prompt"] = prompt
+	reviewer := agentNode(withPrompt, reviewerOrder)
+	setValue(reviewer, "prompt", textNode(prompt))
+	return reviewer
+}
+
+// agentNode orders a reviewer, combine, or recheck block, with the
+// harness keys led by type and model.
+func agentNode(block map[string]any, order []string) *yaml.Node {
+	node := orderedMap(block, order)
+	if harness, ok := block["harness"].(map[string]any); ok {
+		setValue(node, "harness", orderedMap(harness, []string{"type", "model"}))
+	}
+	return node
+}
+
+func setValue(m *yaml.Node, key string, value *yaml.Node) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content[i+1] = value
+			return
 		}
 	}
-	return reviewer
 }
 
 // textNode keeps multi-line text, a prompt or a script, as a block

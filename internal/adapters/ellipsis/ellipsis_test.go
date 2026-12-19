@@ -23,11 +23,15 @@ const reviewFile = ".ellipsis/code-review.yaml"
 
 func reviewer(extra map[string]any) map[string]any {
 	r := map[string]any{
-		"name":        "project-review",
-		"claude_code": map[string]any{"model": "claude-opus-5-5"},
+		"name":    "project-review",
+		"harness": harness("claude_code", "claude-opus-5-5"),
 	}
 	maps.Copy(r, extra)
 	return r
+}
+
+func harness(kind, model string) map[string]any {
+	return map[string]any{"type": kind, "model": model}
 }
 
 func settings(x map[string]any) spec.Entry {
@@ -56,12 +60,8 @@ func promptOf(t *testing.T, file string) string {
 	if err := yaml.Unmarshal([]byte(file), &doc); err != nil || len(doc.Reviewers) != 1 {
 		t.Fatalf("parse generated file: %v\n%s", err, file)
 	}
-	for _, key := range []string{"claude_code", "codex", "gemini"} {
-		if engine, ok := doc.Reviewers[0][key].(map[string]any); ok {
-			if p, ok := engine["prompt"].(string); ok {
-				return p
-			}
-		}
+	if p, ok := doc.Reviewers[0]["prompt"].(string); ok {
+		return p
 	}
 	t.Fatalf("no prompt in:\n%s", file)
 	return ""
@@ -87,16 +87,17 @@ pull_requests:
   draft: false
 reviewers:
   - name: project-review
-    claude_code:
-      prompt: |-
-        Flag any handler that talks to the database directly.
-
-        ## Checks for changes under services/api/
-
-        Apply the checks in this section only when the pull request changes a file under ` + "`services/api/`" + `. Skip them otherwise.
-
-        Reject a change that removes a field of a public response.
+    harness:
+      type: claude_code
       model: claude-opus-5-5
+    prompt: |-
+      Flag any handler that talks to the database directly.
+
+      ## Checks for changes under services/api/
+
+      Apply the checks in this section only when the pull request changes a file under ` + "`services/api/`" + `. Skip them otherwise.
+
+      Reject a change that removes a field of a public response.
 budget:
   session: 3
 `
@@ -138,7 +139,7 @@ func TestEmit_ScopedOnlyGuidanceHasNoUnconditionalText(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, reviewFile)
-	if !strings.Contains(got, "      prompt: |-\n        ## Checks for changes under services/api/\n") {
+	if !strings.Contains(got, "    prompt: |-\n      ## Checks for changes under services/api/\n") {
 		t.Errorf("prompt should open with the conditional section:\n%s", got)
 	}
 }
@@ -252,7 +253,7 @@ func TestEmit_RejectedKeysUnderCombineAndRecheckAreCopiedAndNoted(t *testing.T) 
 			notes, buf := adaptertest.NewNotes()
 			x := map[string]any{
 				"reviewer": reviewer(nil),
-				block:      map[string]any{"comments": map[string]any{"max": 3}, "name": "n", "paths": []any{"src/**"}},
+				block:      map[string]any{"harness": harness("codex", "gpt-6-sol"), "comments": map[string]any{"max": 3}, "name": "n", "paths": []any{"src/**"}},
 			}
 			if err := emitBundle(t, notes, &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
 				t.Fatalf("rejected keys under %s must not stop the sync by default: %v", block, err)
@@ -275,8 +276,8 @@ func TestEmit_RejectedKeysUnderCombineFailInErrorMode(t *testing.T) {
 	testutil.TempCwd(t)
 	x := map[string]any{
 		"reviewer": reviewer(nil),
-		"combine":  map[string]any{"name": "n"},
-		"recheck":  map[string]any{"comments": map[string]any{"max": 3}},
+		"combine":  map[string]any{"harness": harness("codex", "gpt-6-sol"), "name": "n"},
+		"recheck":  map[string]any{"harness": harness("codex", "gpt-6-sol"), "comments": map[string]any{"max": 3}},
 	}
 	err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{OnUnsupported: "error"}, review("r", "", "Check."), settings(x))
 	if err == nil || !strings.Contains(err.Error(), "x-ellipsis.combine sets name") || !strings.Contains(err.Error(), "x-ellipsis.recheck sets comments") {
@@ -287,7 +288,7 @@ func TestEmit_RejectedKeysUnderCombineFailInErrorMode(t *testing.T) {
 func TestEmit_RejectedKeysAreSilentInSilentMode(t *testing.T) {
 	testutil.TempCwd(t)
 	notes, buf := adaptertest.NewNotes()
-	x := map[string]any{"reviewer": reviewer(nil), "combine": map[string]any{"paths": []any{"a"}}}
+	x := map[string]any{"reviewer": reviewer(nil), "combine": map[string]any{"harness": harness("codex", "gpt-6-sol"), "paths": []any{"a"}}}
 	if err := emitBundle(t, notes, &config.Config{OnUnsupported: "silent"}, review("r", "", "Check."), settings(x)); err != nil {
 		t.Fatal(err)
 	}
@@ -328,10 +329,8 @@ func TestEmit_WritesCombineAfterReviewersAndBeforeBudget(t *testing.T) {
 		"reviewer": reviewer(nil),
 		"budget":   map[string]any{"session": 3},
 		"combine": map[string]any{
-			"claude_code": map[string]any{
-				"prompt": "Approve at 2 or less.\nRequest changes at 5 or more.\n",
-				"model":  "claude-opus-5-5",
-			},
+			"prompt":      "Approve at 2 or less.\nRequest changes at 5 or more.\n",
+			"harness":     map[string]any{"model": "claude-opus-5-5", "effort": "high", "type": "claude_code"},
 			"permissions": map[string]any{"github": "read_only"},
 		},
 	}
@@ -343,15 +342,18 @@ func TestEmit_WritesCombineAfterReviewersAndBeforeBudget(t *testing.T) {
   name: code-review
 reviewers:
   - name: project-review
-    claude_code:
-      prompt: Check.
+    harness:
+      type: claude_code
       model: claude-opus-5-5
+    prompt: Check.
 combine:
-  claude_code:
+  harness:
+    type: claude_code
     model: claude-opus-5-5
-    prompt: |
-      Approve at 2 or less.
-      Request changes at 5 or more.
+    effort: high
+  prompt: |
+    Approve at 2 or less.
+    Request changes at 5 or more.
   permissions:
     github: read_only
 budget:
@@ -370,7 +372,7 @@ func TestEmit_KeepsNativeReviewerFieldsInNativeOrder(t *testing.T) {
 			"comments":    map[string]any{"max": 5},
 			"permissions": map[string]any{"github": map[string]any{"permissions": "read_only"}},
 			"environment": "api-environment",
-			"codex":       map[string]any{"model": "gpt-6-sol"},
+			"harness":     harness("codex", "gpt-6-sol"),
 			"paths":       []any{"services/**"},
 			"name":        "project-review",
 			"budget":      map[string]any{"session": 5},
@@ -386,9 +388,10 @@ reviewers:
   - name: project-review
     paths:
       - services/**
-    codex:
-      prompt: Check.
+    harness:
+      type: codex
       model: gpt-6-sol
+    prompt: Check.
     environment: api-environment
     permissions:
       github:
@@ -464,11 +467,11 @@ func TestEmit_PassesThroughEveryEllipsisBlockKey(t *testing.T) {
 	}
 }
 
-func TestEmit_WritesAGeminiReviewer(t *testing.T) {
+func TestEmit_WritesAnAntigravityReviewer(t *testing.T) {
 	testutil.TempCwd(t)
 	x := map[string]any{"reviewer": map[string]any{
-		"name":   "project-review",
-		"gemini": map[string]any{"model": "gemini-4-argon"},
+		"name":    "project-review",
+		"harness": harness("antigravity", "gemini-4-argon"),
 	}}
 	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
 		t.Fatal(err)
@@ -478,9 +481,10 @@ func TestEmit_WritesAGeminiReviewer(t *testing.T) {
   name: code-review
 reviewers:
   - name: project-review
-    gemini:
-      prompt: Check.
+    harness:
+      type: antigravity
       model: gemini-4-argon
+    prompt: Check.
 `
 	if got := adaptertest.ReadFile(t, reviewFile); got != want {
 		t.Errorf("mismatch\n--- want ---\n%s\n--- got ---\n%s", want, got)

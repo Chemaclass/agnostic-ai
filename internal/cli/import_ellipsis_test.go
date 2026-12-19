@@ -29,24 +29,28 @@ pull_requests:
 reviewers:
   - name: bugs
     paths: ['services/**']
-    claude_code:
-      prompt: |
-        Find bugs in this pull request.
-        Mark a comment blocking only when the change must not merge as is.
+    harness:
+      type: claude_code
       model: claude-opus-5-5
+      effort: high
+    prompt: |
+      Find bugs in this pull request.
+      Mark a comment blocking only when the change must not merge as is.
     environment: api-environment
     budget:
       session: 5
 
 combine:
-  claude_code:
-    prompt: Approve at 2 or less. Request changes at 5 or more.
+  harness:
+    type: claude_code
     model: claude-opus-5-5
+  prompt: Approve at 2 or less. Request changes at 5 or more.
 
 recheck:
-  claude_code:
+  harness:
+    type: claude_code
     model: claude-opus-5-5
-    prompt: Check whether earlier naming feedback still applies.
+  prompt: Check whether earlier naming feedback still applies.
 
 output:
   on_pass: approve
@@ -77,10 +81,8 @@ func parsedReview(t *testing.T, path string) map[string]any {
 	reviewers, _ := doc["reviewers"].([]any)
 	for _, r := range reviewers {
 		reviewer, _ := r.(map[string]any)
-		for _, engine := range []string{"claude_code", "codex", "gemini"} {
-			if block, ok := reviewer[engine].(map[string]any); ok {
-				block["prompt"] = strings.TrimSpace(block["prompt"].(string))
-			}
+		if prompt, ok := reviewer["prompt"].(string); ok {
+			reviewer["prompt"] = strings.TrimSpace(prompt)
 		}
 	}
 	return doc
@@ -133,9 +135,10 @@ func TestImportEllipsis_ReviewerWithoutAnEnvironmentStaysInTheBasicSandbox(t *te
   name: default
 reviewers:
   - name: bugs
-    claude_code:
-      prompt: Find bugs in this pull request.
+    harness:
+      type: claude_code
       model: claude-opus-5-5
+    prompt: Find bugs in this pull request.
 `
 	environment := `ellipsis:
   kind: environment
@@ -243,9 +246,10 @@ func TestImportEllipsis_UnrepresentableFilesStopWithAnActionableMessage(t *testi
   session: 3
 `, 1)
 	twoReviewers = strings.Replace(twoReviewers, "combine:\n", `  - name: docs
-    codex:
-      prompt: Check the docs.
+    harness:
+      type: codex
       model: gpt-6-sol
+    prompt: Check the docs.
 
 combine:
 `, 1)
@@ -253,7 +257,8 @@ combine:
 		"two reviewers":    {twoReviewers, "2 reviewers"},
 		"another kind":     {strings.Replace(handWrittenEllipsis, "kind: code_review", "kind: agent", 1), "code_review"},
 		"unknown field":    {handWrittenEllipsis + "triggers:\n  type: cron\n", "triggers"},
-		"no prompt":        {strings.Replace(handWrittenEllipsis, "      prompt: |\n        Find bugs in this pull request.\n        Mark a comment blocking only when the change must not merge as is.\n", "", 1), "prompt"},
+		"no prompt":        {strings.Replace(handWrittenEllipsis, "    prompt: |\n      Find bugs in this pull request.\n      Mark a comment blocking only when the change must not merge as is.\n", "", 1), "prompt"},
+		"earlier shape":    {strings.Replace(handWrittenEllipsis, "harness:\n      type: claude_code", "claude_code:\n      type: claude_code", 1), "earlier file shape"},
 		"not a mapping":    {"- just\n- a list\n", "code-review.yaml"},
 		"invalid YAML":     {"ellipsis: [unclosed\n", "code-review.yaml"},
 		"no reviewers key": {"ellipsis:\n  kind: code_review\n  name: x\n", "reviewers"},
@@ -316,14 +321,14 @@ func TestFindUnmanagedConfig_FlagsAHandWrittenEllipsisFileOnly(t *testing.T) {
 	}
 }
 
-func TestImportEllipsis_KeepsAGeminiReviewer(t *testing.T) {
-	native := strings.Replace(handWrittenEllipsis, "claude_code:", "gemini:", 1)
+func TestImportEllipsis_KeepsAnAntigravityReviewer(t *testing.T) {
+	native := strings.Replace(handWrittenEllipsis, "type: claude_code", "type: antigravity", 1)
 	native = strings.Replace(native, "claude-opus-5-5", "gemini-4-argon", 1)
 	dir := ellipsisImportProject(t, native)
 	want := parsedReview(t, filepath.Join(dir, ellipsisFile))
 	execCLI(t, "import", "ellipsis")
 	settings := readFile(t, filepath.Join(dir, ".agnostic-ai", "settings", "ellipsis.yaml"))
-	for _, want := range []string{"gemini:", "gemini-4-argon"} {
+	for _, want := range []string{"type: antigravity", "gemini-4-argon", "effort: high"} {
 		if !strings.Contains(settings, want) {
 			t.Errorf("settings spec lost %q:\n%s", want, settings)
 		}

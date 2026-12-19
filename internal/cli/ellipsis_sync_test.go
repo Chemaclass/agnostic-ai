@@ -18,7 +18,8 @@ const ellipsisSettings = `x-ellipsis:
     draft: false
   reviewer:
     name: project-review
-    claude_code:
+    harness:
+      type: claude_code
       model: claude-opus-5-5
   budget:
     session: 3
@@ -222,7 +223,8 @@ func TestEllipsisSync_PreviewsHideCredentialLikeValues(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "settings", "ellipsis.yaml"), `x-ellipsis:
   reviewer:
     name: project-review
-    claude_code:
+    harness:
+      type: claude_code
       model: claude-opus-5-5
     permissions:
       github:
@@ -267,7 +269,7 @@ func TestEllipsisSync_ReviewerWithProblemsKeepsTheDeployedFile(t *testing.T) {
 	path := filepath.Join(dir, ellipsisFile)
 	before := readFile(t, path)
 	settings := filepath.Join(dir, ".agnostic-ai", "settings", "ellipsis.yaml")
-	writeFile(t, settings, "x-ellipsis:\n  reviewer:\n    name: project-review\n    claude_code: {}\n")
+	writeFile(t, settings, "x-ellipsis:\n  reviewer:\n    name: project-review\n    harness: {}\n")
 	notes := new(bytes.Buffer)
 	out, err := cliOutputWithStderr(t, notes, "sync")
 	if err != nil {
@@ -276,7 +278,7 @@ func TestEllipsisSync_ReviewerWithProblemsKeepsTheDeployedFile(t *testing.T) {
 	if got := readFile(t, path); got != before {
 		t.Errorf("a broken reviewer changed the deployed file:\n%s", got)
 	}
-	if strings.Contains(out, "removed") || !strings.Contains(notes.String(), "claude_code.model") {
+	if strings.Contains(out, "removed") || !strings.Contains(notes.String(), "harness.type") {
 		t.Errorf("sync should note the problem and remove nothing:\n%s\n%s", out, notes)
 	}
 

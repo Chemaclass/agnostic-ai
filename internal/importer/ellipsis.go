@@ -22,7 +22,8 @@ const ellipsisReviewFile = ".ellipsis/code-review.yaml"
 // ellipsisFileKeys are the top-level blocks of a code review file.
 var ellipsisFileKeys = []string{"ellipsis", "pull_requests", "reviewers", "combine", "recheck", "output", "budget"}
 
-// ellipsisEngines name the session block that holds a reviewer's prompt.
+// ellipsisEngines are the session blocks of the earlier file shape, which
+// Ellipsis no longer documents.
 var ellipsisEngines = []string{"claude_code", "codex", "gemini"}
 
 // ImportFromEllipsis reads a hand-written `.ellipsis/code-review.yaml`
@@ -154,7 +155,7 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 	}
 	reviewer, ok := reviewers[0].(map[string]any)
 	if !ok {
-		return "", nil, fmt.Errorf("%s: reviewers[0] must be a mapping with a name, an engine block, and a prompt", rel)
+		return "", nil, fmt.Errorf("%s: reviewers[0] must be a mapping with a name, a harness, and a prompt", rel)
 	}
 	prompt, err := takeEllipsisPrompt(rel, reviewer)
 	if err != nil {
@@ -164,21 +165,21 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 	return prompt, block, nil
 }
 
-// takeEllipsisPrompt removes the prompt from the reviewer's engine block
-// and returns it. The review spec owns the prompt, so it must not stay in
-// the settings too.
+// takeEllipsisPrompt removes the reviewer's prompt and returns it. The
+// review spec owns the prompt, so it must not stay in the settings too.
 func takeEllipsisPrompt(rel string, reviewer map[string]any) (string, error) {
 	for _, engine := range ellipsisEngines {
-		session, ok := reviewer[engine].(map[string]any)
-		if !ok {
-			continue
+		if _, ok := reviewer[engine]; ok {
+			return "", fmt.Errorf("%s: reviewer %v uses the %s block of the earlier file shape; Ellipsis now takes harness: {type, model} and a prompt beside it, so move it there and import again", rel, reviewer["name"], engine)
 		}
-		prompt, _ := session["prompt"].(string)
-		if strings.TrimSpace(prompt) == "" {
-			return "", fmt.Errorf("%s: reviewer %v has no prompt in %s; agnostic-ai keeps the prompt as a review spec, so add one and import again", rel, reviewer["name"], engine)
-		}
-		delete(session, "prompt")
-		return strings.TrimSpace(prompt), nil
 	}
-	return "", fmt.Errorf("%s: reviewer %v has no claude_code, codex, or gemini block with a prompt", rel, reviewer["name"])
+	if _, ok := reviewer["harness"].(map[string]any); !ok {
+		return "", fmt.Errorf("%s: reviewer %v has no harness block with a type and a model", rel, reviewer["name"])
+	}
+	prompt, _ := reviewer["prompt"].(string)
+	if strings.TrimSpace(prompt) == "" {
+		return "", fmt.Errorf("%s: reviewer %v has no prompt text; agnostic-ai keeps the prompt as a review spec, so add one and import again", rel, reviewer["name"])
+	}
+	delete(reviewer, "prompt")
+	return strings.TrimSpace(prompt), nil
 }

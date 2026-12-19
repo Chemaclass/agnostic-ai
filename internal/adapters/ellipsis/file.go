@@ -16,7 +16,10 @@ const (
 )
 
 var (
-	engines = []string{"claude_code", "codex", "gemini"}
+	harnessTypes = []string{"claude_code", "codex", "antigravity"}
+	// legacyEngines are the session blocks of the earlier review file. The
+	// schema no longer lists them, so a spec that sets one stops the file.
+	legacyEngines = []string{"claude_code", "codex", "gemini"}
 	// settingsKeys are the x-ellipsis keys that map to a block of the
 	// file. Ellipsis fails a sync on an unknown field, so any other key
 	// stops the file here instead of there.
@@ -31,7 +34,6 @@ type reviewConfig struct {
 	header       map[string]any
 	pullRequests map[string]any
 	reviewer     map[string]any
-	engine       string
 	combine      map[string]any
 	recheck      map[string]any
 	output       map[string]any
@@ -54,6 +56,14 @@ func readFile(settings []spec.Entry, environment string) (*reviewConfig, []strin
 	file.pullRequests, problems = optionalBlock(x, "pull_requests", problems)
 	file.combine, problems = optionalBlock(x, "combine", problems)
 	file.recheck, problems = optionalBlock(x, "recheck", problems)
+	for _, block := range []struct {
+		key    string
+		fields map[string]any
+	}{{"combine", file.combine}, {"recheck", file.recheck}} {
+		if block.fields != nil {
+			problems = append(problems, checkHarness("x-ellipsis."+block.key, block.fields)...)
+		}
+	}
 	file.output, problems = optionalBlock(x, "output", problems)
 	file.budget, problems = optionalBlock(x, "budget", problems)
 	problems = append(problems, file.readReviewer(x, environment)...)
@@ -121,12 +131,12 @@ func optionalBlock(x map[string]any, key string, problems []string) (map[string]
 }
 
 // readReviewer checks the one reviewer. Ellipsis requires its name and
-// model, and the prompt belongs to the review specs, so a prompt here
+// harness, and the prompt belongs to the review specs, so a prompt here
 // would leave two sources for one field.
 func (f *reviewConfig) readReviewer(x map[string]any, environment string) []string {
 	raw, held := x["reviewer"]
 	if !held {
-		return []string{"x-ellipsis.reviewer is not set: add a settings spec whose x-ellipsis.reviewer names the reviewer, one engine block (claude_code, codex, or gemini), and its model"}
+		return []string{"x-ellipsis.reviewer is not set: add a settings spec whose x-ellipsis.reviewer names the reviewer and its harness (harness: {type: claude_code, codex, or antigravity, model: ...})"}
 	}
 	reviewer, ok := raw.(map[string]any)
 	if !ok {
@@ -142,28 +152,49 @@ func (f *reviewConfig) readReviewer(x map[string]any, environment string) []stri
 	if name, ok := reviewer["name"].(string); !ok || name == "" {
 		problems = append(problems, "x-ellipsis.reviewer.name is not set")
 	}
-	var found []string
-	for _, engine := range engines {
-		if _, ok := reviewer[engine]; ok {
-			found = append(found, engine)
+	if _, ok := reviewer["prompt"]; ok {
+		problems = append(problems, "x-ellipsis.reviewer.prompt is set, but the prompt comes from the review specs; remove it")
+	}
+	return append(problems, checkHarness("x-ellipsis.reviewer", reviewer)...)
+}
+
+// checkHarness validates the harness of a reviewer, combine, or recheck
+// block. Keys under it, such as effort, pass through as the vendor
+// documents them for each harness type. A block in the earlier shape is
+// refused with the new shape named, not converted: its keys moved
+// differently per engine, and a guess could write a file Ellipsis rejects.
+func checkHarness(path string, block map[string]any) []string {
+	var problems []string
+	for _, engine := range legacyEngines {
+		if _, ok := block[engine]; !ok {
+			continue
 		}
+		hint := engine
+		if engine == "gemini" {
+			hint = "antigravity"
+		}
+		problems = append(problems, fmt.Sprintf("%s.%s is the earlier review file shape, which Ellipsis no longer documents: use harness: {type: %s, model: ...} and move any prompt out of it (the reviewer prompt comes from the review specs, a combine or recheck prompt sits beside harness)", path, engine, hint))
 	}
-	switch {
-	case len(found) == 0:
-		return append(problems, "x-ellipsis.reviewer needs a claude_code, codex, or gemini block")
-	case len(found) > 1:
-		return append(problems, "x-ellipsis.reviewer takes only one of claude_code, codex, and gemini")
+	raw, held := block["harness"]
+	if !held {
+		if len(problems) == 0 {
+			problems = append(problems, fmt.Sprintf("%s.harness is not set: add harness: {type: %s, model: ...}", path, strings.Join(harnessTypes, ", ")))
+		}
+		return problems
 	}
-	f.engine = found[0]
-	block, ok := reviewer[f.engine].(map[string]any)
+	harness, ok := raw.(map[string]any)
 	if !ok {
-		return append(problems, fmt.Sprintf("x-ellipsis.reviewer.%s must be a mapping with a model", f.engine))
+		return append(problems, path+".harness must be a mapping with a type and a model")
 	}
-	if model, ok := block["model"].(string); !ok || model == "" {
-		problems = append(problems, fmt.Sprintf("x-ellipsis.reviewer.%s.model is not set", f.engine))
+	switch kind, _ := harness["type"].(string); {
+	case slices.Contains(harnessTypes, kind):
+	case kind == "gemini":
+		problems = append(problems, path+".harness.type gemini is now antigravity")
+	default:
+		problems = append(problems, fmt.Sprintf("%s.harness.type must be one of %s", path, strings.Join(harnessTypes, ", ")))
 	}
-	if _, ok := block["prompt"]; ok {
-		problems = append(problems, fmt.Sprintf("x-ellipsis.reviewer.%s.prompt is set, but the prompt comes from the review specs; remove it", f.engine))
+	if model, ok := harness["model"].(string); !ok || model == "" {
+		problems = append(problems, path+".harness.model is not set")
 	}
 	return problems
 }
