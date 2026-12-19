@@ -265,6 +265,14 @@ func TestEmit_NotesManagedAndGlobalConfigKeysAddedOnDecember19(t *testing.T) {
 		"showNotificationPreviews":                globalConfigReason,
 		"leftArrowOpensAgents":                    globalConfigReason,
 		"prStatusFooterEnabled":                   globalConfigReason,
+		"autoConnectIde":                          globalConfigReason,
+		"autoInstallIdeExtension":                 globalConfigReason,
+		"claudeInChromeDefaultEnabled":            globalConfigReason,
+		"copyFullResponse":                        globalConfigReason,
+		"copyOnSelect":                            globalConfigReason,
+		"defaultToAgentsView":                     globalConfigReason,
+		"diffTool":                                globalConfigReason,
+		"externalEditorContext":                   globalConfigReason,
 	}
 	custom := map[string]any{}
 	for key := range want {
@@ -285,7 +293,7 @@ func TestEmit_NotesManagedAndGlobalConfigKeysAddedOnDecember19(t *testing.T) {
 }
 
 func TestUserIgnoredSetting_NamesGlobalConfigKeys(t *testing.T) {
-	for _, key := range []string{"showNotificationPreviews", "prStatusFooterEnabled", "leftArrowOpensAgents"} {
+	for _, key := range []string{"showNotificationPreviews", "prStatusFooterEnabled", "leftArrowOpensAgents", "autoConnectIde", "autoInstallIdeExtension", "claudeInChromeDefaultEnabled", "copyFullResponse", "copyOnSelect", "defaultToAgentsView", "diffTool", "externalEditorContext"} {
 		if _, reason, ok := UserIgnoredSetting(key); !ok || reason != globalConfigReason {
 			t.Errorf("%s: want the global-config reason, got ok=%v reason=%q", key, ok, reason)
 		}
