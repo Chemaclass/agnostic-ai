@@ -283,3 +283,14 @@ func TestEmit_NotesManagedAndGlobalConfigKeysAddedOnDecember19(t *testing.T) {
 		}
 	}
 }
+
+func TestUserIgnoredSetting_NamesGlobalConfigKeys(t *testing.T) {
+	for _, key := range []string{"showNotificationPreviews", "prStatusFooterEnabled", "leftArrowOpensAgents"} {
+		if _, reason, ok := UserIgnoredSetting(key); !ok || reason != globalConfigReason {
+			t.Errorf("%s: want the global-config reason, got ok=%v reason=%q", key, ok, reason)
+		}
+	}
+	if _, _, ok := UserIgnoredSetting("model"); ok {
+		t.Errorf("model must not be ignored")
+	}
+}

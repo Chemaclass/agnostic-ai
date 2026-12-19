@@ -46,17 +46,18 @@ const (
 type MCPOption func(*mcpOptions)
 
 type mcpOptions struct {
-	notes            *Notes
-	cursorExtras     bool
-	stdioCWD         bool
-	claudeExtras     bool
-	junieTimeout     bool
-	junieOAuth       bool
-	kiroExtras       bool
-	vscodeExtras     bool
-	factoryExtras    bool
-	copilotCLIExtras bool
-	copilotCLIEnums  map[string][]string
+	notes             *Notes
+	badDiscoveryCache *int
+	cursorExtras      bool
+	stdioCWD          bool
+	claudeExtras      bool
+	junieTimeout      bool
+	junieOAuth        bool
+	kiroExtras        bool
+	vscodeExtras      bool
+	factoryExtras     bool
+	copilotCLIExtras  bool
+	copilotCLIEnums   map[string][]string
 }
 
 // WithCopilotCLIMCPExtras turns on native client settings and the `tools` allowlist
@@ -175,11 +176,13 @@ func (s *Session) WriteMCPFile(mcps []spec.Entry, schema MCPSchema, path string,
 }
 
 func (notes *Notes) MCPDocument(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) (string, error) {
-	o := mcpOptions{notes: notes}
+	var badDiscoveryCache int
+	o := mcpOptions{notes: notes, badDiscoveryCache: &badDiscoveryCache}
 	for _, opt := range opts {
 		opt(&o)
 	}
 	servers := buildServersMap(mcps, schema, o)
+	notes.FieldNoOp("claude", spec.KindMCP, "discoveryCache", badDiscoveryCache, "Claude Code reads discoveryCache as true or false")
 	if len(servers) == 0 {
 		return "", nil
 	}
@@ -199,11 +202,13 @@ func (notes *Notes) MCPDocument(mcps []spec.Entry, schema MCPSchema, opts ...MCP
 
 // BuildMCPServersMap returns nil when no entry renders, so callers can omit the key.
 func (notes *Notes) BuildMCPServersMap(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) map[string]any {
-	o := mcpOptions{notes: notes}
+	var badDiscoveryCache int
+	o := mcpOptions{notes: notes, badDiscoveryCache: &badDiscoveryCache}
 	for _, opt := range opts {
 		opt(&o)
 	}
 	servers := buildServersMap(mcps, schema, o)
+	notes.FieldNoOp("claude", spec.KindMCP, "discoveryCache", badDiscoveryCache, "Claude Code reads discoveryCache as true or false")
 	if len(servers) == 0 {
 		return nil
 	}
@@ -419,7 +424,7 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 			if discoveryCache, ok := raw.(bool); ok {
 				out["discoveryCache"] = discoveryCache
 			} else {
-				o.notes.FieldNoOp("claude", spec.KindMCP, "discoveryCache", 1, "Claude Code reads discoveryCache as true or false")
+				*o.badDiscoveryCache++
 			}
 		}
 	}

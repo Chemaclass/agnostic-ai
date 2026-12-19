@@ -46,9 +46,8 @@ func (u ClaudeSyntaxUse) ReachesTarget(target string) bool {
 // Claude Code runs the inline form only when `!` opens the line or
 // follows whitespace.
 var (
-	claudeShellRe      = regexp.MustCompile("(?:^|\\s)!`[^`]+`")
-	claudeArgumentsRe  = regexp.MustCompile(`(^|[^\\])\$ARGUMENTS(\[\d+\])?`)
-	claudePositionalRe = regexp.MustCompile(`(^|[^\\])\$\d`)
+	claudeShellRe     = regexp.MustCompile("(?:^|\\s)!`[^`]+`")
+	claudeArgumentsRe = regexp.MustCompile(`(^|[^\\])\$ARGUMENTS(\[\d+\])?`)
 )
 
 // FindClaudeSyntax returns each line of body that uses ClaudeSyntax,
@@ -110,11 +109,17 @@ func FindClaudeSyntax(body string) []ClaudeSyntaxUse {
 }
 
 // hasClaudePositional reports whether line holds a $N that Claude Code
-// expands. It keeps a $N written right after one or two capitals, such as
-// ID$1, as literal text.
+// expands. It keeps a $N written right after one or two capitals that
+// start a word, such as ID$1, as literal text.
 func hasClaudePositional(line string) bool {
-	for _, loc := range claudePositionalRe.FindAllStringIndex(line, -1) {
-		if !followsCapitalPrefix(line[:loc[1]-2]) {
+	for i := 0; i+1 < len(line); i++ {
+		if line[i] != '$' || line[i+1] < '0' || line[i+1] > '9' {
+			continue
+		}
+		if i > 0 && line[i-1] == '\\' {
+			continue
+		}
+		if !followsCapitalPrefix(line[:i]) {
 			return true
 		}
 	}
@@ -127,11 +132,18 @@ func followsCapitalPrefix(before string) bool {
 		n--
 	}
 	run := before[n:]
-	return len(run) >= 1 && len(run) <= 2 && run == strings.ToUpper(run)
+	if len(run) < 1 || len(run) > 2 || run != strings.ToUpper(run) {
+		return false
+	}
+	return n == 0 || isWordBoundary(before[n-1])
 }
 
 func isASCIILetter(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+}
+
+func isWordBoundary(b byte) bool {
+	return b < 0x80 && !isASCIILetter(b) && !(b >= '0' && b <= '9') && b != '_'
 }
 
 // claudeArgumentsUses reports whether line holds a bare $ARGUMENTS and

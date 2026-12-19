@@ -182,12 +182,12 @@ func noteProjectSettingsScope(entries []spec.Entry, custom map[string]any, notes
 	}
 }
 
-// UserIgnoredSetting returns the managed-only key that a dotted user
+// UserIgnoredSetting returns the managed-only or global-config key that a dotted user
 // settings key sits at or under, with the reason Claude Code ignores it.
 func UserIgnoredSetting(key string) (field, reason string, ok bool) {
 	for _, k := range projectIgnoredKeys {
-		if k.scope == managedOnly && (key == k.path || strings.HasPrefix(key, k.path+".")) {
-			return k.path, managedOnlyReason, true
+		if (k.scope == managedOnly || k.scope == globalConfigOnly) && (key == k.path || strings.HasPrefix(key, k.path+".")) {
+			return k.path, k.scope.reason(), true
 		}
 	}
 	return "", "", false

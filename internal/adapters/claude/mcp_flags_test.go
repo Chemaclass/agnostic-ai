@@ -54,6 +54,7 @@ func TestEmit_MCP_WritesDiscoveryCacheAndNotesNonBoolean(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "off", Meta: map[string]any{"command": "srv", "x-claude": map[string]any{"discoveryCache": false}}},
 		{Kind: spec.KindMCP, Name: "on", Meta: map[string]any{"type": "http", "url": "https://example.invalid/mcp", "discoveryCache": true}},
 		{Kind: spec.KindMCP, Name: "bad", Meta: map[string]any{"command": "srv", "x-claude": map[string]any{"discoveryCache": "no"}}},
+		{Kind: spec.KindMCP, Name: "worse", Meta: map[string]any{"command": "srv", "x-claude": map[string]any{"discoveryCache": 1}}},
 	}
 	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
@@ -78,7 +79,7 @@ func TestEmit_MCP_WritesDiscoveryCacheAndNotesNonBoolean(t *testing.T) {
 	if _, ok := doc.Servers["bad"]["discoveryCache"]; ok {
 		t.Errorf("bad server kept a non-boolean discoveryCache")
 	}
-	if !strings.Contains(out.String(), "discoveryCache") {
+	if !strings.Contains(out.String(), "on 2 mcp") {
 		t.Errorf("want a note naming discoveryCache, got %q", out.String())
 	}
 }

@@ -16,11 +16,24 @@ import (
 )
 
 type crushHookEntry struct {
-	Name    string `json:"name"`
-	Matcher string `json:"matcher"`
-	Command string `json:"command"`
-	Timeout int    `json:"timeout"`
-	OnError string `json:"on_error,omitempty"`
+	Name    string       `json:"name"`
+	Matcher string       `json:"matcher"`
+	Command string       `json:"command"`
+	Timeout int          `json:"timeout"`
+	OnError crushOnError `json:"on_error,omitempty"`
+}
+
+// crushOnError reads any JSON value without failing the import; a value
+// that is not a string keeps its raw text behind a NUL byte.
+type crushOnError string
+
+func (v *crushOnError) UnmarshalJSON(raw []byte) error {
+	var text string
+	if json.Unmarshal(raw, &text) != nil {
+		text = "\x00" + string(raw)
+	}
+	*v = crushOnError(text)
+	return nil
 }
 
 func (im Importer) importCrushHooks(root, dstDir string) (int, error) {
@@ -59,6 +72,13 @@ func (im Importer) importCrushHooks(root, dstDir string) (int, error) {
 				continue
 			}
 			h.Name = strings.TrimSpace(h.Name)
+			if h.OnError != "" && event == "PreToolUse" && h.OnError != "allow" && h.OnError != "deny" {
+				label := h.Name
+				if label == "" {
+					label = h.Command
+				}
+				im.output().Summaryf("  ! skipped on_error %s on crush hook %q: Crush reads allow or deny\n", strings.TrimPrefix(string(h.OnError), "\x00"), label)
+			}
 			if event != "PreToolUse" || h.OnError != "allow" && h.OnError != "deny" {
 				h.OnError = ""
 			}
@@ -116,7 +136,7 @@ func (im Importer) importCrushHooks(root, dstDir string) (int, error) {
 				if native == nil {
 					native = map[string]any{}
 				}
-				native["on_error"] = h.OnError
+				native["on_error"] = string(h.OnError)
 				docMap["x-crush"] = native
 			}
 			if err := im.WriteHookSpecFile(dstDir, fileName, docMap); err != nil {

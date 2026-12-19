@@ -107,6 +107,12 @@ func TestFindClaudeSyntax_PositionalAfterOneOrTwoCapitalsStaysLiteral(t *testing
 		"(ID) $1":           true,
 		"-$1":               true,
 		"ID$1 and $2":       true,
+		"ID$1$2":            true,
+		"9ID$1":             true,
+		"I_D$1":             true,
+		"A1B$1":             true,
+		"(ID$1)":            false,
+		"\\$1.00":           false,
 	} {
 		if got := len(FindClaudeSyntax(body)) > 0; got != want {
 			t.Errorf("%q counted = %v, want %v", body, got, want)
