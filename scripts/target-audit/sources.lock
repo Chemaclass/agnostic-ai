@@ -18,15 +18,15 @@ amp	docs	https://ampcode.com/docs/tools	200	html	d39a496a73ba0d879ac45ff66db8278
 amp	docs	https://ampcode.com/llms.txt	200	text	ba14afb759992698ca662fd4319397d0e2b78e733d91cfaed514604b9c4ef7a0	2026-12-19
 amp	schema	https://ampcode.com/cli-settings.schema.json	200	schema-keys	c925b39c45fdb1fd56c972c35161c8221aa0a997bc6f367a71cfe36428d0b49d	2026-12-05
 antigravity	changelog	https://antigravity.google/docs/changelog	200	html	10e606fc0c02d1fa2e24868773762a11daa8f265284ddb4e8fa5f9bf68706326	2026-12-19
-antigravity	docs	https://antigravity.google/docs/build-plugins	200	html	9b85b4ebc7715f93a1f0cb8c5565e56ec3854b4190afd26f632c7b74904e2742	2026-12-19
+antigravity	docs	https://antigravity.google/docs/build-plugins	200	html	2f828c8c890f4c4097c1b6a97334f84e396fd7c96cd5edc17f2d5dad62cb3124	2026-12-19
 antigravity	docs	https://antigravity.google/docs/customization-discovery	200	html	d40db5c67ce948e7bf2b7e2f98ec478aeb2d2940a5f749a637383ce334035ce9	2026-12-19
 antigravity	docs	https://antigravity.google/docs/hooks?tab=ide	200	html	f0c454d999880d0103ea1b4210de9585f64e723c39a9dca4044413bd95c2b80c	2026-12-19
 antigravity	docs	https://antigravity.google/docs/ide/workflows	200	html	57d7e2131f550289677afc820ea5793b18790bc7c2cc7148f5dfd4656d591e02	2026-11-06
 antigravity	docs	https://antigravity.google/docs/mcp?tab=ide	200	html	98b264deddf25a945af103591561fd6f4fecb4c8074946cc070787055308a42d	2026-12-19
-antigravity	docs	https://antigravity.google/docs/plugins	200	html	9e4fd2cbc2aa355c7acf502c609f02d7a5af503a3ff2fc63dbf34d13d7387d05	2026-12-19
+antigravity	docs	https://antigravity.google/docs/plugins	200	html	74922999f97465d9f04bd16ef352fa3042bcd7199a9a388d96c607a53cb9e4a3	2026-12-19
 antigravity	docs	https://antigravity.google/docs/rules	200	html	ea50f66d94175a45bb0520a8984d7f6b4f3364efa9ab208c53f7cacffd09a1b5	2026-12-19
 antigravity	docs	https://antigravity.google/docs/skills?tab=ide	200	html	b0f5fb9e2caab9c64bfd9a14c260b72ddb7e9c6489ef9040d38fa69d7ae376b7	2026-12-14
-antigravity	docs	https://antigravity.google/docs/slash-commands	200	html	d6379953d5e3b69c92770a4cd6c68739315d98a9961d37140cb9f9309d94b71b	2026-12-19
+antigravity	docs	https://antigravity.google/docs/slash-commands	200	html	0d44390bb11d9eb4d0f422c281898d74dced7609b512c0423340edbddb4348d0	2026-12-19
 antigravity	docs	https://antigravity.google/docs/subagents	200	html	e0777ba96fb530ed5249a9a0a8b4c237a678623f7c4b012e999b65d180d67147	2026-12-14
 antigravity	docs	https://codelabs.developers.google.com/getting-started-with-antigravity-skills	200	html	1a77775ce9dea592c90b5ccb4d5361513e684397a5170b843c78022863b5b438	2026-10-29
 augment	changelog	https://www.augmentcode.com/changelog	200	html	b5f4e6124e9a8f0106700bebe7abb72839d431fcccc1f5a92bd4a71851839eda	2026-12-19
@@ -79,7 +79,7 @@ codebuddy	docs	https://www.codebuddy.ai/docs/cli/skills	200	html	c23cbde3bd76e51
 codebuddy	docs	https://www.codebuddy.ai/docs/cli/slash-commands	200	html	96de65570ed37227f12edffbd5a416113c289384cac6c36cf06369e909202620	2026-12-19
 codebuddy	docs	https://www.codebuddy.ai/docs/cli/sub-agents	200	html	57a8c9448b535b66e572b14701d23b9376ecdcb20def34f3a082f99aa406bc6d	2026-12-11
 codex	changelog	https://github.com/openai/codex/releases	200	github-api	41b77192d3ace178bda0e78644e8adf61e5737842441ed31f4321f610a37834c	2026-12-19
-codex	changelog	https://learn.chatgpt.com/docs/changelog	200	html	887c2dee4bcb9a99fac9074e1635a8cb99c2067034bdb5261d65275adef3a732	2026-12-19
+codex	changelog	https://learn.chatgpt.com/docs/changelog	200	html	3d62aa4085bb4d3fc252640aad73ca8fd7b294d77f5a734c36fc17d6a747e452	2026-12-19
 codex	code	https://github.com/openai/codex/blob/main/codex-rs/core/src/agents_md.rs	200	raw-github	a1f23d670edd617bc24862d52f06d4fa0f64a010ef2a640546863f7d36dba769	2026-12-11
 codex	code	https://github.com/openai/codex/blob/main/codex-rs/hooks/src/events/mod.rs	200	raw-github	e702ed892dc0f59c59dc0ebfeac0bdabeb42a8bf459bc588956bb469ae4f3e92	2026-10-19
 codex	docs	https://learn.chatgpt.com/docs/agent-configuration/agents-md.md	200	markdown-mirror	9d1f87a2d1cb55b4782b95abe710692b35b9659789c2db31a22c7074a3383e8e	2026-09-25
@@ -186,7 +186,7 @@ grok	docs	https://docs.grok.com/build/settings/reference	200	html	07eb5e1bc34172
 jules	changelog	https://jules.google/docs/changelog/	200	html	4a00e94acce7849b02fb2c9697e8544ee8e0ac55506101c5aea1284aa5c43bd5	2026-11-10
 jules	docs	https://jules.google/docs	200	html	3f8acbe2960312c2732e1487b7763fa134498ce31df3bca281e6225d5dcc8067	2026-10-30
 junie	changelog	https://junie.jetbrains.com/blog/	200	html	1a4d227776ea14daf89acc88cdcede4c78a4b721a4cd624574b0d36a645e7b1f	2026-10-29
-junie	changelog	https://plugins.jetbrains.com/api/plugins/26104/updates?size=20	200	json	8bd550f252f9f561032ad949e139c3f931c1298fe3fd13d5543ed69c3d01d5af	2026-12-19
+junie	changelog	https://plugins.jetbrains.com/api/plugins/26104/updates?size=20	200	json	9bbf5ea8fef3e23be4a6742def380851b245bf06f65a9595cc409930d2bf1125	2026-12-19
 junie	docs	https://junie.jetbrains.com/docs/action-allowlist-junie-cli.html	200	html	24f31e1646ca33aa166584dad4b8225b7a54a61e6a97808a06f7e8d90544b1a0	2026-12-08
 junie	docs	https://junie.jetbrains.com/docs/agent-skills.html	200	html	6dadd57e66d30949cd13b3306ed7ff5466f7dabeb20c3ade19a1470b9c1792c2	2026-12-08
 junie	docs	https://junie.jetbrains.com/docs/automated-code-reviews.html	200	html	a7a86ef2ae5a1504013bf3895f49acc4f078f10a75281847260c92c0a8e91df1	2026-12-05
