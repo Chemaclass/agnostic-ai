@@ -38,3 +38,29 @@ func TestImportCrushHooks_KeepsScriptPathsAsWritten(t *testing.T) {
 		}
 	}
 }
+
+func TestImportCrushHooks_KeepsOnErrorOnPreToolUse(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "crush.json"), `{"hooks":{"PreToolUse":[`+
+		`{"name":"guard","command":"./guard.sh","on_error":"deny"},`+
+		`{"name":"typo","command":"./typo.sh","on_error":"Deny"}],`+
+		`"PostToolUse":[{"name":"after","command":"./after.sh","on_error":"deny"}]}}`)
+	hooksDir := filepath.Join(dir, ".agnostic-ai", "hooks")
+	if err := os.MkdirAll(hooksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := importCrushHooks(dir, hooksDir); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(hooksDir, "guard.yaml")); !strings.Contains(got, "on_error: deny") {
+		t.Errorf("guard: want x-crush.on_error: deny in:\n%s", got)
+	}
+	for _, name := range []string{"typo", "after"} {
+		if got := readFile(t, filepath.Join(hooksDir, name+".yaml")); strings.Contains(got, "on_error") {
+			t.Errorf("%s: on_error must be dropped:\n%s", name, got)
+		}
+	}
+	if _, err := importCrushHooks(dir, hooksDir); err != nil {
+		t.Fatalf("second import must match its own output: %v", err)
+	}
+}

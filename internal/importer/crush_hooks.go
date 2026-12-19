@@ -20,6 +20,7 @@ type crushHookEntry struct {
 	Matcher string `json:"matcher"`
 	Command string `json:"command"`
 	Timeout int    `json:"timeout"`
+	OnError string `json:"on_error,omitempty"`
 }
 
 func (im Importer) importCrushHooks(root, dstDir string) (int, error) {
@@ -58,6 +59,9 @@ func (im Importer) importCrushHooks(root, dstDir string) (int, error) {
 				continue
 			}
 			h.Name = strings.TrimSpace(h.Name)
+			if event != "PreToolUse" || h.OnError != "allow" && h.OnError != "deny" {
+				h.OnError = ""
+			}
 			name := h.Name
 			fileName := HookSpecName(event, h.Matcher, []string{h.Command})
 			safeName := spec.ValidateName(spec.KindHook, name) == nil
@@ -107,6 +111,14 @@ func (im Importer) importCrushHooks(root, dstDir string) (int, error) {
 			if h.Timeout != 0 {
 				docMap["timeout"] = h.Timeout
 			}
+			if h.OnError != "" {
+				native, _ := docMap["x-crush"].(map[string]any)
+				if native == nil {
+					native = map[string]any{}
+				}
+				native["on_error"] = h.OnError
+				docMap["x-crush"] = native
+			}
 			if err := im.WriteHookSpecFile(dstDir, fileName, docMap); err != nil {
 				return count, err
 			}
@@ -132,7 +144,7 @@ func (im Importer) matchingCrushHook(path, event string, hook crushHookEntry) bo
 	declared := writtenHookKeys(adapters.DiscardNotes.TargetHook("crush", native).Meta)
 	for _, prior := range renderedCrushHooks(native)[event] {
 		if prior.Name == strings.TrimSpace(hook.Name) && prior.Timeout == hook.Timeout &&
-			prior.Matcher == hook.Matcher && (adapters.StripHookTargetExport(prior.Command, "crush") == hook.Command ||
+			prior.Matcher == hook.Matcher && prior.OnError == hook.OnError && (adapters.StripHookTargetExport(prior.Command, "crush") == hook.Command ||
 			slices.Contains(declared, hookCommandKey(hook.Command))) {
 			return true
 		}

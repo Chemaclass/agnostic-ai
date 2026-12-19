@@ -260,3 +260,48 @@ func TestEmit_NoHookNoteWhenNoHooks(t *testing.T) {
 		t.Errorf("expected no output, got: %s", buf.String())
 	}
 }
+
+func TestEmit_Hook_OnErrorOnPreToolUse(t *testing.T) {
+	for _, value := range []string{"deny", "allow"} {
+		dir := testutil.TempCwd(t)
+		entries := []spec.Entry{{
+			Kind: spec.KindHook, Name: "guard",
+			Meta: map[string]any{
+				"event": "PreToolUse", "command": "./guard.sh",
+				"x-crush": map[string]any{"on_error": value},
+			},
+		}}
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			t.Fatal(err)
+		}
+		got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
+		if want := `"on_error": "` + value + `"`; !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}
+
+func TestEmit_Hook_OnErrorOutsidePreToolUseOrInvalidIsNoted(t *testing.T) {
+	for name, meta := range map[string]map[string]any{
+		"wrong event": {"event": "PostToolUse", "command": "./a.sh", "x-crush": map[string]any{"on_error": "deny"}},
+		"typo":        {"event": "PreToolUse", "command": "./a.sh", "x-crush": map[string]any{"on_error": "Deny"}},
+		"not string":  {"event": "PreToolUse", "command": "./a.sh", "x-crush": map[string]any{"on_error": true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			notes, buf := adaptertest.NewNotes()
+			entries := []spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: meta}}
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+				t.Fatal(err)
+			}
+			got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
+			if strings.Contains(got, "on_error") {
+				t.Errorf("on_error must be left out: %s", got)
+			}
+			notes.FlushCoverageNotes()
+			if !strings.Contains(buf.String(), "x-crush.on_error") {
+				t.Errorf("want a note naming x-crush.on_error, got: %s", buf.String())
+			}
+		})
+	}
+}
