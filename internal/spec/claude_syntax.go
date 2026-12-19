@@ -102,11 +102,36 @@ func FindClaudeSyntax(body string) []ClaudeSyntaxUse {
 		if plain {
 			add(ClaudeArguments)
 		}
-		if indexed || code == "" && claudePositionalRe.MatchString(line) {
+		if indexed || code == "" && hasClaudePositional(line) {
 			add(ClaudePositional)
 		}
 	}
 	return out
+}
+
+// hasClaudePositional reports whether line holds a $N that Claude Code
+// expands. It keeps a $N written right after one or two capitals, such as
+// ID$1, as literal text.
+func hasClaudePositional(line string) bool {
+	for _, loc := range claudePositionalRe.FindAllStringIndex(line, -1) {
+		if !followsCapitalPrefix(line[:loc[1]-2]) {
+			return true
+		}
+	}
+	return false
+}
+
+func followsCapitalPrefix(before string) bool {
+	n := len(before)
+	for n > 0 && isASCIILetter(before[n-1]) {
+		n--
+	}
+	run := before[n:]
+	return len(run) >= 1 && len(run) <= 2 && run == strings.ToUpper(run)
+}
+
+func isASCIILetter(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
 // claudeArgumentsUses reports whether line holds a bare $ARGUMENTS and
