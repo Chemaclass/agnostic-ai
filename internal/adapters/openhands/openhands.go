@@ -51,9 +51,9 @@
 // An environment spec's `install` field writes `.openhands/setup.sh`
 // (override via outputs.openhands.setup-file), the vendor's documented
 // project bootstrap script. Standalone Agent Canvas runs it only by hand
-// ("Setup is manual"), standalone prompt automations skip it, and
-// Enterprise tries to run it but fails with "source: not found" because
-// it calls `source` through `/bin/sh`
+// ("Setup is manual"), standalone prompt automations skip it, Enterprise
+// 1.113.0 or later runs it with Bash, and Enterprise 1.112.0 or earlier
+// can fail with "source: not found"
 // (docs.openhands.dev/openhands/usage/customization/repository).
 // Hooks emit to `.openhands/hooks.json`, configured "per-repository"
 // and honored "across Agent Canvas, OpenHands Cloud, and OpenHands Enterprise". The vendor's

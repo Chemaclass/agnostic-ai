@@ -80,7 +80,7 @@ No file. OpenHands keeps MCP servers in its [settings store](https://docs.openha
 
 - Standalone Agent Canvas: manual. Open the conversation's terminal and run `bash .openhands/setup.sh` from the repository root.
 - Standalone prompt automations: skipped.
-- Enterprise: it tries to run the script before the agent's first turn, but automatic setup fails with `source: not found` because Enterprise calls `source` through `/bin/sh`. The conversation can still start, and an automation can report completion although the script never ran.
+- Enterprise 1.113.0 or later runs the script with Bash before the agent's first turn. On 1.112.0 and earlier, automatic setup can fail with `source: not found`.
 
 OpenHands names a `SessionStart` hook as its newer option for workspace preparation, on a backend that loads repository hooks. Sync does not write one for `install`. What sync does write:
 

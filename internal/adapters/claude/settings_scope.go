@@ -81,7 +81,6 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "disableSideloadFlags", scope: managedOnly},
 	{path: "disableWindowsBashCommandSplit", scope: managedOnly},
 	{path: "enforceAnthropicSignIn", scope: managedOnly},
-	{path: "feedbackDrafts"},
 	{path: "footerLinksRegexes"},
 	{path: "forceLoginGatewayUrl"},
 	{path: "forceRemoteSettingsRefresh", scope: managedOnly},

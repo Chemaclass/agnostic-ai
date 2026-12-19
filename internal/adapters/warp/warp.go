@@ -64,10 +64,11 @@
 // The Warp app and the Warp Agent CLI keep separate MCP files
 // (docs.warp.dev/agents/cli/configuration, #2580). This adapter and
 // `sync --scope user` write the app files, `.warp/.mcp.json` and
-// `~/.warp/.mcp.json`. The CLI reads its own user-level file: documented
-// only on macOS, `~/.warp_cli/.mcp.json`; on other systems the path
-// (`cli/.mcp.json` in the Warp config directory) comes from vendor
-// source alone and is unconfirmed. Nothing here writes that file.
+// `~/.warp/.mcp.json`. The CLI reads its own user-level file, documented
+// for each system: macOS `~/.warp_cli/.mcp.json`, Linux
+// `~/.config/warp-terminal/cli/.mcp.json` (respecting `$XDG_CONFIG_HOME`),
+// Windows `%LOCALAPPDATA%\warp\Warp\config\cli\.mcp.json`. Nothing here
+// writes that file.
 // The CLI also lists project `.warp/.mcp.json` servers in `/mcp` as
 // off until enabled, despite the vendor page saying project files
 // are not detected, and `/tui-migrate-setup` copies app setup to the
