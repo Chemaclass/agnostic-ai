@@ -29,6 +29,10 @@ func TestLintObjectMatcher(t *testing.T) {
 		{"kiro only config", map[string]any{"matcher": object}, []string{"kiro"}, ""},
 		{"string matcher", map[string]any{"matcher": "Edit"}, []string{"kiro", "claude"}, ""},
 		{"x-kiro matcher", map[string]any{"x-kiro": map[string]any{"matcher": object}}, []string{"kiro", "claude"}, ""},
+		{"target string matcher", map[string]any{"matcher": object, "x-claude": map[string]any{"matcher": "Edit"}}, []string{"kiro", "claude"}, ""},
+		{"target string matcher keeps the others", map[string]any{"matcher": object, "x-claude": map[string]any{"matcher": "Edit"}}, []string{"kiro", "claude", "codex"}, "codex"},
+		{"target without the event", map[string]any{"matcher": object, "event": "PostFileSave"}, []string{"kiro", "codex"}, ""},
+		{"array matcher", map[string]any{"matcher": []any{"Edit"}}, []string{"kiro", "claude"}, "claude"},
 		{"target without hooks", map[string]any{"matcher": object}, []string{"kiro", "windsurf"}, ""},
 	}
 	for _, tt := range tests {

@@ -425,8 +425,8 @@ var lintCodes = map[string]lintCode{
 	},
 	"LINT074": {
 		Severity: lintWarn,
-		Title:    "Object hook matcher a target besides Kiro ignores",
-		Cause:    "A hook sets a top-level `matcher` that is not a string, such as `{session_type: [main]}`, and reaches a target other than Kiro. Only Kiro reads an object matcher, so the others write the hook with no matcher and it runs on every event. A string matcher is not flagged.",
+		Title:    "Non-string hook matcher a target besides Kiro ignores",
+		Cause:    "A hook sets a top-level `matcher` that is not a string, such as `{session_type: [main]}`, and reaches a target other than Kiro. Only Kiro reads a non-string matcher, so the other targets do not read it and the hook runs on every event there. A string matcher, or a string `x-<target>.matcher` for that target, is not flagged.",
 		Fix:      "Move the object to `x-kiro.matcher` and give the hook a string matcher for the other targets, or add `targets: [kiro]`.",
 	},
 	"LINT068": {
