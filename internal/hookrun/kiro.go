@@ -3,6 +3,7 @@ package hookrun
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -298,6 +299,15 @@ func (e kiroEntry) matcherText() string {
 	return text
 }
 
+// sameJSON reports whether a and b decode to the same value.
+func sameJSON(a, b []byte) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	return reflect.DeepEqual(x, y)
+}
+
 // handler is what Kiro runs for the entry. `"enabled": false` skips it.
 func (e kiroEntry) handler() (Handler, bool) {
 	if e.Enabled != nil && !*e.Enabled {
@@ -362,7 +372,9 @@ func kiroDrift(body []byte, event, matcher string, handlers []Handler, covers fu
 				continue
 			}
 			switch {
-			case !covers(e.matcherText(), matcher):
+			case strings.HasPrefix(matcher, "{") && !sameJSON(e.Matcher, []byte(matcher)):
+				reason = fmt.Sprintf("runs %q with matcher %s, not %s", h.Command, e.Matcher, matcher)
+			case !strings.HasPrefix(matcher, "{") && !covers(e.matcherText(), matcher):
 				reason = fmt.Sprintf("runs %q with matcher %q, not %q", h.Command, e.matcherText(), matcher)
 			case n.Timeout != h.Timeout || n.Untimed != h.Untimed:
 				reason = fmt.Sprintf("runs %q with timeout %s, not %s", h.Command, kiroTimeout(n), kiroTimeout(h))

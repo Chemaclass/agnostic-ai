@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/crush"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/kiro"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
@@ -357,7 +358,13 @@ func runHookTargets(notes *adapters.Notes, cfg *config.Config, source spec.Entry
 			return fail(adapters.TargetError(target, err))
 		}
 		run.Event, run.Trigger, run.Decision = event, payload.Trigger, hookrun.Allow
-		run.Warnings = append(run.Warnings, hookFileWarnings(cfg, target, hook.Name, event, adapters.HookNativeMatcher(target, event, matcher), root, handlers)...)
+		nativeMatcher := adapters.HookNativeMatcher(target, event, matcher)
+		if target == "kiro" {
+			if object := kiro.SessionMatcherJSON(hook); object != "" {
+				nativeMatcher = object
+			}
+		}
+		run.Warnings = append(run.Warnings, hookFileWarnings(cfg, target, hook.Name, event, nativeMatcher, root, handlers)...)
 		if !payload.Fires {
 			run.Reason = fmt.Sprintf("matcher %q does not match %s", matcher, payload.Trigger)
 			add(run)

@@ -119,8 +119,8 @@ func kiroProjectServerNames(inline *yaml.Node, project map[string]any) ([]string
 		if err := json.Unmarshal(data, &asJSON); err != nil || !reflect.DeepEqual(asJSON, shared) {
 			return nil, false, nil
 		}
-		// Sync writes agent timeouts only from x-kiro on the MCP spec, and
-		// import does not put them there.
+		// Sync writes agent timeouts only from x-kiro on the MCP spec, so a
+		// server with one cannot become a bare name in the agent's list.
 		for _, key := range kiroAgentTimeoutKeys {
 			if _, set := asJSON[key]; set {
 				return nil, false, nil

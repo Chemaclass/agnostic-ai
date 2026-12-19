@@ -1,6 +1,7 @@
 package kiro
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -261,4 +262,19 @@ func hookMatcher(notes *emit.Notes, h spec.Entry, trigger string) any {
 		types = append(types, name)
 	}
 	return map[string]any{"session_type": types}
+}
+
+// SessionMatcherJSON is the object matcher h writes, as JSON, or "" when
+// h writes none.
+func SessionMatcherJSON(h spec.Entry) string {
+	trigger, _ := h.Meta["event"].(string)
+	obj, ok := hookMatcher(emit.DiscardNotes, h, trigger).(map[string]any)
+	if !ok {
+		return ""
+	}
+	raw, err := json.Marshal(obj)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
