@@ -373,3 +373,23 @@ func TestImportKiroAgents_NestedMarkdownBeatsNestedJSON(t *testing.T) {
 		t.Errorf("nested JSON won:\n%s", got)
 	}
 }
+
+func TestImportFromKiro_MovesRequestTimeoutUnderNative(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	src := rootSources()
+	writeFile(t, filepath.Join(dir, ".kiro/settings/mcp.json"),
+		`{"mcpServers": {"db": {"command": "db-mcp", "requestTimeout": 600000}}}`)
+
+	if err := importFromKiro(dir, &config.Config{Sources: src}); err != nil {
+		t.Fatal(err)
+	}
+	got := readFile(t, filepath.Join(importSourcePath(dir, src.MCPs), "db.yaml"))
+	if !strings.Contains(got, "x-kiro:") || !strings.Contains(got, "requestTimeout: 600000") {
+		t.Errorf("requestTimeout not under x-kiro:\n%s", got)
+	}
+	if strings.Contains(got, "\nrequestTimeout") {
+		t.Errorf("top-level requestTimeout kept:\n%s", got)
+	}
+}

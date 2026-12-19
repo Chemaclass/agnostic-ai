@@ -277,3 +277,15 @@ func TestKiroToolMatches_LeavesUndocumentedCategoryMembershipUnbuilt(t *testing.
 		}
 	}
 }
+
+func TestKiroDrift_ObjectMatcherDecodes(t *testing.T) {
+	body := []byte(`{"version":"v1","hooks":[{"name":"a","trigger":"SessionStart","matcher":{"session_type":["main","subagent"]},"action":{"type":"command","command":"echo a"}}]}`)
+	handlers, err := KiroHandlers(body)
+	if err != nil || len(handlers) != 1 {
+		t.Fatalf("KiroHandlers = %v, %v", handlers, err)
+	}
+	drift, err := kiroDrift(body, "SessionStart", "", handlers, func(native, spec string) bool { return native == spec })
+	if err != nil || len(drift) != 0 {
+		t.Fatalf("drift = %v, %v", drift, err)
+	}
+}

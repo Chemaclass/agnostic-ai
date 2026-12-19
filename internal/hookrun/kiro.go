@@ -276,8 +276,8 @@ func kiroAssumptions(goos string, h Handler) ([]Assumption, string) {
 
 // kiroEntry is one hook in a `.kiro/hooks/<name>.json` file.
 type kiroEntry struct {
-	Trigger string `json:"trigger"`
-	Matcher string `json:"matcher"`
+	Trigger string          `json:"trigger"`
+	Matcher json.RawMessage `json:"matcher"`
 	Action  struct {
 		Type    string `json:"type"`
 		Command string `json:"command"`
@@ -285,6 +285,17 @@ type kiroEntry struct {
 	Timeout *float64        `json:"timeout"`
 	Enabled *bool           `json:"enabled"`
 	Confirm json.RawMessage `json:"confirm"`
+}
+
+// matcherText is the string matcher. An object matcher such as
+// `{"session_type": [...]}` selects session types, not tools, so it
+// reads as no matcher.
+func (e kiroEntry) matcherText() string {
+	var text string
+	if json.Unmarshal(e.Matcher, &text) != nil {
+		return ""
+	}
+	return text
 }
 
 // handler is what Kiro runs for the entry. `"enabled": false` skips it.
@@ -351,8 +362,8 @@ func kiroDrift(body []byte, event, matcher string, handlers []Handler, covers fu
 				continue
 			}
 			switch {
-			case !covers(e.Matcher, matcher):
-				reason = fmt.Sprintf("runs %q with matcher %q, not %q", h.Command, e.Matcher, matcher)
+			case !covers(e.matcherText(), matcher):
+				reason = fmt.Sprintf("runs %q with matcher %q, not %q", h.Command, e.matcherText(), matcher)
 			case n.Timeout != h.Timeout || n.Untimed != h.Untimed:
 				reason = fmt.Sprintf("runs %q with timeout %s, not %s", h.Command, kiroTimeout(n), kiroTimeout(h))
 			case n.Confirm != h.Confirm:

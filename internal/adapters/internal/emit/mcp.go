@@ -602,6 +602,9 @@ func buildJunieMCPOAuth(meta map[string]any) map[string]any {
 // config object, with its own warning that "The CLI supports
 // confidential clients (clientId + clientSecret)", so it maps here.
 func buildKiroMCPOAuth(meta map[string]any, notes *Notes) map[string]any {
+	if native, _ := meta[XPrefix+"kiro"].(map[string]any); native["oauth"] != nil {
+		notes.Project("kiro: MCP x-kiro.oauth is not read; set the portable oauth object instead")
+	}
 	raw, ok := meta["oauth"].(map[string]any)
 	if !ok {
 		return nil
