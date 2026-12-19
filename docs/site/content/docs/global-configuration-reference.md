@@ -257,7 +257,7 @@ Run [`approvals status`](@/docs/cli-reference/approvals.md#approvals-status) to 
 
 ## Conversations {#global-conversations}
 
-Set how long a Claude Code background shell can run before it appears in the [Conversations list and companion](@/docs/cli-reference/companion-list.md#stop-a-forgotten-shell).
+Set how long a Claude Code background shell can run before it appears in the [Conversations list and companion](@/docs/cli-reference/companion-shells.md).
 
 ```yaml
 # $AGNOSTIC_AI_HOME/agnostic-ai.yaml or $AGNOSTIC_AI_HOME/local/agnostic-ai.yaml

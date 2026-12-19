@@ -183,7 +183,7 @@ The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log 
   [what is removed and what stays](../docs/site/content/docs/cli-reference/companion-list.md#delete-an-archived-chat).
 - In a live Claude Code chat, use **Stop shell…** from the row menu when it
   warns about a background shell. See how to
-  [stop a forgotten shell](../docs/site/content/docs/cli-reference/companion-list.md#stop-a-forgotten-shell).
+  [stop a forgotten shell](../docs/site/content/docs/cli-reference/companion-shells.md).
 - An archived chat comes back when you open it, when something new is
   written in it, or when it starts working. A hidden chat leaves every list
   and search in agnostic-ai and comes back with a new message or when it

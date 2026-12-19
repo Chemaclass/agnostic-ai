@@ -155,7 +155,7 @@ A chat running directly in a single-pane tab can follow a tab rename in WezTerm,
 
 Right-click a row to reach what its buttons do, and a little more:
 
-- **Mark complete** archives a chat from Active or Needs you. A pinned chat keeps its place. A chat waiting on a forgotten shell waits until it stops or you [keep it running](#stop-a-forgotten-shell).
+- **Mark complete** archives a chat from Active or Needs you. A pinned chat keeps its place. A chat waiting on a forgotten shell waits until it stops or you [keep it running](@/docs/cli-reference/companion-shells.md).
 - **Undo complete** clears the mark you set. The [usual rules for Archived](@/docs/cli-reference/conversations-api.md#get-api-views-conversations) still apply.
 - **Hide from agnostic-ai** takes any archived chat out of list and search results. The tool keeps the chat.
 - **Stop chat…** in the macOS companion asks before ending a live Claude Code terminal session. You can resume from its transcript. Separate shell processes may keep running. The [Stop chat API](@/docs/cli-reference/conversations-shell-api.md#post-api-conversations-stop-session) is available on macOS and Linux.
@@ -199,7 +199,7 @@ A row shows the title, the agent's latest reply in one line, and a meta line. A 
 | Reason | When |
 |--------|------|
 | The approval pill | A tool call waits for your approval. |
-| Waiting on 2 shells still running | A [forgotten shell](#stop-a-forgotten-shell) is the only work left. |
+| Waiting on 2 shells still running | A [forgotten shell](@/docs/cli-reference/companion-shells.md) is the only work left. |
 | a.go is claimed by Fix the parser | A [path conflict](@/docs/mailbox.md#hand-off-files), on both rows. |
 | Asks you a question | The agent asked you something. |
 | No activity for 7m | The server read the wait from silence. |
@@ -283,30 +283,7 @@ On macOS the notice appears beside the circle as soon as the switch finishes, ev
 
 ## Stop a forgotten shell {#stop-a-forgotten-shell}
 
-On macOS and Linux, a local Claude Code row can warn about a background shell that is still running. Each warning shows the subagent that started it when known, how long it has run, then the command, cut in the middle so two commands that differ only at the end still read apart. The server masks passwords passed in [known ways](@/docs/cli-reference/conversations-shell-api.md), but may miss some. A command the server hid, or two that still read the same, add the process ID, as in "Command hidden · pid 14476". Hover the line for the whole command, the start time, the process ID and the number of processes. A shell that is the only work left puts the chat in **Needs you**. Elsewhere, as under **Working**, a line such as "2 shells are still running" comes first.
-
-Each warning line has these buttons, for Claude Code on macOS and Linux:
-
-- **Stop** asks before it stops that shell.
-- **Keep running** says you meant to leave the shell running.
-- **Keep until it ends** shows once a shell you kept asks again. It stops asking about that shell while it runs.
-
-To stop a shell:
-
-1. Choose **Stop** on its line. You can also right-click the row and choose **Stop shell…**, then pick the shell when there is more than one.
-2. Review the command, run time and number of processes in its group. While the agent is still working, the question says it may need this shell. Choose **Stop shell** to stop that group. The Claude Code session stays open.
-3. The line reads "Stopping the shell…", then says whether the shell stopped. If the shell changed, choose it again from the refreshed list. If processes left the group and are still running, the result names their process IDs.
-
-**Keep running** takes the chat out of Needs you and out of the circle's count. Its line turns grey and says when it asks again, and **Stop** stays on it. The first wait is 30 minutes. Each further **Keep running** on the same shell doubles it, up to 4 hours: 30 minutes, 1 hour, 2 hours, then 4 hours each time. The companion saves the choice in its settings, so it lasts across a restart.
-
-- The choice follows the shell, not the chat. If the agent works again and then stops, the shell still waits for its time.
-- A shell with a new process ID or start time asks on its own, even when another shell of the same chat is kept.
-- A kept shell does not bring a hidden circle back.
-- To be asked now, right-click the row and choose **Ask about this shell again**.
-
-For a shell meant to run all day, such as a dev server, choose **Keep until it ends**, or right-click the row and choose **Keep shell until it ends**. The line turns grey and reads "Kept running until it ends", with **Stop** on it. The companion stops asking while the shell's process runs, and forgets the choice once that process ends. It checks every 10 minutes on macOS and Linux. On other systems the choice lasts until the shell leaves the chat or you choose **Ask about this shell again**.
-
-Warnings start after 30 minutes by default. To change the time or turn off the warnings and action, set [`conversations.stuckShellAfter`](@/docs/global-configuration-reference.md#global-conversations).
+A Claude Code shell left running can put a chat in **Needs you**. See [Stop a forgotten shell](@/docs/cli-reference/companion-shells.md) to stop it or keep it running.
 
 ## Archived chats {#archived-chats}
 
@@ -356,7 +333,7 @@ The server restarting, or resuming without Remote Control, shows two rows again.
 
 In Needs you, a chat that waits for you has an orange dot with a lock, the same lock the circle shows next to its count. A chat whose only wait is a forgotten shell has a terminal icon in place of the lock, and when every waiting chat waits on a shell, the circle shows the terminal too. An unread reply has a plain orange dot, and so does a wait you already read while its subagents still work under Working.
 
-A row that waits for you can carry [`waiting`](@/docs/cli-reference/conversations-api.md#get-api-views-conversations) with `{for, tool?, detail?}`. `for` is `permission` (approve a tool call), `answer` (a question), or `shell` (a [forgotten shell](#stop-a-forgotten-shell) is the only work left). It is omitted when unknown.
+A row that waits for you can carry [`waiting`](@/docs/cli-reference/conversations-api.md#get-api-views-conversations) with `{for, tool?, detail?}`. `for` is `permission` (approve a tool call), `answer` (a question), or `shell` (a [forgotten shell](@/docs/cli-reference/companion-shells.md) is the only work left). It is omitted when unknown.
 
 | Tool | Where the wait comes from |
 |------|---------------------------|
