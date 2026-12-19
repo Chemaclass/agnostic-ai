@@ -261,6 +261,7 @@ combine:
 		"earlier shape":      {strings.Replace(handWrittenEllipsis, "harness:\n      type: claude_code", "claude_code:\n      type: claude_code", 1), "earlier file shape"},
 		"earlier combine":    {strings.Replace(handWrittenEllipsis, "combine:\n  harness:\n    type: claude_code", "combine:\n  claude_code:\n    type: claude_code", 1), "combine uses the claude_code block"},
 		"recheck no harness": {strings.Replace(handWrittenEllipsis, "recheck:\n  harness:\n    type: claude_code\n    model: claude-opus-5-5\n", "recheck:\n", 1), "recheck has no harness"},
+		"recheck is a list":  {strings.Replace(handWrittenEllipsis, "recheck:\n  harness:\n    type: claude_code\n    model: claude-opus-5-5\n  prompt: Check whether earlier naming feedback still applies.\n", "recheck: []\n", 1), "recheck must be a mapping"},
 		"gemini type":        {strings.Replace(handWrittenEllipsis, "type: claude_code", "type: gemini", 1), "gemini is now antigravity"},
 		"empty harness":      {strings.Replace(handWrittenEllipsis, "    harness:\n      type: claude_code\n      model: claude-opus-5-5\n      effort: high\n", "    harness: {}\n", 1), "harness.type must be"},
 		"not a mapping":      {"- just\n- a list\n", "code-review.yaml"},

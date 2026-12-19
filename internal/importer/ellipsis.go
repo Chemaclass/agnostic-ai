@@ -146,10 +146,16 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 		}
 	}
 	for _, key := range []string{"combine", "recheck"} {
-		if agent, ok := doc[key].(map[string]any); ok {
-			if err := checkEllipsisHarness(rel, key, agent); err != nil {
-				return "", nil, err
-			}
+		raw, held := doc[key]
+		if !held {
+			continue
+		}
+		agent, ok := raw.(map[string]any)
+		if !ok {
+			return "", nil, fmt.Errorf("%s: %s must be a mapping with a harness; Ellipsis rejects anything else, so fix it and import again", rel, key)
+		}
+		if err := checkEllipsisHarness(rel, key, agent); err != nil {
+			return "", nil, err
 		}
 	}
 	reviewers, _ := doc["reviewers"].([]any)
