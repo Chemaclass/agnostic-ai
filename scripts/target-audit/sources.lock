@@ -130,10 +130,13 @@ cursor	docs	https://cursor.com/help/customization/skills.md	200	markdown-mirror	
 cursor	schema	https://cursor.com/schemas/environment.schema.json	200	schema-keys	f3c38b73e60de59b515d7c6a8ea173f26e2d10cc69f5fffad91cdf090978c43d	2026-12-11
 ellipsis	changelog	https://github.com/ellipsis-dev/cli/releases	200	github-api	9a763b494d1cbac593b3029f03bad0dcba2614c6b36e970ceff5074224dcc45d	2026-12-19
 ellipsis	docs	https://www.ellipsis.dev/docs/agents.md	200	markdown-mirror	2fc5d7a024b3bdd20b90e61dd68c5e49b3ec241ead85431b6cda772c38b7e224	2026-12-19
+ellipsis	docs	https://www.ellipsis.dev/docs/antigravity.md	200	markdown-mirror	eaab894d3289d6027a249226ffd447ae90c04ed9b8434700ea1bee05618b11e0	2026-12-19
+ellipsis	docs	https://www.ellipsis.dev/docs/claude.md	200	markdown-mirror	cda0ea51b0559e855c9ed23a95b241dff0a54b7d7a386273448ce1b0a583345f	2026-12-19
 ellipsis	docs	https://www.ellipsis.dev/docs/code-review.md	200	markdown-mirror	d07d4937a80d7a2db579b62254db120d5908273e34c490e0bd0c498732fd2bd2	2026-12-19
 ellipsis	docs	https://www.ellipsis.dev/docs/code-review/comments.md	200	markdown-mirror	2c09df2da6b024367aa8c497be17ce0e7b070b3b347b3251a48b88912e18d4da	2026-12-19
 ellipsis	docs	https://www.ellipsis.dev/docs/code-review/schema.md	200	markdown-mirror	888bc54749801a13010c1027a74451e083f093430cdc8baa1d861c9c8b080ad2	2026-12-19
 ellipsis	docs	https://www.ellipsis.dev/docs/code-review/verdict.md	200	markdown-mirror	1d8859d890afd12162b1230095aa10c59dace150c3c556ac2172e90b677053f5	2026-12-19
+ellipsis	docs	https://www.ellipsis.dev/docs/codex.md	200	markdown-mirror	ebba16ebf108ef973f4adcff1e6facb30327c07c87a42481f56c44626e9d4de3	2026-12-19
 ellipsis	docs	https://www.ellipsis.dev/docs/environments.md	200	markdown-mirror	dfce0cb2ead4fcaccd99a8c1001c0136651f86f324bd4a3a8f3429a84928a2b9	2026-12-19
 ellipsis	docs	https://www.ellipsis.dev/docs/environments/schema.md	200	markdown-mirror	121b844c73834d4912a75a32cc30405342795d2b7e5cf18dc533350c22f01002	2026-12-08
 ellipsis	docs	https://www.ellipsis.dev/docs/permissions.md	200	markdown-mirror	b07dbc714db10e4d17ff17ecfac33e920c58f37b5571f3588526ecb6e0e2e8ca	2026-12-19
