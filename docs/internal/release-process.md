@@ -89,7 +89,7 @@ Verified npm versions are reused. If an older release needs a missing package an
 
 If candidate validation or attestation fails, no GitHub release is published. Re-run the failed job against the staged candidate while its Actions artifact is available. If publication stops after an upload, the release stays a draft. Re-run **Publish the verified release** against the same signed candidate. It compares existing draft assets and uploads missing files. It stops if any existing file has a different digest. Check the failing file and the retained candidate before touching a draft. Published releases keep their original files.
 
-See [npm provenance verification](https://docs.npmjs.com/viewing-package-provenance/) and the [npm verifier implementation](https://github.com/npm/cli/blob/v11.5.1/lib/utils/verify-signatures.js).
+See [npm provenance verification](https://docs.npmjs.com/viewing-package-provenance/) and the [npm verifier implementation](https://github.com/npm/cli/blob/v11.21.3/lib/utils/verify-signatures.js).
 
 ### npm dist-tags
 
