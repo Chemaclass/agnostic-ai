@@ -381,40 +381,37 @@ jobs:
   npm:
     name: npm
     needs: [publish, recovery]
-    if: ${{ !cancelled() && (needs.publish.result == 'success' || (needs.recovery.result == 'success' && inputs.channel == 'npm')) }}
+    if: ${{ !cancelled() && github.repository == 'Chemaclass/agnostic-ai' && (needs.publish.result == 'success' || (needs.recovery.result == 'success' && inputs.channel == 'npm')) }}
     concurrency:
       group: npm-release-${{ github.repository }}
       queue: max
     runs-on: ubuntu-latest
-    # id-token lets npm mint the short-lived OIDC token that a provenance
-    # attestation is signed against. It works alongside the existing token
-    # auth; trusted publishing is a separate, owner-side change (#937).
+    # Trusted publishing: id-token lets npm exchange this workflow's OIDC
+    # identity for short-lived publish rights, so no NPM_TOKEN secret exists.
+    # Each of the seven packages must name Chemaclass/agnostic-ai and
+    # release.yml as its trusted publisher, allowing publish and dist-tag.
     permissions:
       contents: read
       id-token: write
       # Read the build provenance each archive must carry before it is packed.
       attestations: read
-    env:
-      NPM_TOKEN_CONFIGURED: ${{ secrets.NPM_TOKEN != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
+      # No registry-url: setup-node would write an .npmrc carrying a
+      # placeholder NODE_AUTH_TOKEN, which forces token auth and blocks the
+      # OIDC exchange trusted publishing relies on.
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '26'
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Verify and install the npm publishing toolchain
-        if: env.NPM_TOKEN_CONFIGURED == 'true'
         run: bash scripts/npm-toolchain.sh
 
-      # Both steps run without NPM_TOKEN too. A fork then proves the generator
-      # still works, which is the part of this job nothing else exercises.
-      #
       # Collecting the binaries is also the gate on the release being
       # complete: the script downloads all six archives, verifies them against
       # checksums.txt and the provenance this workflow signed for the tag, and
@@ -433,14 +430,9 @@ jobs:
             --version "${GITHUB_REF_NAME#v}"
           cat npm/package.json
 
+      # No token: npm authenticates via GitHub OIDC (trusted publishing).
       - name: Publish
         id: publish
-        # Skipped until NPM_TOKEN exists, so a release never fails over it.
-        # setup-node replaces an empty NODE_AUTH_TOKEN with a placeholder, so
-        # test the secret-presence flag captured before setup instead.
-        if: env.NPM_TOKEN_CONFIGURED == 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: scripts/npm-publish.sh "${GITHUB_REF_NAME#v}"
 
       - name: Report npm status
@@ -448,16 +440,13 @@ jobs:
         env:
           PUBLISH_STATE: ${{ steps.publish.outputs.state }}
         run: |
-          case "$NPM_TOKEN_CONFIGURED:$PUBLISH_STATE" in
-            false:*) message="skipped. Configure NPM_TOKEN to publish." ;;
-            true:verified) message="verified. All seven packages and their provenance are available." ;;
-            true:superseded) message="verified for $GITHUB_REF_NAME. A newer version keeps its distribution tag." ;;
+          case "$PUBLISH_STATE" in
+            verified) message="verified. All seven packages and their provenance are available." ;;
+            superseded) message="verified for $GITHUB_REF_NAME. A newer version keeps its distribution tag." ;;
             *) message="failed. Inspect the job and resume npm for $GITHUB_REF_NAME." ;;
           esac
           echo "npm: $message" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$NPM_TOKEN_CONFIGURED" = true ]; then
-            [ "$PUBLISH_STATE" = verified ] || [ "$PUBLISH_STATE" = superseded ]
-          fi
+          [ "$PUBLISH_STATE" = verified ] || [ "$PUBLISH_STATE" = superseded ]
 
   distribution:
     name: Homebrew availability
