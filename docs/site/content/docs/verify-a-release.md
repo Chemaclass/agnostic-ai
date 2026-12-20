@@ -89,7 +89,7 @@ npm audit signatures
 - The release workflow also checks the signing identity, this repository's workflow at the version tag, the signed source commit, and tarball integrity. It rejects missing or invalid build records, even for published versions.
 - These prove origin and integrity, not absence of defects.
 
-From a checkout of the release tag, using the release's npm CLI version (11.5.1), check any one package without installing or running it:
+From a checkout of the release tag, using the release's npm CLI version (11.21.3), check any one package without installing or running it:
 
 ```bash
 . scripts/npm-publish.sh
