@@ -43,7 +43,7 @@ safe retry, then watch the manual run to completion.
 | Install scripts | `scripts/install.sh`, `scripts/install.ps1`, served raw from `main`. No release step: they resolve the latest tag at runtime |
 | Scoop | manifest pushed to `Chemaclass/scoop-bucket` (`SCOOP_BUCKET_TOKEN`) |
 | winget | manifest branch in `Chemaclass/winget-pkgs`, PR opened against `microsoft/winget-pkgs` (`WINGET_TOKEN`) |
-| npm | seven packages: `agnostic-ai` plus one `@agnostic-ai/<os>-<cpu>` per platform, all at the tag version (`NPM_TOKEN`). The scoped packages belong to the project's npm organization |
+| npm | seven packages: `agnostic-ai` plus one `@agnostic-ai/<os>-<cpu>` per platform, all at the tag version, via npm trusted publishing (OIDC). The scoped packages belong to the project's npm organization |
 
 ### One-time setup per channel
 
@@ -55,7 +55,7 @@ GoReleaser prepares the manifests. Once the release is public, each channel job 
 - **Scoop**: create the public repo `Chemaclass/scoop-bucket` with a `main` branch, then add a `SCOOP_BUCKET_TOKEN` repo secret (PAT with `contents: write` on that repo). Users: `scoop bucket add chemaclass https://github.com/Chemaclass/scoop-bucket`.
 - **winget**: fork `microsoft/winget-pkgs` to `Chemaclass/winget-pkgs`, then add `WINGET_TOKEN` (PAT with `contents: write` on the fork and `pull_requests: write` upstream). Microsoft reviews each PR, so a new version lands in `winget search` hours to days after the GitHub release.
 - **macOS companion signing**: add `COMPANION_SIGNING_P12`, the project certificate. Without it the signing job fails, which stops a stable release; a prerelease ships without companion files. [macOS companion signing](companion-signing.md) explains how to make, store, rotate and check it.
-- **npm**: `npm/` holds the parent package. Add `NPM_TOKEN` (automation token). The token must publish `agnostic-ai` and create packages in the `agnostic-ai` npm organization. Create that organization before the first release with platform packages.
+- **npm**: `npm/` holds the parent package. There is no npm token: each of the seven packages (`agnostic-ai` plus the six `@agnostic-ai/<os>-<cpu>` platform packages) names `Chemaclass/agnostic-ai` and the `release.yml` workflow as its trusted publisher on npmjs.com, allowing both publish and dist-tag, and the workflow exchanges its OIDC identity for short-lived publish rights. Create the `agnostic-ai` npm organization before the first release with platform packages.
 
 ### npm publish order
 
