@@ -82,6 +82,8 @@ On macOS and Linux, the Companion withholds the resume command when the chat fol
 
 It works from Claude Code, Codex, and Cursor's terminal agent (`cursor-agent`). A Cursor editor chat is refused.
 
+From Claude Code, a new Claude Code conversation gets the session's own `CLAUDE_CONFIG_DIR`, or none when the session has none, so it opens in the same account, such as a second one. The new tab's shell settings do not change that.
+
 {% <details summary="Which sessions can start one"> %}
 
 | Your session runs in | The new conversation opens in |
@@ -180,6 +182,6 @@ Write the release notes for the parser change.
 <details>
 <summary>How the brief reaches the new tab</summary>
 
-The brief never becomes part of a shell or AppleScript string. The command saves it to a one-time file in agnostic-ai's own settings folder (`conversation-briefs/`, readable by you only, under a random name). The new tab runs a fixed line, `cd '<folder>' && '<agnostic-ai>' conversations run <id>`. That reads the brief, finds the tool, removes the file, and starts the tool with the brief as its one argument. Running the line a second time starts nothing. When the tool is missing from that tab's `PATH`, the brief is kept, so the line works once the tool is there. A brief no tab ran is removed after a day.
+The brief never becomes part of a shell or AppleScript string. The command saves it to a one-time file in agnostic-ai's own settings folder (`conversation-briefs/`, readable by you only, under a random name). The new tab runs a fixed line, `cd '<folder>' && '<agnostic-ai>' conversations run <id>`. That reads the brief, finds the tool, removes the file, and starts the tool with the brief as its one argument. From Claude Code, the file also holds the session's `CLAUDE_CONFIG_DIR`, which the new Claude Code conversation alone receives. Running the line a second time starts nothing. When the tool is missing from that tab's `PATH`, the brief is kept, so the line works once the tool is there. A brief no tab ran is removed after a day.
 
 </details>

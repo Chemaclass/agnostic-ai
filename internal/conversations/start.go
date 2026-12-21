@@ -54,6 +54,10 @@ func DefaultBriefsDir() string {
 type storedBrief struct {
 	Tool   Tool   `json:"tool"`
 	Prompt string `json:"prompt"`
+	// ClaudeConfigDir is the CLAUDE_CONFIG_DIR a Claude Code child of a
+	// Claude Code parent runs with, the parent's own: a folder, or "" for
+	// none. Nil keeps the tab's own.
+	ClaudeConfigDir *string `json:"claudeConfigDir,omitempty"`
 }
 
 // Starter starts a conversation linked to the one it runs in, in a new
@@ -140,11 +144,15 @@ func (s Starter) Start(ctx context.Context, req StartRequest) (StartReply, error
 	if !ok {
 		return StartReply{}, fmt.Errorf("a conversation cannot start in %s", tool)
 	}
+	configDir, err := s.parentClaudeConfigDir(parent, tool)
+	if err != nil {
+		return StartReply{}, err
+	}
 	if _, err := s.LookPath(command); err != nil {
 		return StartReply{}, fmt.Errorf("%s is not installed: no %s command on PATH", tool.Label(), command)
 	}
 	s.sweepBriefs()
-	id, err := s.writeBrief(storedBrief{Tool: tool, Prompt: linkLine(parent) + "\n\n" + brief})
+	id, err := s.writeBrief(storedBrief{Tool: tool, Prompt: linkLine(parent) + "\n\n" + brief, ClaudeConfigDir: configDir})
 	if err != nil {
 		return StartReply{}, fmt.Errorf("could not save the brief: %w", err)
 	}
@@ -166,6 +174,28 @@ func (s Starter) Start(ctx context.Context, req StartRequest) (StartReply, error
 		Tool:    tool,
 		Message: fmt.Sprintf("Started %s in %s%s, linked to %s:%s.", tool.Label(), where, in, parent.Tool, parent.ID),
 	}, nil
+}
+
+// parentClaudeConfigDir is the CLAUDE_CONFIG_DIR a Claude Code child of
+// a Claude Code parent runs with: the parent's, which this command
+// inherits, as written, or "" for none. A new tab's shell starts
+// without the parent's environment, so the child would open in another
+// account. A relative folder is the one the parent's session file was
+// just found in, from this command's folder. Other parents and children
+// keep the tab's own.
+func (s Starter) parentClaudeConfigDir(parent Ref, tool Tool) (*string, error) {
+	if parent.Tool != ToolClaude || tool != ToolClaude {
+		return nil, nil
+	}
+	dir := s.Getenv(claudeConfigVariable)
+	if dir != "" && !filepath.IsAbs(dir) {
+		absolute, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, fmt.Errorf("could not find the folder %s %q names: %w", claudeConfigVariable, dir, err)
+		}
+		dir = absolute
+	}
+	return &dir, nil
 }
 
 func notOpened(opened tabOpening, line string) error {
@@ -324,6 +354,9 @@ func (r BriefRunner) Run(id string) error {
 	if !ok || !strings.HasPrefix(brief.Prompt, linkWord) {
 		return errors.New("the brief names no tool this version starts")
 	}
+	if dir := brief.ClaudeConfigDir; dir != nil && (brief.Tool != ToolClaude || strings.ContainsRune(*dir, 0) || (*dir != "" && !filepath.IsAbs(*dir))) {
+		return fmt.Errorf("the brief %s names a Claude Code config folder this version does not start in", path)
+	}
 	found, err := r.LookPath(command)
 	if err != nil {
 		return fmt.Errorf("%s is not installed: no %s command on PATH; the brief is kept for a day", brief.Tool.Label(), command)
@@ -331,7 +364,11 @@ func (r BriefRunner) Run(id string) error {
 	if err := os.Remove(path); err != nil {
 		return err
 	}
-	return r.Exec(found, []string{command, brief.Prompt}, r.Environ())
+	environ := r.Environ()
+	if brief.ClaudeConfigDir != nil {
+		environ = withClaudeConfigDir(environ, *brief.ClaudeConfigDir)
+	}
+	return r.Exec(found, []string{command, brief.Prompt}, environ)
 }
 
 // readBriefFile reads the brief at path. It refuses a link, a file of

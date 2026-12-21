@@ -128,15 +128,25 @@ func listClaudeJobs(ctx context.Context, locate func() (string, error), runComma
 // CLAUDE_CONFIG_DIR for the default folder <home>/.claude, and with it
 // set to configDir for any other.
 func claudeEnviron(environ []string, home, configDir string) []string {
-	if configDir == "" {
+	switch {
+	case configDir == "":
 		return environ
+	case defaultClaudeDir(home, configDir):
+		return withClaudeConfigDir(environ, "")
+	default:
+		return withClaudeConfigDir(environ, configDir)
 	}
+}
+
+// withClaudeConfigDir is environ with CLAUDE_CONFIG_DIR set to dir, or
+// without it for "".
+func withClaudeConfigDir(environ []string, dir string) []string {
 	prefix := claudeConfigVariable + "="
 	kept := slices.DeleteFunc(slices.Clone(environ), func(entry string) bool { return strings.HasPrefix(entry, prefix) })
-	if defaultClaudeDir(home, configDir) {
+	if dir == "" {
 		return kept
 	}
-	return append(kept, prefix+configDir)
+	return append(kept, prefix+dir)
 }
 
 // runClaudeCommand runs a command in environ with the launch timeout and
