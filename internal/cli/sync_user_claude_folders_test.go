@@ -368,7 +368,7 @@ func TestExplainUser_NamesEveryClaudeFolder(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if missing := slices.DeleteFunc(paths, func(path string) bool { return strings.Contains(out.String(), path) }); len(missing) > 0 {
+	if missing := slices.DeleteFunc(paths, func(path string) bool { return strings.Contains(out.String(), filepath.ToSlash(path)) }); len(missing) > 0 {
 		t.Errorf("explain leaves out %v:\n%s", missing, out.String())
 	}
 }
