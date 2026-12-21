@@ -20,7 +20,7 @@ func toolRunnable(goos, path string) error {
 	case "darwin", "linux":
 		return nil
 	case "windows":
-		if ext := filepath.Ext(path); strings.EqualFold(ext, ".exe") || strings.EqualFold(ext, ".com") {
+		if strings.EqualFold(filepath.Ext(path), ".exe") {
 			return nil
 		}
 		return fmt.Errorf("%s is not a .exe, and Windows cannot pass the brief safely to a script such as a .cmd shim; put a native .exe of the tool first on PATH, then try again", path)

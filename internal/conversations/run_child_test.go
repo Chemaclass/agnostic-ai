@@ -13,24 +13,11 @@ import (
 	"testing"
 )
 
-const childVariable = "AGNOSTIC_AI_TEST_CHILD"
-
-func TestRunChild_Helper(t *testing.T) {
-	out := os.Getenv(childVariable)
-	if out == "" {
-		t.Skip("runs only as a child of TestRunChild")
-	}
-	if err := os.WriteFile(out, []byte(os.Args[len(os.Args)-1]), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	os.Exit(7)
-}
-
 func TestRunChild_PassesTheBriefAsOneArgumentAndReturnsTheExitCode(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "argument")
 	brief := "Continues claude:" + idParent + "\n\nSay \"hi\" & echo 100% of %PATH% ^ | > x"
 
-	err := runChild(os.Args[0], []string{"codex", "-test.run=^TestRunChild_Helper$", "--", brief}, append(os.Environ(), childVariable+"="+out))
+	err := runChild(os.Args[0], []string{"codex", brief}, append(os.Environ(), childVariable+"="+out))
 
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 7 || errors.Is(err, errToolNotStarted) {
