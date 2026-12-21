@@ -148,8 +148,8 @@ func TestEditorTarget_GivesAJetBrainsIDEOnlyAFolderItHasOpen(t *testing.T) {
 		delay               time.Duration
 		err                 error
 	}{
-		"its project is open":     {app: "PhpStorm", folder: "/work/app/sub", target: "/work/app"},
-		"no project holds it":     {app: "PhpStorm", folder: "/work/other", err: ErrNoProjectWindow},
+		"its project is open":     {app: "/Users/me/Applications/PhpStorm.app", folder: "/work/app/sub", target: "/work/app"},
+		"no project holds it":     {app: "/Users/me/Applications/PhpStorm.app", folder: "/work/other", err: ErrNoProjectWindow},
 		"another editor opens it": {app: "Cursor", folder: "/work/other", target: "/work/other", delay: editorOpenDelay},
 	} {
 		target, delay, err := editorTarget(host, tc.app, tc.folder, "/home/me")
@@ -169,15 +169,16 @@ func TestOpenFolder_HandsAJetBrainsIDEOnlyAProjectItHasOpen(t *testing.T) {
 		},
 	}
 
-	opened := launcher.OpenFolder(context.Background(), "PhpStorm", "/work/app/sub")
+	bundle := "/Users/me/Applications/PhpStorm.app"
+	opened := launcher.OpenFolder(context.Background(), bundle, "/work/app/sub")
 	shown := strings.Join(calls, "; ")
 	calls = nil
-	unknown := launcher.OpenFolder(context.Background(), "PhpStorm", "/work/other")
+	unknown := launcher.OpenFolder(context.Background(), bundle, "/work/other")
 
-	if opened != nil || shown != "open -a PhpStorm /work/app" {
+	if opened != nil || shown != "open -a "+bundle+" /work/app" {
 		t.Errorf("an open project: %v, calls %q", opened, shown)
 	}
-	if !errors.Is(unknown, ErrNoProjectWindow) || strings.Join(calls, "; ") != "open -a PhpStorm" {
+	if !errors.Is(unknown, ErrNoProjectWindow) || strings.Join(calls, "; ") != "open -a "+bundle {
 		t.Errorf("no open project: %v, calls %q; want only the app brought forward", unknown, strings.Join(calls, "; "))
 	}
 }

@@ -18,9 +18,10 @@ type Launcher interface {
 	OpenLink(ctx context.Context, link string) error
 	// OpenFolder opens folder in an editor app, which brings the window
 	// that already holds it to the front, and returns once it had a
-	// moment to get there.
+	// moment to get there. app is the editor's name, or for a JetBrains
+	// IDE the path of the bundle that runs it.
 	OpenFolder(ctx context.Context, app, folder string) error
-	// ActivateApp brings an app to the front.
+	// ActivateApp brings an app, by name or bundle path, to the front.
 	ActivateApp(ctx context.Context, app string) error
 	// RunInNewTerminal opens a Terminal window that runs command.
 	RunInNewTerminal(ctx context.Context, command string) error
@@ -115,6 +116,8 @@ type Host struct {
 	WezTermPath  func() (string, error)
 	Processes    func() ([]Process, error)
 	Environments func([]int) (map[int][]string, error)
+	// EditorFolder finds the folder of the window of app, an editor's
+	// name or a JetBrains IDE's bundle path, that holds folder.
 	EditorFolder func(app, folder, home string) (string, bool)
 	WebLink      func(string) bool
 }

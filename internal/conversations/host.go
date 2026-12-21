@@ -80,6 +80,13 @@ type terminalHost struct {
 	TTY string `json:"tty"`
 	// tmuxServer is the pid of the tmux server when App is "tmux".
 	tmuxServer int
+	// bundle is the path of the JetBrains IDE bundle that runs the
+	// terminal: the copy whose list names its open projects, and the
+	// one to bring forward when another version is installed.
+	bundle string
+	// ide is the pid of that IDE, which must still run for its list to
+	// name open projects.
+	ide int
 }
 
 const maxAncestors = 12
@@ -105,6 +112,10 @@ func hostOf(table []ProcessInfo, pid int) (host terminalHost, ok bool) {
 		}
 		if app, ok := terminal.BundleApp(parent.Command); ok {
 			host.App = app
+			if terminal.JetBrainsIDE(app) {
+				host.bundle, _ = terminal.BundlePath(parent.Command)
+				host.ide = parent.PID
+			}
 			return host, true
 		}
 		if app, ok := terminal.ProgramApp(parent.Command); ok {

@@ -73,7 +73,7 @@ func TestHostOf_FindsTheAppAndTheTTY(t *testing.T) {
 		{PID: 801, PPID: 800, Stat: "Ss", TTY: "/dev/ttys021", Started: "Tue Nov 10 10:00:00 2026", Command: "/bin/zsh"},
 		{PID: 802, PPID: 801, Stat: "S+", TTY: "/dev/ttys021", Command: "claude"},
 	}
-	if host, ok := hostOf(append(table, phpstorm...), 802); !ok || host != (terminalHost{App: "PhpStorm", TTY: "/dev/ttys021"}) {
+	if host, ok := hostOf(append(table, phpstorm...), 802); !ok || host != (terminalHost{App: "PhpStorm", TTY: "/dev/ttys021", bundle: "/Applications/PhpStorm.app", ide: 800}) {
 		t.Errorf("a JetBrains IDE's terminal: %+v, %v", host, ok)
 	}
 	iterm := []ProcessInfo{
@@ -866,7 +866,13 @@ func TestOpen_FocusesTheExactTabOrSaysWhy(t *testing.T) {
 	at := func(host terminalHost) Conversation {
 		return Conversation{Tool: ToolClaude, Folder: "/tmp/app", Open: Route{Kind: RouteFocus, Command: "claude --resume x"}, process: &liveProcess{PID: 42}, placed: &placement{process: liveProcess{PID: 42}, host: host}}
 	}
-	alive := fakeProcesses{alive: map[int]bool{42: true}}
+	alive := fakeProcesses{alive: map[int]bool{42: true, 77: true}}
+	phpstorm := terminalHost{App: "PhpStorm", TTY: "/dev/ttys020", bundle: "/Users/me/Applications/PhpStorm.app", ide: 77}
+	phpstormWith := func(bundle string, ide int) terminalHost {
+		host := phpstorm
+		host.bundle, host.ide = bundle, ide
+		return host
+	}
 	for name, tc := range map[string]struct {
 		conversation Conversation
 		launcher     fakeLauncher
@@ -944,15 +950,30 @@ func TestOpen_FocusesTheExactTabOrSaysWhy(t *testing.T) {
 			calls:        "folder Cursor /tmp/app",
 		},
 		"JetBrains IDE's terminal": {
-			conversation: at(terminalHost{App: "PhpStorm", TTY: "/dev/ttys020"}),
+			conversation: at(phpstorm),
 			reply:        OpenReply{Message: "Brought its PhpStorm window to the front, but the terminal inside it cannot be selected from outside. It runs on ttys020 (process 42)."},
-			calls:        "folder PhpStorm /tmp/app",
+			calls:        "folder /Users/me/Applications/PhpStorm.app /tmp/app",
 		},
 		"JetBrains IDE without that project open": {
-			conversation: at(terminalHost{App: "PhpStorm", TTY: "/dev/ttys020"}),
+			conversation: at(phpstorm),
 			launcher:     fakeLauncher{folderErr: terminal.ErrNoProjectWindow},
 			reply:        OpenReply{Message: "Brought PhpStorm to the front, but could not tell which of its windows runs it. It runs on ttys020 (process 42)."},
-			calls:        "folder PhpStorm /tmp/app",
+			calls:        "folder /Users/me/Applications/PhpStorm.app /tmp/app",
+		},
+		"JetBrains IDE whose bundle is unknown": {
+			conversation: at(phpstormWith("", 77)),
+			reply:        OpenReply{Message: "Brought PhpStorm to the front, but could not tell which of its windows runs it. It runs on ttys020 (process 42)."},
+			calls:        "activate PhpStorm",
+		},
+		"JetBrains IDE started by a relative path": {
+			conversation: at(phpstormWith("Applications/PhpStorm.app", 77)),
+			reply:        OpenReply{Message: "Brought PhpStorm to the front, but could not tell which of its windows runs it. It runs on ttys020 (process 42)."},
+			calls:        "activate PhpStorm",
+		},
+		"JetBrains IDE that quit since the scan": {
+			conversation: at(phpstormWith("/Users/me/Applications/PhpStorm.app", 78)),
+			reply:        OpenReply{Message: "Brought PhpStorm to the front, but could not tell which of its windows runs it. It runs on ttys020 (process 42)."},
+			calls:        "activate PhpStorm",
 		},
 		"Warp": {
 			conversation: at(terminalHost{App: "Warp", TTY: "/dev/ttys021"}),

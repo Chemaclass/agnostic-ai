@@ -292,12 +292,13 @@ func TestOpenTeammatePane_ATmuxClientInAJetBrainsIDEBringsForwardItsOwnWindow(t 
 	processes := swarmTable(t, true)
 	processes.table[2].Command = "/Applications/PhpStorm.app/Contents/MacOS/phpstorm"
 	processes.cwds = map[int]string{31000: "/work/campaign"}
+	processes.alive = map[int]bool{22657: true}
 	launcher := &fakeLauncher{tmuxClient: 31000}
 	lead := Conversation{Tool: ToolClaude, ID: swarmLead, Folder: "/work/core"}
 
 	openTeammatePane(context.Background(), lead, "echo@session-0d2fda98", processes, launcher)
 
-	want := []string{"tmux 19211 /dev/ttys006", "folder PhpStorm /work/campaign"}
+	want := []string{"tmux 19211 /dev/ttys006", "folder /Applications/PhpStorm.app /work/campaign"}
 	if !slices.Equal(launcher.calls, want) {
 		t.Errorf("calls = %v, want %v", launcher.calls, want)
 	}

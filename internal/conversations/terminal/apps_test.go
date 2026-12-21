@@ -1,6 +1,9 @@
 package terminal
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 var (
 	tabApps        = appTestValues(func(a app) (bool, bool) { ok := a.supportsTabs(); return ok, ok })
@@ -75,13 +78,23 @@ func TestBundleApp_NamesEachJetBrainsIDEByItsFullBundleName(t *testing.T) {
 			t.Errorf("BundleApp(%q) = %q, %v, want %q", command, name, ok, want)
 			continue
 		}
+		bundle, found := BundlePath(command)
+		if wantBundle := command[:strings.Index(command, ".app/")+len(".app")]; found != ok || (ok && bundle != wantBundle) {
+			t.Errorf("BundlePath(%q) = %q, %v, want %q", command, bundle, found, wantBundle)
+		}
 		if want == "" || want == "VS Code" {
 			continue
 		}
 		editor, isEditor := EditorName(name)
-		if !isEditor || editor != name || !JetBrainsIDE(editor) || lookupApp(name).supportsTabs() {
-			t.Errorf("%s: editor %q (%v), JetBrains %v, tabs %v", name, editor, isEditor, JetBrainsIDE(editor), lookupApp(name).supportsTabs())
+		if !isEditor || editor != name || !JetBrainsIDE(editor) || !JetBrainsIDE(bundle) || lookupApp(name).supportsTabs() {
+			t.Errorf("%s: editor %q (%v), JetBrains %v by name, %v by bundle, tabs %v", name, editor, isEditor, JetBrainsIDE(editor), JetBrainsIDE(bundle), lookupApp(name).supportsTabs())
 		}
+	}
+	if bundle, ok := BundlePath("/Users/me/Library/Application Support/iTerm2/iTermServer-3.5.4"); ok {
+		t.Errorf("iTerm's server helper is no bundle: %q", bundle)
+	}
+	if JetBrainsIDE("/Applications/Visual Studio Code.app") || JetBrainsIDE("Apps/PhpStorm.app") {
+		t.Error("a JetBrains bundle is an absolute path to a JetBrains IDE's bundle")
 	}
 	if JetBrainsIDE("Visual Studio Code") {
 		t.Error("VS Code is not a JetBrains IDE")

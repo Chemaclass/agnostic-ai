@@ -1598,28 +1598,13 @@ func TestEnclosingWindowFolder_PrefersTheEditorWindowAroundTheFolder(t *testing.
 	}
 }
 
-// withJetBrainsProcesses makes the running processes the given
-// commands, so a test never reads the IDEs running on the machine.
-func withJetBrainsProcesses(t *testing.T, commands ...string) {
-	t.Helper()
-	kept := jetBrainsProcessTable
-	jetBrainsProcessTable = func() ([]ProcessInfo, error) {
-		table := make([]ProcessInfo, len(commands))
-		for i, command := range commands {
-			table[i] = ProcessInfo{PID: 100 + i, PPID: 1, Command: command}
-		}
-		return table, nil
-	}
-	t.Cleanup(func() { jetBrainsProcessTable = kept })
-}
-
 func TestEditorFolder_OpensTheOneOpenJetBrainsProjectThatHoldsTheFolder(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("a JetBrains IDE's open projects are read on macOS")
 	}
 	home := t.TempDir()
-	withJetBrainsProcesses(t, filepath.Join(home, "Applications", "PhpStorm.app", "Contents", "MacOS", "phpstorm"))
-	write(t, filepath.Join(home, "Applications", "PhpStorm.app", "Contents", "Resources", "product-info.json"), `{"name":"PhpStorm","productVendor":"JetBrains","dataDirectoryName":"PhpStorm2026.3"}`)
+	bundle := filepath.Join(home, "Applications", "PhpStorm.app")
+	write(t, filepath.Join(bundle, "Contents", "Resources", "product-info.json"), `{"name":"PhpStorm","productVendor":"JetBrains","dataDirectoryName":"PhpStorm2026.3"}`)
 	write(t, filepath.Join(home, "Library", "Application Support", "JetBrains", "PhpStorm2026.3", "options", "recentProjects.xml"), `<application>
   <component name="RecentProjectsManager">
     <option name="additionalInfo">
@@ -1647,11 +1632,14 @@ func TestEditorFolder_OpensTheOneOpenJetBrainsProjectThatHoldsTheFolder(t *testi
 		filepath.Join(code, "mono", "api", "v1"): "",
 		filepath.Join(code, "macro"):             "",
 	} {
-		if actual, open := LauncherHost().EditorFolder("PhpStorm", folder, home); actual != want || open != (want != "") {
+		if actual, open := LauncherHost().EditorFolder(bundle, folder, home); actual != want || open != (want != "") {
 			t.Errorf("EditorFolder(PhpStorm, %q) = %q, %v, want %q", folder, actual, open, want)
 		}
 	}
-	if actual, open := editorFolder("GoLand", filepath.Join(code, "app"), home); open {
+	if actual, open := editorFolder("PhpStorm", filepath.Join(code, "app"), home); open {
+		t.Errorf("a name alone names no bundle, so no list: %q", actual)
+	}
+	if actual, open := editorFolder(filepath.Join(home, "Applications", "GoLand.app"), filepath.Join(code, "app"), home); open {
 		t.Errorf("another IDE's open projects are its own: %q", actual)
 	}
 	if actual, open := editorFolder("Visual Studio Code", filepath.Join(code, "app"), home); open {
@@ -1659,14 +1647,13 @@ func TestEditorFolder_OpensTheOneOpenJetBrainsProjectThatHoldsTheFolder(t *testi
 	}
 }
 
-func TestJetBrainsOpenProjects_ReadsTheListOfTheCopyThatRuns(t *testing.T) {
+func TestJetBrainsOpenProjects_ReadsTheListOfTheBundleThatRunsIt(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("a JetBrains IDE's open projects are read on macOS")
 	}
 	home := t.TempDir()
 	toolbox := filepath.Join(home, "Library", "Application Support", "JetBrains", "Toolbox", "apps", "GoLand.app")
 	installed := filepath.Join(home, "Applications", "GoLand.app")
-	process := func(bundle string) string { return filepath.Join(bundle, "Contents", "MacOS", "goland") }
 	product := func(bundle, json string) {
 		write(t, filepath.Join(bundle, "Contents", "Resources", "product-info.json"), json)
 	}
@@ -1680,21 +1667,17 @@ func TestJetBrainsOpenProjects_ReadsTheListOfTheCopyThatRuns(t *testing.T) {
 	product(toolbox, `{"dataDirectoryName":"GoLand2026.3"}`)
 	product(installed, `{"productVendor":"JetBrains","dataDirectoryName":"GoLand2026.2"}`)
 
-	withJetBrainsProcesses(t, process(toolbox), filepath.Join(toolbox, "Contents", "bin", "fsnotifier"))
-	if projects := jetBrainsOpenProjects("GoLand", home); !slices.Equal(projects, []string{filepath.Join(home, "go", "new")}) {
-		t.Errorf("the running copy, outside both Applications folders, vendor JetBrains by default: %v", projects)
+	if projects := jetBrainsOpenProjects(toolbox, home); !slices.Equal(projects, []string{filepath.Join(home, "go", "new")}) {
+		t.Errorf("a copy outside both Applications folders, vendor JetBrains by default: %v", projects)
 	}
-	withJetBrainsProcesses(t, process(toolbox), process(installed))
-	if projects := jetBrainsOpenProjects("GoLand", home); projects != nil {
-		t.Errorf("two copies run, either may hold the window: %v", projects)
+	if projects := jetBrainsOpenProjects(installed, home); !slices.Equal(projects, []string{filepath.Join(home, "go", "old")}) {
+		t.Errorf("each copy keeps its own list: %v", projects)
 	}
-	withJetBrainsProcesses(t)
 	if projects := jetBrainsOpenProjects("GoLand", home); projects != nil {
-		t.Errorf("no copy runs: %v", projects)
+		t.Errorf("a name names no bundle: %v", projects)
 	}
 	product(installed, `{"productVendor":"x","dataDirectoryName":"../x/y"}`)
-	withJetBrainsProcesses(t, process(installed))
-	if projects := jetBrainsOpenProjects("GoLand", home); projects != nil {
+	if projects := jetBrainsOpenProjects(installed, home); projects != nil {
 		t.Errorf("a data folder that is a path is not followed: %v", projects)
 	}
 }
