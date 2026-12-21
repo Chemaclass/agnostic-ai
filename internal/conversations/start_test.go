@@ -7,9 +7,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -281,7 +283,7 @@ func TestStart_FindsTheTerminalOfACodexThreadWithoutATTY(t *testing.T) {
 	if err := os.Remove(filepath.Join(start.stores.ClaudeDir, "sessions", "98.json")); err != nil {
 		t.Fatal(err)
 	}
-	start.starter.Getenv = env(map[string]string{"CODEX_THREAD_ID": idChild, "TERM_PROGRAM": "ghostty"})
+	start.starter.Getenv = env(map[string]string{"CODEX_THREAD_ID": idChild, "TERM_PROGRAM": "ghostty", claudeConfigVariable: "/home/me/.claude-personal"})
 
 	reply, err := start.starter.Start(context.Background(), request(ToolClaude, "Write the notes"))
 
@@ -290,6 +292,10 @@ func TestStart_FindsTheTerminalOfACodexThreadWithoutATTY(t *testing.T) {
 	}
 	if reply.Parent != (Ref{Tool: ToolCodex, ID: idChild}) {
 		t.Errorf("parent = %+v", reply.Parent)
+	}
+	id := tabLine.FindStringSubmatch(start.launcher.calls[0])[1]
+	if brief := readBrief(t, filepath.Join(start.starter.BriefsDir, id+".json")); brief.ClaudeConfigDir != nil {
+		t.Errorf("a Codex parent's Claude Code child keeps the tab's own folder, but the brief carries %q", *brief.ClaudeConfigDir)
 	}
 }
 
@@ -322,6 +328,7 @@ func TestStart_SweepsBriefsLeftForADay(t *testing.T) {
 type fakeExec struct {
 	path string
 	argv []string
+	env  []string
 }
 
 func requireBriefExecution(t *testing.T) {
@@ -336,8 +343,8 @@ func runner(t *testing.T, dir string, ran *fakeExec) BriefRunner {
 	return BriefRunner{
 		BriefsDir: dir,
 		LookPath:  func(name string) (string, error) { return "/opt/bin/" + name, nil },
-		Exec: func(path string, argv, _ []string) error {
-			ran.path, ran.argv = path, argv
+		Exec: func(path string, argv, env []string) error {
+			ran.path, ran.argv, ran.env = path, argv, env
 			return nil
 		},
 		Environ: func() []string { return []string{"HOME=/home/me"} },
@@ -371,6 +378,106 @@ func TestRunBrief_StartsTheToolWithTheBriefAsOneArgumentOnce(t *testing.T) {
 	again := fakeExec{}
 	if err := runner(t, dir, &again).Run(id); err == nil || !strings.Contains(err.Error(), "already used") || again.path != "" {
 		t.Errorf("a second run: err %v exec %q", err, again.path)
+	}
+}
+
+func TestStart_CarriesTheParentsClaudeConfigFolderToAClaudeCodeChild(t *testing.T) {
+	relative, err := filepath.Abs(".claude-personal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		tool    Tool
+		value   func(home string) string
+		carried func(home string) *string
+	}{
+		"another account's folder, as written": {
+			value:   func(home string) string { return home + "/.claude-personal/" },
+			carried: func(home string) *string { return new(home + "/.claude-personal/") },
+		},
+		"no folder, so none for the child": {
+			value:   func(string) string { return "" },
+			carried: func(string) *string { return new("") },
+		},
+		"the default folder, set": {
+			value:   func(home string) string { return filepath.Join(home, ".claude") },
+			carried: func(home string) *string { return new(filepath.Join(home, ".claude")) },
+		},
+		"a relative folder, from this command's folder": {
+			value:   func(string) string { return ".claude-personal" },
+			carried: func(string) *string { return &relative },
+		},
+		"a Codex child": {
+			tool:    ToolCodex,
+			value:   func(home string) string { return filepath.Join(home, ".claude-personal") },
+			carried: func(string) *string { return nil },
+		},
+	} {
+		start := newFakeStart(t, ghosttyChain(), "claude", "codex")
+		start.starter.Getenv = env(map[string]string{claudeConfigVariable: tc.value(start.stores.Home)})
+
+		_, err := start.starter.Start(context.Background(), request(tc.tool, "Write the notes"))
+
+		if err != nil || len(start.launcher.calls) != 1 || !tabLine.MatchString(start.launcher.calls[0]) {
+			t.Fatalf("%s: err %v, calls %q; want the same fixed line", name, err, start.launcher.calls)
+		}
+		id := tabLine.FindStringSubmatch(start.launcher.calls[0])[1]
+		brief := readBrief(t, filepath.Join(start.starter.BriefsDir, id+".json"))
+		if want := tc.carried(start.stores.Home); !reflect.DeepEqual(brief.ClaudeConfigDir, want) {
+			t.Errorf("%s: the brief carries %v, want %v", name, show(brief.ClaudeConfigDir), show(want))
+		}
+	}
+}
+
+func show(value *string) string {
+	if value == nil {
+		return "nothing"
+	}
+	return strconv.Quote(*value)
+}
+
+func TestRunBrief_StartsClaudeCodeWithTheParentsConfigFolder(t *testing.T) {
+	requireBriefExecution(t)
+	inherited := []string{"HOME=/home/me", "CLAUDE_CONFIG_DIR=/home/me/.claude-work"}
+	for name, tc := range map[string]struct {
+		tool   Tool
+		folder *string
+		env    []string
+	}{
+		"the parent's folder replaces the tab's": {folder: new("/home/me/.claude-personal"), env: []string{"HOME=/home/me", "CLAUDE_CONFIG_DIR=/home/me/.claude-personal"}},
+		"a parent without one":                   {folder: new(""), env: []string{"HOME=/home/me"}},
+		"a brief without one keeps the tab's":    {env: inherited},
+		"a relative folder":                      {folder: new(".claude-personal")},
+		"a folder with a null byte":              {folder: new("/home/me/.claude\x00x")},
+		"a folder for a Codex brief":             {tool: ToolCodex, folder: new("/home/me/.claude-personal")},
+	} {
+		dir, id := t.TempDir(), "0123456789abcdef0123456789abcdef"
+		tool := tc.tool
+		if tool == "" {
+			tool = ToolClaude
+		}
+		data, err := json.Marshal(storedBrief{Tool: tool, Prompt: "Continues claude:" + idParent + "\n\nWrite the notes", ClaudeConfigDir: tc.folder})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, id+".json"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var ran fakeExec
+		run := runner(t, dir, &ran)
+		run.Environ = func() []string { return inherited }
+
+		err = run.Run(id)
+
+		if tc.env == nil {
+			if err == nil || !strings.Contains(err.Error(), id+".json") || ran.path != "" || len(briefFiles(t, dir)) != 1 {
+				t.Errorf("%s: err %v, exec %q; want it refused with the brief's path and the brief kept", name, err, ran.path)
+			}
+			continue
+		}
+		if err != nil || !slices.Equal(ran.env, tc.env) {
+			t.Errorf("%s: err %v, env %q, want %q", name, err, ran.env, tc.env)
+		}
 	}
 }
 
