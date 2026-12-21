@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -136,5 +137,49 @@ func TestRunBrief_DoesNotKeepABriefTheToolRanAndFailed(t *testing.T) {
 
 	if err := run.Run(id); !errors.Is(err, failed) || len(briefFiles(t, dir)) != 0 {
 		t.Errorf("err %v, briefs %q", err, briefFiles(t, dir))
+	}
+}
+
+func TestStart_RefusesAToolTheRunnerCannotStartBeforeWritingOrOpening(t *testing.T) {
+	for name, tc := range map[string]struct{ goos, path, want string }{
+		"a cmd shim":          {"windows", "/npm/codex.cmd", "is not a .exe"},
+		"a batch file":        {"windows", "/npm/codex.bat", "is not a .exe"},
+		"an unsupported host": {"freebsd", "/usr/bin/codex", "cannot run a brief"},
+	} {
+		start := newFakeStart(t, ghosttyChain())
+		start.starter.LookPath = func(string) (string, error) { return tc.path, nil }
+		onSystem(t, tc.goos)
+
+		_, err := start.starter.Start(context.Background(), request(ToolCodex, "Write the notes"))
+
+		if reason := toolRunnable(tc.goos, tc.path); err == nil || reason == nil || err.Error() != reason.Error() || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+		if files := briefFiles(t, start.starter.BriefsDir); len(files) != 0 || len(start.launcher.calls) != 0 {
+			t.Errorf("%s: briefs %q, calls %q", name, files, start.launcher.calls)
+		}
+		shellSystem = "darwin"
+	}
+}
+
+func TestStart_NamesThePowerShellWindowOnWindows(t *testing.T) {
+	for name, launchFails := range map[string]bool{"opened": false, "not opened": true} {
+		start := newFakeStart(t, chain("agnostic-ai", "/bin/zsh", "claude", "/bin/zsh", "/usr/bin/login", "/Applications/Ghostty.app/Contents/MacOS/ghostty"))
+		start.starter.LookPath = func(string) (string, error) { return "/bin/codex.exe", nil }
+		if launchFails {
+			start.launcher.err = errors.New("boom")
+		}
+		onSystem(t, "windows")
+
+		reply, err := start.starter.Start(context.Background(), request(ToolCodex, "Write the notes"))
+
+		said := reply.Message
+		if err != nil {
+			said = err.Error()
+		}
+		if (err != nil) != launchFails || !strings.Contains(said, "PowerShell window") || strings.Contains(said, "Terminal window") {
+			t.Errorf("%s: %q", name, said)
+		}
+		shellSystem = "darwin"
 	}
 }

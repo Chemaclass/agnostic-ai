@@ -148,8 +148,12 @@ func (s Starter) Start(ctx context.Context, req StartRequest) (StartReply, error
 	if err != nil {
 		return StartReply{}, err
 	}
-	if _, err := s.LookPath(command); err != nil {
+	found, err := s.LookPath(command)
+	if err != nil {
 		return StartReply{}, fmt.Errorf("%s is not installed: no %s command on PATH", tool.Label(), command)
+	}
+	if err := toolRunnable(shellSystem, found); err != nil {
+		return StartReply{}, err
 	}
 	s.sweepBriefs()
 	id, err := s.writeBrief(storedBrief{Tool: tool, Prompt: linkLine(parent) + "\n\n" + brief, ClaudeConfigDir: configDir})
@@ -163,7 +167,7 @@ func (s Starter) Start(ctx context.Context, req StartRequest) (StartReply, error
 	}
 	where := fmt.Sprintf("a new %s tab", opened.app)
 	if opened.window {
-		where = "a new Terminal window"
+		where = "a new " + windowName() + " window"
 	}
 	in := ""
 	if req.Folder != "" {
@@ -210,10 +214,18 @@ func notOpened(opened tabOpening, line string) error {
 	case errors.Is(opened.err, context.DeadlineExceeded):
 		return fmt.Errorf("macOS is waiting for you to allow control of %s; answer its prompt, or %s", opened.app, byHand)
 	case opened.window:
-		return fmt.Errorf("could not open a Terminal window (%v); %s", opened.err, byHand) //nolint:errorlint // opened.err can be an osascript *exec.ExitError; wrapping it would make main exit with that code
+		return fmt.Errorf("could not open a %s window (%v); %s", windowName(), opened.err, byHand) //nolint:errorlint // opened.err can be an osascript *exec.ExitError; wrapping it would make main exit with that code
 	default:
 		return fmt.Errorf("could not open a %s tab (%v); %s", opened.app, opened.err, byHand) //nolint:errorlint // opened.err can be an osascript *exec.ExitError; wrapping it would make main exit with that code
 	}
+}
+
+// windowName is what opens when no tab does.
+func windowName() string {
+	if shellSystem == "windows" {
+		return "PowerShell"
+	}
+	return "Terminal"
 }
 
 // terminalAppOf is the app that shows the terminal pid runs in: the

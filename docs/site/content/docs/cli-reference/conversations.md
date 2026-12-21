@@ -111,7 +111,7 @@ From Claude Code, a new Claude Code conversation gets the session's own `CLAUDE_
 
 The first time, macOS may ask whether the terminal that runs the command may control Terminal, Ghostty or iTerm.
 
-On Windows, the tool must be a `.exe` on `PATH`. A `.cmd` or `.bat` shim, which an npm install creates, cannot take the brief safely. The window then says so and starts nothing, and the brief is kept. Put a native `.exe` of the tool first on `PATH`, then run the line again.
+On Windows, the tool must be a `.exe` on `PATH`. A `.cmd` or `.bat` shim, which an npm install creates, cannot take the brief safely, so `conversations start` refuses it and opens nothing. Put a native `.exe` of the tool first on `PATH`. If the window's `PATH` finds a shim instead, it starts nothing and keeps the brief.
 
 #### kitty remote control
 
@@ -144,6 +144,7 @@ It exits with code 1 and starts nothing when:
 - It cannot tell which session it runs in: no Claude Code, Codex or `cursor-agent` session is among its parent processes, the nearest tool among them cannot be resolved, or the Codex or `cursor-agent` process holds several threads or chats and does not say which.
 - It runs inside the Cursor editor with no session it can name in between, such as from a Cursor editor chat: an editor chat does not run in a terminal tab.
 - The tool is not installed: its command is not on `PATH`.
+- The tool cannot take the brief: on Windows, its command is not a `.exe`; on a system other than macOS, Linux or Windows, always.
 - The brief is empty, longer than 4096 bytes, holds a null byte or text that is not UTF-8, or standard input is a terminal and no `--brief-file` was given.
 - The folder or the path of `agnostic-ai` holds a control character (C0, DEL or C1) or text that is not UTF-8, which a terminal would act on as it is typed.
 - No tab or window can be opened. The message then gives the line that starts it by hand.

@@ -23,7 +23,7 @@ func toolRunnable(goos, path string) error {
 		if ext := filepath.Ext(path); strings.EqualFold(ext, ".exe") || strings.EqualFold(ext, ".com") {
 			return nil
 		}
-		return fmt.Errorf("%s is not a .exe, and Windows cannot pass the brief safely to a script such as a .cmd shim; put a native .exe of the tool first on PATH, then run this line again", path)
+		return fmt.Errorf("%s is not a .exe, and Windows cannot pass the brief safely to a script such as a .cmd shim; put a native .exe of the tool first on PATH, then try again", path)
 	default:
 		return errors.New("this system cannot run a brief")
 	}
