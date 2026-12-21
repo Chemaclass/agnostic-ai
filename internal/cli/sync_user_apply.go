@@ -31,17 +31,15 @@ func pruneEmptyUserDirs(removals, trees []string) {
 // before anything is written. A file, or a whole skill folder, holding
 // exactly what this run writes there is adopted instead, so a lost state
 // does not strand earlier output. It returns the adopted paths.
-func preflightUserWrites(writes []userWrite, trees []string, old, next userState) ([]string, error) {
+func preflightUserWrites(writes []userWrite, trees []string, old userState, skills []string) ([]string, error) {
 	owned := map[string]bool{}
 	for _, p := range old.Files {
 		owned[p] = true
 	}
 	skillEntries := map[string]bool{}
-	for _, paths := range next.Skills {
-		for _, path := range paths {
-			if filepath.Base(path) == "SKILL.md" {
-				skillEntries[path] = true
-			}
+	for _, path := range skills {
+		if filepath.Base(path) == "SKILL.md" {
+			skillEntries[path] = true
 		}
 	}
 	planned := map[string][]byte{}

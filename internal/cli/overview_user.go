@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -216,8 +217,18 @@ func planUserWrites(home string, scope checkScope, targets []string, notes *adap
 	if err != nil {
 		return nil, err
 	}
-	writes, _, err := buildUserWrites(home, scope.source, targets, instructions, scope.bundle, old, agentFailure(false, io.Discard), io.Discard, onUnsupported, notes)
-	return writes, err
+	claudeDirs, err := listedClaudeDirs(scope.source, home, old, targets, nil)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := planUser(userPlanInput{
+		home: home, source: scope.source, targets: targets, claudeDirs: claudeDirs, intro: instructions, bundle: scope.bundle,
+		old: old, warn: io.Discard, onUnsupported: onUnsupported, platform: runtime.GOOS, notes: notes,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return plan.writes, nil
 }
 
 // userOverviewEvidenceNote states which checks ran for the user

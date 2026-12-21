@@ -205,6 +205,7 @@ func readApprovalsStatus(env runEnv, routes approvalRouteTable, warn io.Writer) 
 	if err != nil {
 		return approvalsStatusOutput{}, err
 	}
+	state = state.withCurrentClaude(userHome)
 	policy := config.ApprovalsPolicy{Home: home, UserHome: userHome, Env: getenv(config.EnvApprovals), ProjectAsk: projectAsk}
 	sourceIsAbsolute := filepath.IsAbs(userSourceHome(userHome, getenv))
 	reviewerWritten := false

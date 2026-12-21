@@ -85,6 +85,8 @@ type Config struct {
 	Memory        MemoryConfig         `yaml:"memory,omitempty"         json:"memory,omitempty"`
 	Conversations ConversationsConfig  `yaml:"conversations,omitempty" json:"conversations,omitzero"`
 	Approvals     ApprovalsConfig      `yaml:"approvals,omitempty"      json:"approvals,omitzero"`
+	// ClaudeConfigDirs holds one Claude Code config folder per account.
+	ClaudeConfigDirs ClaudeConfigDirs `yaml:"claude-config-dirs,omitempty" json:"claude-config-dirs,omitempty" jsonschema_description:"The Claude Code config folders, one per account, such as ~/.claude and ~/.claude-personal for a second account started with CLAUDE_CONFIG_DIR. Conversations lists the sessions of each, and sync --scope user writes the claude target to each. Each is an absolute path or starts with ~/. Sessions of a folder other than ~/.claude resume with CLAUDE_CONFIG_DIR set to it. Default: CLAUDE_CONFIG_DIR, or ~/.claude. The list in the local file replaces the shared one. Home config only."`
 }
 
 // VerifyConfig defines the external command that re-clears generated AI
@@ -713,7 +715,7 @@ func (c *Config) validate(root string, files []*configFile) error {
 	if _, err := c.Conversations.ShellThreshold(source); err != nil {
 		return err
 	}
-	if err := c.Conversations.CheckClaudeDirs(source); err != nil {
+	if err := c.ClaudeConfigDirs.Validate(source); err != nil {
 		return err
 	}
 	if err := c.Approvals.Validate(source); err != nil {

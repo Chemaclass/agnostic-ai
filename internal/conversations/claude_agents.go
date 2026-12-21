@@ -131,7 +131,7 @@ func claudeEnviron(environ []string, home, configDir string) []string {
 	switch {
 	case configDir == "":
 		return environ
-	case defaultClaudeDir(home, configDir):
+	case DefaultClaudeDir(home, configDir):
 		return withClaudeConfigDir(environ, "")
 	default:
 		return withClaudeConfigDir(environ, configDir)

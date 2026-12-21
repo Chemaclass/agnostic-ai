@@ -194,6 +194,7 @@ func stageUserImport(home, source, stage string, targets []string, warn io.Write
 	if err != nil {
 		return nil, err
 	}
+	state = state.withCurrentClaude(home)
 	if err := stageUserPermissions(home, stage, targets, bundle.Settings, state, warn); err != nil {
 		return nil, err
 	}

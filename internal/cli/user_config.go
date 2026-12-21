@@ -48,7 +48,8 @@ func readUserConfig(path string) (map[string]yaml.Node, error) {
 
 // loadUserTargets reads the targets the home configs select. It
 // returns nil when neither file sets targets. User scope reads only
-// targets, builtins, requires, lint, on-unsupported, models, approvals, and conversations.
+// targets, builtins, requires, lint, on-unsupported, models, approvals,
+// conversations, and claude-config-dirs.
 func loadUserTargets(source string, warn io.Writer) ([]string, error) {
 	var targets []string
 	for _, path := range userConfigPaths(source) {
@@ -63,13 +64,13 @@ func loadUserTargets(source string, warn io.Writer) ([]string, error) {
 				continue
 			}
 			// Every agnostic-ai.yaml carries version, so it is not a surprise.
-			if key != "targets" && key != "builtins" && key != "requires" && key != "lint" && key != "on-unsupported" && key != "models" && key != "approvals" && key != "conversations" && key != "version" {
+			if key != "targets" && key != "builtins" && key != "requires" && key != "lint" && key != "on-unsupported" && key != "models" && key != "approvals" && key != "conversations" && key != config.ClaudeConfigDirsKey && key != "version" {
 				ignored = append(ignored, key)
 			}
 		}
 		if len(ignored) > 0 {
 			slices.Sort(ignored)
-			if _, err := fmt.Fprintf(warn, "warning: %s: user scope reads only targets, builtins, requires, lint, on-unsupported, models, approvals, conversations, and %s; ignoring %s\n", path, projectfs.OutsideFoldersKey, strings.Join(ignored, ", ")); err != nil {
+			if _, err := fmt.Fprintf(warn, "warning: %s: user scope reads only targets, builtins, requires, lint, on-unsupported, models, approvals, conversations, claude-config-dirs, and %s; ignoring %s\n", path, projectfs.OutsideFoldersKey, strings.Join(ignored, ", ")); err != nil {
 				return nil, fmt.Errorf("write user-level config warning: %w", err)
 			}
 		}

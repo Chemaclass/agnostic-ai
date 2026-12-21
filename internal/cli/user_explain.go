@@ -43,13 +43,26 @@ func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
 	if err != nil {
 		return err
 	}
+	claudeDirs, err := loadUserClaudeDirs(scope.source, home)
+	if err != nil {
+		return err
+	}
 	contributions := []contribution{}
 	for _, target := range slices.Sorted(slices.Values(scope.targets)) {
-		found, err := userContributions(home, scope.source, target, entry, scope.bundle)
-		if err != nil {
-			return err
+		surfaces := []userTarget{userTargets[target]}
+		if target == "claude" && len(claudeDirs) > 0 {
+			surfaces = nil
+			for _, dir := range distinctClaudeDirs(claudeDirs) {
+				surfaces = append(surfaces, claudeTargetIn(home, dir))
+			}
 		}
-		contributions = append(contributions, found...)
+		for _, g := range surfaces {
+			found, err := userContributions(home, scope.source, target, g, entry, scope.bundle)
+			if err != nil {
+				return err
+			}
+			contributions = append(contributions, found...)
+		}
 	}
 	if jsonOut {
 		return emitExplainJSON(cmd, explainOutput{
@@ -78,8 +91,7 @@ func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
 
 // userContributions is where one spec lands for target under sync
 // --scope user, following the same surfaces buildUserWrites writes.
-func userContributions(home, source, target string, entry spec.Entry, b spec.Bundle) ([]contribution, error) {
-	g := userTargets[target]
+func userContributions(home, source, target string, g userTarget, entry spec.Entry, b spec.Bundle) ([]contribution, error) {
 	notes := adapters.DiscardNotes
 	if err := g.rootError(target); err != nil {
 		return nil, err

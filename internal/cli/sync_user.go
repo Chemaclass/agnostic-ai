@@ -38,8 +38,9 @@ const (
 	// settings parents sync created; version 10 records the original of
 	// each key a personal field writes, per target and key; version 11
 	// records the reviewer preset sync listed in a permissions file;
-	// version 12 records the command files each target placed.
-	userStateVersion = 12
+	// version 12 records the command files each target placed; version 13
+	// records each listed Claude Code config folder on its own.
+	userStateVersion = 13
 )
 
 type userSyncOptions struct {
@@ -180,7 +181,11 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if err != nil {
 		return err
 	}
-	if foreign := foreignUserPath(old, home, targets); foreign != "" {
+	claudeDirs, err := listedClaudeDirs(source, home, old, targets, skipBroken)
+	if err != nil {
+		return err
+	}
+	if foreign := foreignUserPath(old, home, targets, claudeDirs...); foreign != "" {
 		if foreign == old.HookPaths["openhands"] && filepath.IsAbs(foreign) {
 			return fmt.Errorf("%s: OpenHands hooks at %s are outside the current user directories. Set OH_PERSISTENCE_DIR to %s or run agnostic-ai sync --scope user --except openhands", statePath, foreign, filepath.Dir(foreign))
 		}
@@ -199,11 +204,15 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if len(o.targets) == 0 {
 		dropped = droppedUserTargets(old, configured)
 	}
-	plan, err := runUserPlan(home, source, targets, configured, dropped, instructions, bundle, old, agentFailure(explicit, warn), warn, onUnsupported, runtime.GOOS, notes)
+	plan, err := planUser(userPlanInput{
+		home: home, source: source, targets: targets, configured: configured, dropped: dropped, claudeDirs: claudeDirs,
+		intro: instructions, bundle: bundle, old: old, explicit: explicit, warn: warn, onUnsupported: onUnsupported, platform: runtime.GOOS, notes: notes,
+	})
 	if err != nil {
 		return err
 	}
 	writes, next := plan.writes, plan.next
+	recorded := plan.old
 	drops := syncDrops{Warnings: slices.Concat(userAgentWarnings, userMCPWarnings, userCommandWarnings), Notes: dropRecords(notes.PendingCoverageNotes())}
 	notes.FlushCoverageNotes()
 	if err := checkUnselectedUserAgents(writes, old, targets); err != nil {
@@ -214,28 +223,21 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 		return fmt.Errorf("marshal %s: %w", statePath, err)
 	}
 	writes = append(writes, userWrite{path: statePath, data: append(stateData, '\n'), mode: 0o644})
-	var trees []string
-	for _, target := range targets {
-		trees = append(trees, userTargets[target].trees(home)...)
-	}
-	adopted, err := preflightUserWrites(writes, trees, old, next)
+	adopted, err := preflightUserWrites(writes, plan.trees, recorded, plan.skillFiles())
 	if err != nil {
 		return err
 	}
-	removals := removedUserFiles(old.Files, next.Files, writes...)
-	// Folders a dropped target's removals leave empty go too.
-	for _, target := range dropped {
-		trees = append(trees, userTargets[target].trees(home)...)
-	}
+	removals := plan.removals()
 	run := userRun{
 		cmd: cmd, o: o, warn: warn, source: source, statePath: statePath,
-		writes: writes, removals: removals, existing: existingPaths(removals), adopted: adopted, trees: trees,
-		old: old, next: next, drops: drops, targets: len(targets), jsonWritten: &jsonWritten,
+		writes: writes, removals: removals, existing: existingPaths(removals), adopted: adopted, trees: plan.trees,
+		old: recorded, next: next, drops: drops, targets: len(targets), jsonWritten: &jsonWritten,
 		empty: len(bundle.All()) == 0 && len(bytes.TrimSpace(instructions)) == 0 && len(removals) == 0,
 	}
 	if pin, ok := cmd.Context().Value(userSyncPinKey{}).(*userSyncPin); ok {
-		pin.commands = plan.syncCommands()
-		pin.permissions = plan.syncPermissions()
+		shown := plan.display(targets)
+		pin.commands = shown.syncCommands()
+		pin.permissions = shown.syncPermissions()
 	}
 	if err := run.checkPin(cmd.Context()); err != nil {
 		return err
@@ -316,7 +318,12 @@ func resolveUserTargets(o userSyncOptions, source string, warn io.Writer) (targe
 
 	var usable []string
 	for _, target := range targets {
-		err := userTargets[target].rootError(target)
+		g := userTargets[target]
+		if target == "claude" && listsClaudeDirs(source) {
+			// The list replaces the variable, so its value does not matter.
+			g.fixedRoot = "listed"
+		}
+		err := g.rootError(target)
 		if err == nil {
 			usable = append(usable, target)
 			continue
@@ -1008,7 +1015,11 @@ func userContextBridge(base, body, key string) (path, command, script string, mo
 // replaces the config for one run, so the caller skips this then.
 func droppedUserTargets(old userState, configured []string) []string {
 	var out []string
-	for _, records := range []map[string][]string{old.Skills, old.Agents, old.Commands} {
+	records := []map[string][]string{old.Skills, old.Agents, old.Commands}
+	for _, folder := range old.ClaudeFolders {
+		records = append(records, folder.Skills, folder.Agents)
+	}
+	for _, records := range records {
 		for target := range records {
 			if !slices.Contains(configured, target) && !slices.Contains(out, target) {
 				out = append(out, target)

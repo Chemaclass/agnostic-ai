@@ -237,7 +237,7 @@ func TestSyncUser_PlannedGuardStopsRemovingAChangedSymlinkedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writes, next, err := buildUserWrites(home, source, []string{"claude"}, nil, spec.NewBundle(nil), old, nil, io.Discard, "warn", adapters.DiscardNotes)
+	writes, next, err := buildUserWrites(home, source, []string{"claude"}, nil, spec.NewBundle(nil), old, io.Discard, "warn", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

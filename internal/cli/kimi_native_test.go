@@ -323,7 +323,7 @@ func TestSyncUser_KimiPlansOneConfigWriteAndRejectsConcurrentEdit(t *testing.T) 
 	original := "# user\n[thinking]\neffort='low'\n"
 	writeFile(t, path, original)
 	bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "model", Meta: map[string]any{"model": "existing-model"}}, {Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"target": "kimi", "event": "PreToolUse", "command": "check"}}})
-	writes, _, err := buildUserWrites(home, source, []string{"kimi"}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "warn", adapters.DiscardNotes)
+	writes, _, err := buildUserWrites(home, source, []string{"kimi"}, nil, bundle, userState{Version: userStateVersion}, io.Discard, "warn", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

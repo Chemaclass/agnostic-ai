@@ -269,24 +269,31 @@ The default is `30m`. Use a nonnegative duration such as `1h30m`, or `0` to turn
 
 ### Several Claude Code accounts {#global-claude-config-dirs}
 
-If you run two Claude Code accounts on one machine, each with its own config folder, list both so the Conversations list and companion show the sessions of each:
+If you run two Claude Code accounts on one machine, each with its own config folder, list both. The Conversations list and companion then show the sessions of each, and `sync --scope user` writes the `claude` target to each:
 
 ```yaml
 # $AGNOSTIC_AI_HOME/agnostic-ai.yaml or $AGNOSTIC_AI_HOME/local/agnostic-ai.yaml
-conversations:
-  claudeConfigDirs:
-    - ~/.claude
-    - ~/.claude-personal   # started with CLAUDE_CONFIG_DIR=~/.claude-personal claude
+claude-config-dirs:
+  - ~/.claude
+  - ~/.claude-personal   # started with CLAUDE_CONFIG_DIR=~/.claude-personal claude
 ```
 
-- Each entry is an absolute path, or one that starts with `~/`. With a relative entry, `serve`, the companion and `conversations stats` print a warning that names the key, and read one folder, as without the key.
-- The list replaces `$CLAUDE_CONFIG_DIR` and `~/.claude`: only the listed folders are read. Without the key, the list reads `$CLAUDE_CONFIG_DIR`, or `~/.claude` when it is unset.
+- Each entry is an absolute path, or one that starts with `~/`. With a relative entry, `serve`, the companion and `conversations stats` print a warning that names the key, and read one folder, as without the key. `sync --scope user` stops instead.
+- The list replaces `$CLAUDE_CONFIG_DIR` and `~/.claude`: only the listed folders are read and written. Without the key, both use `$CLAUDE_CONFIG_DIR`, or `~/.claude` when it is unset.
 - With two or more folders, each Claude Code row shows its folder, such as `~/.claude-personal`.
 - A session of a folder other than `~/.claude` resumes with that folder set: `cd '/path/app' && CLAUDE_CONFIG_DIR='/Users/me/.claude-personal' claude --resume <id>`, and `claude attach <job>` likewise. On Windows, PowerShell sets the variable for that command, then gives it back its earlier value. A session of `~/.claude` keeps the plain command, which runs in the account your shell's own `CLAUDE_CONFIG_DIR` names, or `~/.claude` when it is unset.
 - A missing folder is named in the list's note, and the other folders are still read. While one is missing, no Claude Code session's [file claim](@/docs/mailbox.md#hand-off-files) is shown as stale, since a session of the missing folder may still run.
 - The local home list replaces the shared one. Restart `agnostic-ai serve` or the companion to use a new list. `agnostic-ai conversations stats` reads it too.
 
-`sync --scope user` still writes to one folder: run it once per account, as in `CLAUDE_CONFIG_DIR=~/.claude-personal agnostic-ai sync --scope user`. Cloud sessions still come from one sign-in: the one the server's own environment finds.
+How `sync --scope user` treats the listed folders:
+
+- Each folder gets the same instructions, agents, skills, hooks, settings and MCP servers. Your own content in each stays as it was. Sync creates a listed folder that does not exist.
+- MCP servers go to `~/.claude.json` for `~/.claude`, and to `.claude.json` inside any other folder. Those are the files Claude Code reads when you start the first account without `CLAUDE_CONFIG_DIR` and the others with it. If you set the variable to `~/.claude`, Claude Code reads `~/.claude/.claude.json`, which sync does not write.
+- When a folder leaves the list, the next sync removes what it wrote there and leaves the rest. This also applies when you remove the whole key: sync then writes only `$CLAUDE_CONFIG_DIR`, or `~/.claude`.
+- A file or folder that two accounts share through a link, such as one `skills/`, is written once.
+- `import --scope user claude` still reads one folder: `$CLAUDE_CONFIG_DIR`, or `~/.claude`.
+
+Cloud sessions still come from one sign-in: the one the server's own environment finds.
 
 ## MCP servers {#global-mcp-servers}
 
@@ -294,7 +301,7 @@ MCP specs in the home's `mcps/` install servers in each supported tool's user MC
 
 | Target | File | Where |
 |---|---|---|
-| claude | `~/.claude.json` (`$CLAUDE_CONFIG_DIR/.claude.json` when set) | top-level `mcpServers.<name>` |
+| claude | `~/.claude.json` (`$CLAUDE_CONFIG_DIR/.claude.json` when set), or [one file per listed account](#global-claude-config-dirs) | top-level `mcpServers.<name>` |
 | cline | `~/.cline/data/settings/cline_mcp_settings.json` (Cline CLI) | `mcpServers.<name>`, with native `disabled` and `streamableHttp` |
 | codex | `~/.codex/config.toml` | `[mcp_servers.<name>]` table |
 | codebuddy | `~/.codebuddy/.mcp.json` | `mcpServers.<name>`; [legacy precedence and native limits](@/docs/targets/codebuddy-reference.md#enable-project-mcp-output) |
@@ -342,6 +349,7 @@ OpenHands has no user MCP file sync can write. Sync prints a note that points at
 ### Configuration roots
 
 - `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `CLINE_DIR`, `QODER_CONFIG_DIR`, `KIRO_HOME`, `JUNIE_HOME`, and `KIMI_CODE_HOME` replace the matching `~/.<tool>/` folder.
+- [`claude-config-dirs`](#global-claude-config-dirs) replaces `CLAUDE_CONFIG_DIR` for sync and writes several folders.
 - `GEMINI_CLI_HOME` is the parent of `.gemini/`.
 - Everything under that folder moves together. Paths outside it, such as `~/.agents/skills/`, stay put.
 - Use absolute paths.

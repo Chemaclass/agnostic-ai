@@ -568,7 +568,7 @@ func TestConversationsStats_CommandCountsEveryClaudeConfigFolderTheHomeConfigLis
 	} {
 		t.Setenv(key, value)
 	}
-	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nconversations:\n  claudeConfigDirs: [~/.claude, ~/.claude-personal]\n")
+	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nclaude-config-dirs: [~/.claude, ~/.claude-personal]\n")
 	folder := filepath.Join(root, "shop")
 	ids := map[string]string{".claude": statsClaudeID, ".claude-personal": "22222222-2222-4222-8222-222222222222"}
 	for dir, id := range ids {

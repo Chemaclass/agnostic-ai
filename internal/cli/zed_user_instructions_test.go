@@ -213,7 +213,7 @@ func TestZedUserInstructions_StopsAfterNativeTextChanges(t *testing.T) {
 	g := userTargets["zed"]
 	path := g.path(home, g.instructions)
 	writeFile(t, path, "Personal text before planning.\n")
-	writes, next, err := buildUserWrites(home, source, []string{"zed"}, []byte("Portable marker"), spec.Bundle{}, userState{}, nil, io.Discard, "warn", adapters.DiscardNotes)
+	writes, next, err := buildUserWrites(home, source, []string{"zed"}, []byte("Portable marker"), spec.Bundle{}, userState{}, io.Discard, "warn", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestZedUserInstructions_RemovalStopsAfterNativeTextChanges(t *testing.T) {
 	original := userStart + "\nPortable text\n" + userEnd + "\n"
 	writeFile(t, path, original)
 	old := userState{Version: userStateVersion, Files: []string{path}, Sums: map[string]string{path: userSum([]byte(original))}}
-	writes, next, err := buildUserWrites(home, source, []string{"zed"}, nil, spec.Bundle{}, old, nil, io.Discard, "warn", adapters.DiscardNotes)
+	writes, next, err := buildUserWrites(home, source, []string{"zed"}, nil, spec.Bundle{}, old, io.Discard, "warn", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -182,7 +182,7 @@ func TestCodebuddy_SourceAuditMCPFirstExistingAndStaleProtection(t *testing.T) {
 				t.Fatalf("selected %s, want %s", got, native)
 			}
 			bundle := spec.Bundle{MCPs: []spec.Entry{{Kind: spec.KindMCP, Name: "docs", Path: "mcps/docs.yaml", Meta: map[string]any{"command": "docs-mcp"}}}}
-			writes, _, err := buildUserWrites(home, source, []string{"codebuddy"}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "", adapters.DiscardNotes)
+			writes, _, err := buildUserWrites(home, source, []string{"codebuddy"}, nil, bundle, userState{Version: userStateVersion}, io.Discard, "", adapters.DiscardNotes)
 			if err != nil {
 				t.Fatal(err)
 			}

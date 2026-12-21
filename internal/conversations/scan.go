@@ -75,16 +75,16 @@ func (s Stores) ScannedClaudeDirs() []string {
 // Claude Code's default. A session of the default folder gets none, so
 // it keeps reading ~/.claude.json, which the variable would move.
 func (s Stores) claudeConfigEnv(dir string) string {
-	if len(s.ClaudeDirs) == 0 || defaultClaudeDir(s.Home, dir) {
+	if len(s.ClaudeDirs) == 0 || DefaultClaudeDir(s.Home, dir) {
 		return ""
 	}
 	return dir
 }
 
-// defaultClaudeDir reports whether dir is <home>/.claude, Claude Code's
+// DefaultClaudeDir reports whether dir is <home>/.claude, Claude Code's
 // own folder when CLAUDE_CONFIG_DIR is unset, written as is or through
 // a link.
-func defaultClaudeDir(home, dir string) bool {
+func DefaultClaudeDir(home, dir string) bool {
 	own := filepath.Join(home, ".claude")
 	if filepath.Clean(dir) == own {
 		return true

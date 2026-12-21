@@ -404,6 +404,10 @@
         },
         "approvals": {
           "$ref": "#/$defs/ApprovalsConfig"
+        },
+        "claude-config-dirs": {
+          "$ref": "#/$defs/ClaudeConfigDirs",
+          "description": "The Claude Code config folders, one per account, such as ~/.claude and ~/.claude-personal for a second account started with CLAUDE_CONFIG_DIR. Conversations lists the sessions of each, and sync --scope user writes the claude target to each. Each is an absolute path or starts with ~/. Sessions of a folder other than ~/.claude resume with CLAUDE_CONFIG_DIR set to it. Default: CLAUDE_CONFIG_DIR, or ~/.claude. The list in the local file replaces the shared one. Home config only."
         }
       },
       "additionalProperties": false,
@@ -427,10 +431,6 @@
           ],
           "description": "How long a Claude Code background shell can run before Conversations offers to stop it. Use a duration like 45m or 1h30m. Default 30m. Use 0 to disable. Home config only.",
           "default": "30m"
-        },
-        "claudeConfigDirs": {
-          "$ref": "#/$defs/ClaudeConfigDirs",
-          "description": "The Claude Code config folders whose sessions Conversations lists, one per account, such as ~/.claude and ~/.claude-personal for a second account started with CLAUDE_CONFIG_DIR. Each is an absolute path or starts with ~/. Sessions of a folder other than ~/.claude resume with CLAUDE_CONFIG_DIR set to it. Default: CLAUDE_CONFIG_DIR, or ~/.claude. The list in the local file replaces the shared one. Home config only."
         }
       },
       "additionalProperties": false,

@@ -29,7 +29,7 @@ func TestSyncUser_VibeModelConfigIsPrivateFromFirstPlan(t *testing.T) {
 			if scenario != "model-only" {
 				entries = append(entries, spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"target": "vibe", "event": "pre_tool", "command": "echo '{}'"}})
 			}
-			writes, _, err := buildUserWrites(home, source, []string{"vibe"}, nil, spec.NewBundle(entries), userState{Version: userStateVersion}, nil, io.Discard, "warn", adapters.DiscardNotes)
+			writes, _, err := buildUserWrites(home, source, []string{"vibe"}, nil, spec.NewBundle(entries), userState{Version: userStateVersion}, io.Discard, "warn", adapters.DiscardNotes)
 			if err != nil {
 				t.Fatal(err)
 			}
