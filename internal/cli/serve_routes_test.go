@@ -1,16 +1,19 @@
 package cli
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 )
@@ -104,4 +107,54 @@ func (h *settingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (h sessionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	serveTestRoutes(w, r, sessionRoutes(h))
+}
+
+func TestServeRoutes_ListsTheClaudeConfigFoldersItIsGiven(t *testing.T) {
+	home := t.TempDir()
+	for key, value := range map[string]string{"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": filepath.Join(home, "config"), "APPDATA": filepath.Join(home, "config"), "CLAUDE_CONFIG_DIR": "", "CODEX_HOME": filepath.Join(home, "codex")} {
+		t.Setenv(key, value)
+	}
+	work, personal := filepath.Join(home, ".claude"), filepath.Join(home, ".claude-personal")
+	ids := map[string]string{work: "11111111-1111-4111-8111-111111111111", personal: "22222222-2222-4222-8222-222222222222"}
+	for dir, id := range ids {
+		line, err := json.Marshal(map[string]any{
+			"type": "user", "cwd": filepath.Join(home, "app"), "entrypoint": "cli", "timestamp": time.Now().UTC().Format(time.RFC3339),
+			"message": map[string]any{"role": "user", "content": "Prompt of " + id},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(dir, "projects", "-app", id+".jsonl"), string(line)+"\n")
+	}
+	routes, _ := newServeRoutes(nil, authority.HandlerOptions{UserLevel: true}, serveMuxOptions{claudeDirs: []string{work, personal}})
+	var list http.Handler
+	for _, route := range routes {
+		if route.method == http.MethodGet && route.path == conversationsViewPath {
+			list = route.handler
+		}
+	}
+	if list == nil {
+		t.Fatal("no conversations list route")
+	}
+
+	rec := httptest.NewRecorder()
+	list.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, conversationsViewPath, nil))
+
+	var view struct {
+		Conversations []struct {
+			ID        string `json:"id"`
+			ConfigDir string `json:"configDir"`
+		} `json:"conversations"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
+		t.Fatalf("decode %q: %v", rec.Body.String(), err)
+	}
+	tags := map[string]string{}
+	for _, row := range view.Conversations {
+		tags[row.ID] = row.ConfigDir
+	}
+	sep := string(filepath.Separator)
+	if tags[ids[work]] != "~"+sep+".claude" || tags[ids[personal]] != "~"+sep+".claude-personal" {
+		t.Errorf("rows = %v, want one from each listed folder, tagged", tags)
+	}
 }

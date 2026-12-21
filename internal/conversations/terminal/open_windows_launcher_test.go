@@ -31,6 +31,27 @@ func TestPowerShellLine_TurnsAResumeLineIntoPowerShell(t *testing.T) {
 			`Set-Location -LiteralPath 'C:\app' -ErrorAction Stop; claude --resume x`,
 			`Set-Location -LiteralPath 'C:\app' -ErrorAction Stop; claude --resume x`,
 		},
+		"a config folder": {
+			`cd 'C:\app' && CLAUDE_CONFIG_DIR='C:\Users\me\.claude-personal' claude --resume x`,
+			`Set-Location -LiteralPath 'C:\app' -ErrorAction Stop; $previous_CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR; try { $env:CLAUDE_CONFIG_DIR = 'C:\Users\me\.claude-personal'; claude --resume x } finally { $env:CLAUDE_CONFIG_DIR = $previous_CLAUDE_CONFIG_DIR }`,
+		},
+		"a config folder and no folder": {
+			`CLAUDE_CONFIG_DIR='C:\Users\me\.claude-personal' claude attach ab12`,
+			`$previous_CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR; try { $env:CLAUDE_CONFIG_DIR = 'C:\Users\me\.claude-personal'; claude attach ab12 } finally { $env:CLAUDE_CONFIG_DIR = $previous_CLAUDE_CONFIG_DIR }`,
+		},
+		"a config folder with a quote": {
+			`CLAUDE_CONFIG_DIR='C:\it'\''s' claude --resume x`,
+			`$previous_CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR; try { $env:CLAUDE_CONFIG_DIR = 'C:\it''s'; claude --resume x } finally { $env:CLAUDE_CONFIG_DIR = $previous_CLAUDE_CONFIG_DIR }`,
+		},
+		"a config folder and a quoted program": {
+			`CLAUDE_CONFIG_DIR='C:\c' 'C:\Program Files\claude.exe' --resume x`,
+			`$previous_CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR; try { $env:CLAUDE_CONFIG_DIR = 'C:\c'; & 'C:\Program Files\claude.exe' --resume x } finally { $env:CLAUDE_CONFIG_DIR = $previous_CLAUDE_CONFIG_DIR }`,
+		},
+		"a line already for PowerShell with a config folder": {
+			`Set-Location -LiteralPath 'C:\app' -ErrorAction Stop; $previous_CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR; try { $env:CLAUDE_CONFIG_DIR = 'C:\c'; claude --resume x } finally { $env:CLAUDE_CONFIG_DIR = $previous_CLAUDE_CONFIG_DIR }`,
+			`Set-Location -LiteralPath 'C:\app' -ErrorAction Stop; $previous_CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR; try { $env:CLAUDE_CONFIG_DIR = 'C:\c'; claude --resume x } finally { $env:CLAUDE_CONFIG_DIR = $previous_CLAUDE_CONFIG_DIR }`,
+		},
+		"an unquoted assignment is left alone": {`A=b claude --resume x`, `A=b claude --resume x`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := powerShellLine(tc.line); got != tc.want {

@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,7 +30,9 @@ func newConversationsStatsCmd() *cobra.Command {
   agnostic-ai conversations stats --json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runConversationsStats(cmd.Context(), newRunEnv(cmd), conversations.NewScanner(), asJSON)
+			scanner := conversations.NewScanner()
+			scanner.Stores.ClaudeDirs = servedClaudeDirs(cmd.ErrOrStderr())
+			return runConversationsStats(cmd.Context(), newRunEnv(cmd), scanner, asJSON)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the tokens as one JSON object")
@@ -90,14 +93,14 @@ func conversationsStatsOf(view conversations.View, now time.Time, stores convers
 	if view.TokensTodayTotal != nil {
 		stats.TokensTodayTotal = *view.TokensTodayTotal
 	}
-	storeDirs := map[conversations.Tool]string{conversations.ToolClaude: stores.ClaudeDir, conversations.ToolCodex: stores.CodexDir}
+	storeDirs := map[conversations.Tool][]string{conversations.ToolClaude: stores.ScannedClaudeDirs(), conversations.ToolCodex: {stores.CodexDir}}
 	for _, source := range view.Tools {
-		dir, counts := storeDirs[source.Tool]
+		dirs, counts := storeDirs[source.Tool]
 		if !counts {
 			continue
 		}
 		stats.Tools = append(stats.Tools, source)
-		if source.Needs != "" || !source.Found && pathExists(dir) {
+		if source.Needs != "" || !source.Found && slices.ContainsFunc(dirs, pathExists) {
 			stats.unread = append(stats.unread, source)
 		}
 	}

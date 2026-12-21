@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf, workingHelperCountOf } from '../frontend/model.js'
+import { HELPERS_SHOWN, configDirTagOf, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf, workingHelperCountOf } from '../frontend/model.js'
 
 import { missingToolsNoteOf } from '../frontend/model.js'
 
@@ -1997,4 +1997,13 @@ test('names the model and effort a session runs on, and nothing when the tool re
   assert.equal(helperDetailsOf(helper, now), 'Claude Code · reviewer · 12m')
   assert.equal(helperDetailsOf({ ...helper, model: 'claude-sonnet-5-5', effort: 'low' }, now), 'Claude Code · reviewer · Sonnet 5.5 · low · 12m')
   assert.equal(helperTooltipOf({ ...helper, model: 'claude-sonnet-5-5', effort: 'low' }), 'Open the chat it runs in, and show how to reach this subagent\nModel claude-sonnet-5-5, low effort')
+})
+
+test('a row from a named Claude Code config folder shows it as a tag with a hover title', () => {
+  assert.deepEqual(configDirTagOf(row('a', 'active', { configDir: '~/.claude-personal' })), { text: '~/.claude-personal', title: 'Claude Code config folder ~/.claude-personal' })
+})
+
+test('a row without a config folder shows no tag', () => {
+  assert.equal(configDirTagOf(row('a', 'active')), undefined)
+  assert.equal(configDirTagOf(row('a', 'active', { configDir: '' })), undefined)
 })

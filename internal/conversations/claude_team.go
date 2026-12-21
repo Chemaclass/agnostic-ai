@@ -76,21 +76,21 @@ func tmuxPaneID(id string) bool {
 	return len(digits) > 0 && len(digits) < len(id) && strings.Trim(digits, "0123456789") == ""
 }
 
-// claudeTeamPath is a team's config file, or "" for a name that could
-// reach outside the teams folder.
-func (s *Scanner) claudeTeamPath(team string) string {
+// claudeTeamPath is a team's config file in a Claude Code config folder,
+// or "" for a name that could reach outside the teams folder.
+func claudeTeamPath(claudeDir, team string) string {
 	if !plainName(team, 128) {
 		return ""
 	}
-	return filepath.Join(s.Stores.ClaudeDir, "teams", team, "config.json")
+	return filepath.Join(claudeDir, "teams", team, "config.json")
 }
 
 // claudeTeamOf reads the members of lead's team. None are listed when
 // the config is missing or names another lead. known is false when it
 // exists but cannot be read or parsed, as in a write caught halfway:
 // that says nothing either way.
-func (s *Scanner) claudeTeamOf(team, lead string) (members map[string]claudeTeamMember, known bool) {
-	path := s.claudeTeamPath(team)
+func (s *Scanner) claudeTeamOf(claudeDir, team, lead string) (members map[string]claudeTeamMember, known bool) {
+	path := claudeTeamPath(claudeDir, team)
 	if path == "" {
 		return nil, true
 	}

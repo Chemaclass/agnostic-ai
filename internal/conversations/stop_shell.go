@@ -96,12 +96,19 @@ func (s *Scanner) shellToStop(ctx context.Context, id string, target ProcessRef,
 	return liveProcess{}, false
 }
 
+// holdsShellSession reports whether a config folder's
+// sessions/<pid>.json says process runs session id.
 func (s *Scanner) holdsShellSession(id string, process liveProcess) bool {
-	path := filepath.Join(s.Stores.ClaudeDir, "sessions", strconv.Itoa(process.PID)+".json")
-	raw, err := readClaudeMetadata(path)
-	var entry claudeLive
-	return err == nil && json.Unmarshal(raw, &entry) == nil && entry.SessionID == id &&
-		entry.PID == process.PID && strings.TrimSpace(entry.ProcStart) == strings.TrimSpace(process.ProcStart)
+	for _, dir := range s.Stores.ScannedClaudeDirs() {
+		path := filepath.Join(dir, "sessions", strconv.Itoa(process.PID)+".json")
+		raw, err := readClaudeMetadata(path)
+		var entry claudeLive
+		if err == nil && json.Unmarshal(raw, &entry) == nil && entry.SessionID == id &&
+			entry.PID == process.PID && strings.TrimSpace(entry.ProcStart) == strings.TrimSpace(process.ProcStart) {
+			return true
+		}
+	}
+	return false
 }
 
 func sameRunningShell(table []ProcessInfo, parent liveProcess, target ProcessRef) bool {

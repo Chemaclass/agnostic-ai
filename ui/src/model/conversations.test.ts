@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Conversation, ConversationHelper, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import fixture from '../fixtures/conversations.mock.json'
-import { appLabel, compactCount, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationTokens, conversationTokensTooltip, conversationTokensTotal, conversationTokensTotalTooltip, conversationPlanLimit, conversationPlanLimitTooltip, conversationToolLabel, needsYouReason, nextWorkingMinute, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
+import { appLabel, compactCount, configDirTag, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationTokens, conversationTokensTooltip, conversationTokensTotal, conversationTokensTotalTooltip, conversationPlanLimit, conversationPlanLimitTooltip, conversationToolLabel, needsYouReason, nextWorkingMinute, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
 import { normalizeConversationsView } from './normalize'
 
 // Fixed local time for ages in the list.
@@ -782,5 +782,16 @@ describe('stuck shells', () => {
     const bad = [{ ...shell, pid: 0 }, { ...shell, procStart: '' }, { ...shell, processCount: -1 }, { ...shell, since: 'never' }]
     const view = normalizeConversationsView({ conversations: [{ ...conversation({ live: true }), stuckShells: [...bad, shell] }] })
     expect(view.conversations[0].stuckShells).toEqual([shell])
+  })
+})
+
+describe('config folder tag', () => {
+  it('shows the folder with a hover title when the row names one', () => {
+    expect(configDirTag(conversation({ configDir: '~/.claude-personal' }))).toEqual({ text: '~/.claude-personal', title: 'Claude Code config folder' })
+  })
+
+  it('shows nothing when the row names none', () => {
+    expect(configDirTag(conversation({}))).toBeUndefined()
+    expect(configDirTag(conversation({ configDir: '' }))).toBeUndefined()
   })
 })

@@ -223,7 +223,8 @@ func (s *Scanner) claudeSessionPaths(c Conversation) ([]string, error) {
 	if !sessionIDPattern.MatchString(c.ID) {
 		return nil, fmt.Errorf("%q is not a Claude Code session id", c.ID)
 	}
-	projects := filepath.Join(s.Stores.ClaudeDir, "projects")
+	claudeDir := s.claudeDirOf(c)
+	projects := filepath.Join(claudeDir, "projects")
 	if !filepath.IsAbs(c.file) || filepath.Base(c.file) != c.ID+".jsonl" {
 		return nil, fmt.Errorf("the transcript %q is not named after the session", c.file)
 	}
@@ -231,7 +232,7 @@ func (s *Scanner) claudeSessionPaths(c Conversation) ([]string, error) {
 	if !ok || len(strings.Split(rel, string(filepath.Separator))) != 2 {
 		return nil, fmt.Errorf("the transcript %q is not in a project folder of %s", c.file, projects)
 	}
-	if err := rejectLinkedParents(s.Stores.ClaudeDir, c.file); err != nil {
+	if err := rejectLinkedParents(claudeDir, c.file); err != nil {
 		return nil, err
 	}
 	matches, err := filepath.Glob(filepath.Join(projects, "*", c.ID+".jsonl"))
@@ -247,12 +248,12 @@ func (s *Scanner) claudeSessionPaths(c Conversation) ([]string, error) {
 	}
 	var paths []string
 	for _, candidate := range []string{
-		filepath.Join(s.Stores.ClaudeDir, "session-env", c.ID),
-		filepath.Join(s.Stores.ClaudeDir, "file-history", c.ID),
-		filepath.Join(s.Stores.ClaudeDir, "uploads", c.ID),
+		filepath.Join(claudeDir, "session-env", c.ID),
+		filepath.Join(claudeDir, "file-history", c.ID),
+		filepath.Join(claudeDir, "uploads", c.ID),
 		strings.TrimSuffix(c.file, ".jsonl"),
 	} {
-		if err := rejectLinkedParents(s.Stores.ClaudeDir, candidate); err != nil {
+		if err := rejectLinkedParents(claudeDir, candidate); err != nil {
 			return nil, err
 		}
 		info, err := os.Lstat(candidate)
@@ -268,6 +269,15 @@ func (s *Scanner) claudeSessionPaths(c Conversation) ([]string, error) {
 		paths = append(paths, candidate)
 	}
 	return append(paths, c.file), nil
+}
+
+// claudeDirOf is the Claude Code config folder that holds c: its own,
+// or the one folder a row read before it named one holds.
+func (s *Scanner) claudeDirOf(c Conversation) string {
+	if c.claudeDir != "" {
+		return c.claudeDir
+	}
+	return s.Stores.ClaudeDir
 }
 
 func rejectLinkedParents(root, path string) error {
@@ -342,9 +352,10 @@ func (s *Scanner) stillClosed(c Conversation, measured fs.FileInfo, changed stri
 		started[process.PID] = process
 	}
 	live := false
-	entries, unreadable, err := s.claudeLiveEntries()
+	claudeDir := s.claudeDirOf(c)
+	entries, unreadable, err := s.claudeLiveEntries(claudeDir)
 	var missingDir *fs.PathError
-	oldVersion := errors.As(err, &missingDir) && missingDir.Path == filepath.Join(s.Stores.ClaudeDir, "sessions") && errors.Is(err, os.ErrNotExist)
+	oldVersion := errors.As(err, &missingDir) && missingDir.Path == filepath.Join(claudeDir, "sessions") && errors.Is(err, os.ErrNotExist)
 	if err == nil {
 		err = unreadableHeld(unreadable, func(pid int) bool { _, runs := started[pid]; return runs })
 	}
@@ -357,7 +368,7 @@ func (s *Scanner) stillClosed(c Conversation, measured fs.FileInfo, changed stri
 			live = true
 		}
 	}
-	_, job := s.claudeActiveJobs()[c.ID]
+	_, job := s.claudeActiveJobs(claudeDir)[c.ID]
 	if live || job {
 		return refuse(DeleteRunning, "This conversation is still running. Close it in Claude Code, then delete it.")
 	}

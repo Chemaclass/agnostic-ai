@@ -267,6 +267,27 @@ conversations:
 
 The default is `30m`. Use a nonnegative duration such as `1h30m`, or `0` to turn off the warnings and stop action. Only the home config controls this setting. The local home setting takes precedence over the shared home setting. Restart `agnostic-ai serve` or the companion to use the new value.
 
+### Several Claude Code accounts {#global-claude-config-dirs}
+
+If you run two Claude Code accounts on one machine, each with its own config folder, list both so the Conversations list and companion show the sessions of each:
+
+```yaml
+# $AGNOSTIC_AI_HOME/agnostic-ai.yaml or $AGNOSTIC_AI_HOME/local/agnostic-ai.yaml
+conversations:
+  claudeConfigDirs:
+    - ~/.claude
+    - ~/.claude-personal   # started with CLAUDE_CONFIG_DIR=~/.claude-personal claude
+```
+
+- Each entry is an absolute path, or one that starts with `~/`. With a relative entry, `serve`, the companion and `conversations stats` print a warning that names the key, and read one folder, as without the key.
+- The list replaces `$CLAUDE_CONFIG_DIR` and `~/.claude`: only the listed folders are read. Without the key, the list reads `$CLAUDE_CONFIG_DIR`, or `~/.claude` when it is unset.
+- With two or more folders, each Claude Code row shows its folder, such as `~/.claude-personal`.
+- A session of a folder other than `~/.claude` resumes with that folder set: `cd '/path/app' && CLAUDE_CONFIG_DIR='/Users/me/.claude-personal' claude --resume <id>`, and `claude attach <job>` likewise. On Windows, PowerShell sets the variable for that command, then gives it back its earlier value. A session of `~/.claude` keeps the plain command, which runs in the account your shell's own `CLAUDE_CONFIG_DIR` names, or `~/.claude` when it is unset.
+- A missing folder is named in the list's note, and the other folders are still read. While one is missing, no Claude Code session's [file claim](@/docs/mailbox.md#hand-off-files) is shown as stale, since a session of the missing folder may still run.
+- The local home list replaces the shared one. Restart `agnostic-ai serve` or the companion to use a new list. `agnostic-ai conversations stats` reads it too.
+
+`sync --scope user` still writes to one folder: run it once per account, as in `CLAUDE_CONFIG_DIR=~/.claude-personal agnostic-ai sync --scope user`. Cloud sessions still come from one sign-in: the one the server's own environment finds.
+
 ## MCP servers {#global-mcp-servers}
 
 MCP specs in the home's `mcps/` install servers in each supported tool's user MCP file.

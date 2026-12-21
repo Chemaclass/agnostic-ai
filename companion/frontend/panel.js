@@ -3,7 +3,7 @@ import { mailboxPanel } from '/panel-mailbox.js'
 import { promptPanel } from '/panel-prompt.js'
 import { CallError, GivenUp, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { UNTIL_END, askedAgainOf, finishedKeepsOf, firstWaitingOf, keepOf, keepUntilEndOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, tokensDetailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, configDirTagOf, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, tokensDetailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
@@ -336,8 +336,8 @@ function claimChip(conversation, text) {
 }
 
 /** `runsOn`, when known, follows the tool. Its model name is the first part to shorten in a narrow panel. */
-function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensTitle, runsOn) {
-  if (!time && !chip && !cpu && !tokens && !runsOn) {
+function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensTitle, runsOn, configDir) {
+  if (!time && !chip && !cpu && !tokens && !runsOn && !configDir) {
     meta.append(details.join(' · '))
     return
   }
@@ -350,6 +350,11 @@ function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensT
     if (rest.length > 0) meta.append(element('span', 'meta-text', ' · ' + rest.join(' · ')))
   } else {
     meta.append(element('span', 'meta-text', details.join(' · ')))
+  }
+  if (configDir) {
+    const folder = element('span', 'meta-config-dir', ' · ' + configDir.text)
+    folder.title = configDir.title
+    meta.append(folder)
   }
   if (time) meta.append(element('span', 'meta-time', ' · ' + time))
   if (cpu) {
@@ -375,7 +380,7 @@ const READABLE_PART_PX = 16
  * A dropped part stays in the row's accessible name, and the token figure in the meta line's tooltip.
  */
 function dropMetaStubs(root) {
-  let parts = [...root.querySelectorAll('.row .meta.has-parts > :is(.meta-model, .meta-text, .meta-effort, .meta-tokens)')]
+  let parts = [...root.querySelectorAll('.row .meta.has-parts > :is(.meta-model, .meta-text, .meta-config-dir, .meta-effort, .meta-tokens)')]
   for (const part of parts) {
     part.classList.remove('is-dropped')
     if (part.matches('.meta-tokens')) part.parentElement.removeAttribute('title')
@@ -465,7 +470,7 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
     // The server counts tokens for the plain list only, never for a search.
     const tokens = state.query === '' ? tokensOf(conversation) : undefined
     appendDetails(meta, details, time, claimed && claimChip(conversation, claimed), cpuPercentOf(conversation, cores), cpuTooltipOf(conversation, cores),
-      tokens, tokensTooltipOf(conversation), runsOnOf(conversation))
+      tokens, tokensTooltipOf(conversation), runsOnOf(conversation), configDirTagOf(conversation))
     if (conversation.cloud) meta.dataset.tooltip = SHARED_TITLE
   }
   text.append(meta)

@@ -12,28 +12,64 @@ import (
 
 func loadUserConversations(source string) (*time.Duration, error) {
 	var threshold *time.Duration
+	err := eachUserConversations(source, func(path string, layer struct {
+		StuckShellAfter *config.ShellDuration `yaml:"stuckShellAfter"`
+	}) error {
+		after, err := config.ConversationsConfig{StuckShellAfter: layer.StuckShellAfter}.ShellThreshold(path)
+		if after != nil {
+			threshold = after
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return threshold, nil
+}
+
+// loadUserClaudeDirs reads conversations.claudeConfigDirs of the home
+// config, with a leading ~/ read as home. A list in the local file
+// replaces the shared one. nil means neither file sets it.
+func loadUserClaudeDirs(source, home string) ([]string, error) {
+	var dirs []string
+	err := eachUserConversations(source, func(path string, layer struct {
+		ClaudeConfigDirs config.ClaudeConfigDirs `yaml:"claudeConfigDirs"`
+	}) error {
+		listed, err := config.ConversationsConfig{ClaudeConfigDirs: layer.ClaudeConfigDirs}.ClaudeDirs(path, home)
+		if listed != nil {
+			dirs = listed
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return dirs, nil
+}
+
+// eachUserConversations hands visit the conversations settings of each
+// home config file that has them, the shared file first, decoded into
+// layer. Each caller decodes its own setting, so a malformed one leaves
+// the others readable.
+func eachUserConversations[Layer any](source string, visit func(path string, layer Layer) error) error {
 	for _, path := range userConfigPaths(source) {
 		doc, err := readUserConfig(path)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		node, ok := doc["conversations"]
 		if !ok {
 			continue
 		}
-		var layer config.ConversationsConfig
+		var layer Layer
 		if err := node.Decode(&layer); err != nil {
-			return nil, errs.Coded(errs.CodeConfigDecode, "parse %s: conversations: %w", path, err)
+			return errs.Coded(errs.CodeConfigDecode, "parse %s: conversations: %w", path, err)
 		}
-		after, err := layer.ShellThreshold(path)
-		if err != nil {
-			return nil, err
-		}
-		if after != nil {
-			threshold = after
+		if err := visit(path, layer); err != nil {
+			return err
 		}
 	}
-	return threshold, nil
+	return nil
 }
 
 func servedShellThreshold(warn io.Writer) *time.Duration {
@@ -47,4 +83,23 @@ func servedShellThreshold(warn io.Writer) *time.Duration {
 	}
 	_, _ = fmt.Fprintf(warn, "warning: %v; disabling the stuck shell warning and stop action\n", err)
 	return new(time.Duration)
+}
+
+// servedClaudeDirs is the list of Claude Code config folders a server or
+// command scans. An invalid list is reported to warn and leaves the scan
+// on its one folder, as without the key.
+func servedClaudeDirs(warn io.Writer) []string {
+	source, err := userSourceRoot(os.Getenv)
+	if err == nil {
+		var home string
+		// The scan's own home, which names Claude Code's default folder.
+		if home, err = os.UserHomeDir(); err == nil {
+			var dirs []string
+			if dirs, err = loadUserClaudeDirs(source, home); err == nil {
+				return dirs
+			}
+		}
+	}
+	_, _ = fmt.Fprintf(warn, "warning: %v; listing the sessions of one Claude Code config folder: $CLAUDE_CONFIG_DIR, or ~/.claude\n", err)
+	return nil
 }

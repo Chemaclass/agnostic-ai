@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // claudeWindow is how much of each end of a session file the reader
@@ -357,20 +359,90 @@ type claudeJob struct {
 }
 
 func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResult, error) {
-	projects := filepath.Join(s.Stores.ClaudeDir, "projects")
-	if _, err := os.Stat(projects); err != nil {
-		return missing(ToolClaude, "No Claude Code sessions in "+projects), nil
+	var dirs, absent []string
+	for _, dir := range s.Stores.ScannedClaudeDirs() {
+		projects := filepath.Join(dir, "projects")
+		if _, err := os.Stat(projects); err != nil {
+			absent = append(absent, projects)
+			continue
+		}
+		dirs = append(dirs, dir)
 	}
-	// Subagent transcripts live one level deeper, under <session>/subagents.
-	files, listedAll := listTree(projects, 1, "*.jsonl")
-	live, liveRead, liveUnknown, liveNote, processErr := s.claudeLiveSessions()
-	jobs := s.claudeActiveJobs()
+	if len(dirs) == 0 {
+		return missing(ToolClaude, "No Claude Code sessions in "+strings.Join(absent, " or ")), nil
+	}
+	live, liveNote, processErr := s.claudeLiveSessions(dirs)
 	editor := extensionEditor(s.Stores.Home, "anthropic.claude-code", opts.Editor)
 	if s.claude == nil {
 		s.claude = map[string]claudeCacheEntry{}
 	}
 	seen := map[string]bool{}
 	seenMetas := map[string]bool{}
+	running := map[string]bool{}
+	var conversations []Conversation
+	var workerFiles []string
+	var inventories []inventory
+	partial := len(absent) > 0
+	for _, dir := range dirs {
+		rows, files, proven, listedAll := s.scanClaudeDir(ctx, opts, dir, live[dir], editor, seen, seenMetas)
+		conversations = append(conversations, rows...)
+		workerFiles = append(workerFiles, files...)
+		inventories = append(inventories, proven...)
+		partial = partial || !listedAll
+		for id := range live[dir].sessions {
+			running[id] = true
+		}
+	}
+	// Each cache holds the files of every folder, so it is pruned once all were read.
+	for file := range s.claude {
+		if ctx.Err() == nil && !seen[file] {
+			delete(s.claude, file)
+		}
+	}
+	if ctx.Err() == nil {
+		forget(s.claudeAgentMetas, seenMetas)
+		forget(s.claudeAgentTails, seenMetas)
+	}
+	s.rolloutsMu.Lock()
+	s.claudeWorkerFiles = workerFiles
+	s.rolloutsMu.Unlock()
+	for file := range s.claudeWorkers {
+		id := strings.TrimSuffix(filepath.Base(file), ".jsonl")
+		if !running[id] {
+			delete(s.claudeWorkers, file)
+		}
+	}
+	if len(s.Stores.ClaudeDirs) > 1 {
+		conversations = onePerSession(conversations)
+	}
+	result := found(ToolClaude, within(conversations, opts.Within))
+	notes := []string{liveNote}
+	if len(absent) > 0 {
+		notes = append(notes, "No Claude Code sessions in "+strings.Join(absent, " or ")+".")
+	}
+	result.source.Note = strings.TrimSpace(strings.Join(notes, " "))
+	if ctx.Err() == nil {
+		result.inventories = inventories
+	}
+	result.partial = partial || ctx.Err() != nil
+	return result, processErr
+}
+
+// scanClaudeDir reads the sessions of one Claude Code config folder. It
+// returns its rows, the worker logs it watches and, when it listed every
+// transcript, the inventory that proves which sessions the folder holds.
+// listedAll says it listed every transcript, even when there were none.
+func (s *Scanner) scanClaudeDir(ctx context.Context, opts ScanOptions, dir string, live claudeFolderLive, editor editorApp, seen, seenMetas map[string]bool) (rows []Conversation, workers []string, proven []inventory, listedAll bool) {
+	projects := filepath.Join(dir, "projects")
+	// Subagent transcripts live one level deeper, under <session>/subagents.
+	files, listedAll := listTree(projects, 1, "*.jsonl")
+	jobs := s.claudeActiveJobs(dir)
+	configEnv := s.Stores.claudeConfigEnv(dir)
+	configTag := s.Stores.claudeConfigTag(dir)
+	jobsDir := ""
+	if len(s.Stores.ClaudeDirs) > 0 {
+		jobsDir = dir
+	}
 	ids := make(map[string]string, len(files))
 	var conversations []Conversation
 	var workerFiles []string
@@ -388,9 +460,9 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 		if !ok || meta.sidechain || strings.HasPrefix(meta.entrypoint, "sdk") || (meta.title == "" && meta.firstPrompt == "" && meta.lastPrompt == "") {
 			continue
 		}
-		c := Conversation{Tool: ToolClaude, ID: id, Folder: meta.cwd, Branch: meta.branch, StartedAt: meta.started, UpdatedAt: meta.updated, Model: meta.ran.model, Effort: meta.ran.effort, file: file}
+		c := Conversation{Tool: ToolClaude, ID: id, Folder: meta.cwd, Branch: meta.branch, ConfigDir: configTag, StartedAt: meta.started, UpdatedAt: meta.updated, Model: meta.ran.model, Effort: meta.ran.effort, file: file, claudeDir: dir, claudeEnv: configEnv, claudeJobsDir: jobsDir}
 		s.fill(&c, texts{title: meta.title, firstPrompt: meta.firstPrompt, lastPrompt: meta.lastPrompt, reply: meta.reply, question: meta.question})
-		session, isLive := live[id]
+		session, isLive := live.sessions[id]
 		c.Live = isLive
 		c.clearOnly = meta.clearOnly
 		c.Activity = session.activity
@@ -429,34 +501,35 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 		}
 		claudeRoute(&c, entrypoint, jobs[id], session.process, isLive, editor)
 		// Only a terminal or T3 Code session is known to write sessions/<pid>.json while it runs.
-		c.liveRead = liveRead && processShowsLive(c)
-		c.liveUnknown = liveUnknown && processShowsLive(c)
+		c.liveRead = live.read && processShowsLive(c)
+		c.liveUnknown = live.unknown && processShowsLive(c)
 		conversations = append(conversations, c)
 	}
-	for file := range s.claude {
-		if ctx.Err() == nil && !seen[file] {
-			delete(s.claude, file)
+	if !listedAll || ctx.Err() != nil {
+		return conversations, workerFiles, nil, false
+	}
+	return conversations, workerFiles, provenBy(sourceClaudeCode, ToolClaude, projects, ids), true
+}
+
+// onePerSession keeps, of each session id that several config folders
+// hold, as a folder copied from another or a projects folder they share
+// does, the rows of one folder: the folder whose process runs it, or
+// else the one that wrote it last. Rows of one folder all stay, as
+// without a list.
+func onePerSession(rows []Conversation) []Conversation {
+	best := make(map[string]Conversation, len(rows))
+	for _, c := range rows {
+		if kept, seen := best[c.ID]; !seen || c.Live && !kept.Live || c.Live == kept.Live && c.UpdatedAt > kept.UpdatedAt {
+			best[c.ID] = c
 		}
 	}
-	if ctx.Err() == nil {
-		forget(s.claudeAgentMetas, seenMetas)
-		forget(s.claudeAgentTails, seenMetas)
-	}
-	s.rolloutsMu.Lock()
-	s.claudeWorkerFiles = workerFiles
-	s.rolloutsMu.Unlock()
-	for file := range s.claudeWorkers {
-		id := strings.TrimSuffix(filepath.Base(file), ".jsonl")
-		if _, running := live[id]; !running {
-			delete(s.claudeWorkers, file)
+	kept := rows[:0:0]
+	for _, c := range rows {
+		if best[c.ID].claudeDir == c.claudeDir {
+			kept = append(kept, c)
 		}
 	}
-	result := found(ToolClaude, within(conversations, opts.Within))
-	result.source.Note = liveNote
-	if listedAll && ctx.Err() == nil {
-		result.inventories = provenBy(sourceClaudeCode, ToolClaude, projects, ids)
-	}
-	return result, processErr
+	return kept
 }
 
 // claudeRoute picks where a session reopens: its background job, the
@@ -464,7 +537,7 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 // it, or a new terminal. A running T3 Code session stays a T3 Code row
 // here; moveTerminalT3Sessions moves it to its terminal when it has one.
 func claudeRoute(c *Conversation, entrypoint, jobID string, process liveProcess, isLive bool, editor editorApp) {
-	resume := resumeIn(c.Folder, "claude --resume "+c.ID)
+	resume := claudeResume(c)
 	if isLive {
 		c.cpuPID = process.PID
 	}
@@ -474,7 +547,7 @@ func claudeRoute(c *Conversation, entrypoint, jobID string, process liveProcess,
 		c.App = AppBackground
 		c.Open = Route{Kind: RouteTerminal, Label: "Open in Terminal"}
 		if !ambiguousTerminalPath(shellSystem, c.Folder) {
-			c.Open.Command = "claude attach " + jobID
+			c.Open.Command = terminal.CommandHere(shellSystem, claudeCommand(c, "claude attach "+jobID))
 		}
 	case entrypoint == "claude-vscode":
 		c.App = AppIDE
@@ -499,7 +572,44 @@ func claudeTerminalRoute(c *Conversation, process liveProcess) {
 	c.App = AppCLI
 	c.t3 = nil
 	c.process = &process
-	c.Open = Route{Kind: RouteFocus, Label: "Open in Terminal", Command: resumeIn(c.Folder, "claude --resume "+c.ID)}
+	c.Open = Route{Kind: RouteFocus, Label: "Open in Terminal", Command: claudeResume(c)}
+}
+
+// claudeResume is the line that resumes c in its folder, or "" when it
+// cannot be typed safely.
+func claudeResume(c *Conversation) string {
+	command := claudeCommand(c, "claude --resume "+c.ID)
+	if command == "" {
+		return ""
+	}
+	return resumeIn(c.Folder, command)
+}
+
+// claudeCommand is command for a POSIX shell, run with c's
+// CLAUDE_CONFIG_DIR when it needs one, or "" when that folder cannot be
+// typed safely.
+func claudeCommand(c *Conversation, command string) string {
+	if c.claudeEnv == "" {
+		return command
+	}
+	if hasControl(c.claudeEnv) || ambiguousTerminalPath(shellSystem, c.claudeEnv) {
+		return ""
+	}
+	return claudeConfigVariable + "=" + shellQuote(c.claudeEnv) + " " + command
+}
+
+// claudeConfigVariable names the folder Claude Code keeps its
+// sessions and settings in.
+const claudeConfigVariable = "CLAUDE_CONFIG_DIR"
+
+// unsafeConfigFolderMessage says why a session of a config folder whose
+// name cannot be typed safely is not resumed from here.
+const unsafeConfigFolderMessage = "Its Claude Code config folder name holds characters a terminal would act on as they are typed, so it is not resumed from here."
+
+// unsafeConfigFolder reports whether c's commands are missing because
+// its config folder cannot be typed safely.
+func unsafeConfigFolder(c Conversation) bool {
+	return c.claudeEnv != "" && claudeCommand(&c, "claude") == ""
 }
 
 // claudeMeta parses a session file, or returns the cached result while
@@ -730,35 +840,60 @@ func claudeContentText(raw json.RawMessage) (text string, typed bool) {
 }
 
 // claudeLiveSessions maps each session id that a running Claude Code
-// process holds to that process. Each sessions/<pid>.json belongs to
-// one process; a crash leaves it behind, so the pid must still be the
-// process that wrote it. The sibling *.key files hold credentials and
-// are never read. read is false when the sessions folder or the process
-// table could not be read, or a session file could not be read while the
-// process its name gives still runs; note then says which. unknown is
-// the same, except that a missing sessions folder is not unknown: older
-// Claude Code versions keep none.
-func (s *Scanner) claudeLiveSessions() (sessions map[string]liveSession, read, unknown bool, note string, processErr error) {
-	entries, unreadable, entriesErr := s.claudeLiveEntries()
-	var processes []ProcessRef
-	for _, entry := range entries {
-		processes = append(processes, ProcessRef{PID: entry.PID, ProcStart: entry.ProcStart})
+// process holds to that process, for each of dirs. Each
+// sessions/<pid>.json belongs to one process; a crash leaves it behind,
+// so the pid must still be the process that wrote it. The sibling *.key
+// files hold credentials and are never read. note says which session
+// files could not be read while their process runs.
+func (s *Scanner) claudeLiveSessions(dirs []string) (live map[string]claudeFolderLive, note string, processErr error) {
+	type folderEntries struct {
+		entries    []claudeLive
+		unreadable map[int]error
+		err        error
 	}
-	for pid := range unreadable {
-		processes = append(processes, ProcessRef{PID: pid})
+	read := make([]folderEntries, len(dirs))
+	var processes []ProcessRef
+	listings := map[int]int{}
+	for i, dir := range dirs {
+		entries, unreadable, err := s.claudeLiveEntries(dir)
+		read[i] = folderEntries{entries, unreadable, err}
+		for _, entry := range entries {
+			processes = append(processes, ProcessRef{PID: entry.PID, ProcStart: entry.ProcStart})
+			listings[entry.PID]++
+		}
+		for pid := range unreadable {
+			processes = append(processes, ProcessRef{PID: pid})
+			listings[pid]++
+		}
 	}
 	// One question for every session: asking about each in turn starts
 	// a ps per open session on every scan.
 	alive, err := s.Processes.AliveAmong(processes)
-	if err == nil {
-		if blocking := unreadableHeld(unreadable, func(pid int) bool { return alive[pid] }); blocking != nil {
-			entriesErr = errors.Join(entriesErr, blocking)
-			note = "A Claude Code session file could not be read while its process runs, so no session is shown as closed: " + blocking.Error()
+	// The answer is by pid, so a pid two folders name, one of them in a
+	// file a crash left, is asked about again with its own start.
+	runs := func(entry claudeLive) bool {
+		if listings[entry.PID] > 1 {
+			return err == nil && s.Processes.Alive(entry.PID, entry.ProcStart)
 		}
+		return alive[entry.PID]
 	}
-	live := map[string]liveSession{}
-	for _, entry := range entries {
-		if alive[entry.PID] {
+	live = make(map[string]claudeFolderLive, len(dirs))
+	var notes []string
+	for i, dir := range dirs {
+		entriesErr := read[i].err
+		folderNote := ""
+		if err == nil {
+			if blocking := unreadableHeld(read[i].unreadable, func(pid int) bool { return alive[pid] }); blocking != nil {
+				entriesErr = errors.Join(entriesErr, blocking)
+				folderNote = "A Claude Code session file could not be read while its process runs, so no session is shown as closed: " + blocking.Error()
+				notes = append(notes, folderNote)
+			}
+		}
+		sessions := map[string]liveSession{}
+		for _, entry := range read[i].entries {
+			if !runs(entry) {
+				continue
+			}
 			var startedAt int64
 			if json.Unmarshal(entry.StartedAt, &startedAt) != nil {
 				startedAt = 0 // An unsupported start format leaves only the worker count unknown.
@@ -768,11 +903,26 @@ func (s *Scanner) claudeLiveSessions() (sessions map[string]liveSession, read, u
 			if json.Unmarshal(entry.StatusUpdatedAt, &statusAt) == nil && statusAt > 0 {
 				statusSince = time.UnixMilli(statusAt)
 			}
-			live[entry.SessionID] = liveSession{process: liveProcess{PID: entry.PID, ProcStart: entry.ProcStart}, activity: claudeActivity[entry.Status], status: entry.Status, entrypoint: entry.Entrypoint, bridge: entry.BridgeSessionID, startedAt: startedAt, waitingFor: entry.WaitingFor, statusSince: statusSince}
+			sessions[entry.SessionID] = liveSession{process: liveProcess{PID: entry.PID, ProcStart: entry.ProcStart}, activity: claudeActivity[entry.Status], status: entry.Status, entrypoint: entry.Entrypoint, bridge: entry.BridgeSessionID, startedAt: startedAt, waitingFor: entry.WaitingFor, statusSince: statusSince}
+		}
+		live[dir] = claudeFolderLive{
+			sessions: sessions,
+			read:     err == nil && entriesErr == nil,
+			unknown:  err != nil || folderNote != "" || (entriesErr != nil && !errors.Is(entriesErr, fs.ErrNotExist)),
 		}
 	}
-	unknown = err != nil || note != "" || (entriesErr != nil && !errors.Is(entriesErr, fs.ErrNotExist))
-	return live, err == nil && entriesErr == nil, unknown, note, err
+	return live, strings.Join(notes, " "), err
+}
+
+// claudeFolderLive is what one config folder's sessions/<pid>.json say
+// runs. read is false when the sessions folder or the process table
+// could not be read, or a session file could not be read while the
+// process its name gives still runs. unknown is the same, except that a
+// missing sessions folder is not unknown: older Claude Code versions
+// keep none.
+type claudeFolderLive struct {
+	sessions      map[string]liveSession
+	read, unknown bool
 }
 
 // unreadableHeld is the error for the unreadable session files whose
@@ -792,8 +942,8 @@ func unreadableHeld(unreadable map[int]error, running func(pid int) bool) error 
 // process writes while it runs and may leave behind when it dies.
 // unreadable maps the pid in the name of each file that could not be
 // read or parsed to why; err says the folder could not be listed.
-func (s *Scanner) claudeLiveEntries() (entries []claudeLive, unreadable map[int]error, err error) {
-	dir := filepath.Join(s.Stores.ClaudeDir, "sessions")
+func (s *Scanner) claudeLiveEntries(claudeDir string) (entries []claudeLive, unreadable map[int]error, err error) {
+	dir := filepath.Join(claudeDir, "sessions")
 	files, err := os.ReadDir(dir)
 	// Windows can report no entries for a path that holds a regular file.
 	if runtime.GOOS == "windows" && len(files) == 0 && (err == nil || errors.Is(err, fs.ErrNotExist)) {
@@ -832,9 +982,9 @@ func (s *Scanner) claudeLiveEntries() (entries []claudeLive, unreadable map[int]
 
 // claudeActiveJobs maps session ids to the background job that holds
 // them, for `claude attach`.
-func (s *Scanner) claudeActiveJobs() map[string]string {
+func (s *Scanner) claudeActiveJobs(claudeDir string) map[string]string {
 	jobs := map[string]string{}
-	files, _ := filepath.Glob(filepath.Join(s.Stores.ClaudeDir, "jobs", "*", "state.json"))
+	files, _ := filepath.Glob(filepath.Join(claudeDir, "jobs", "*", "state.json"))
 	for _, file := range files {
 		data, err := readClaudeMetadata(file)
 		if err != nil {

@@ -976,6 +976,8 @@ export interface Conversation {
   title: string
   folder?: string
   branch?: string
+  /** The Claude Code config folder the row came from, with the home folder as `~`; set only when more than one is configured. */
+  configDir?: string
   searchMatch?: 'prMention' | 'branch' | 'branchMention'
   startedAt?: string
   /** When the person or the agent last wrote in it; the list is newest first. */

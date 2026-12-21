@@ -254,8 +254,11 @@ type Conversation struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	// Folder is where the conversation started, where it resumes.
-	Folder      string `json:"folder,omitempty"`
-	Branch      string `json:"branch,omitempty"`
+	Folder string `json:"folder,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	// ConfigDir is the Claude Code config folder that holds the session,
+	// with home written as ~, when the home config lists more than one.
+	ConfigDir   string `json:"configDir,omitempty"`
 	SearchMatch string `json:"searchMatch,omitempty"`
 	StartedAt   string `json:"startedAt,omitempty"`
 	// UpdatedAt is when the person or the agent last wrote in it.
@@ -337,6 +340,14 @@ type Conversation struct {
 	// requests, with or without a thread.
 	ClaimConflicts []MailboxConflict `json:"claimConflicts,omitempty"`
 
+	// claudeDir is the Claude Code config folder that holds the session.
+	claudeDir string
+	// claudeEnv is the CLAUDE_CONFIG_DIR its commands set; empty sets
+	// none. See Stores.claudeConfigEnv.
+	claudeEnv string
+	// claudeJobsDir is the config folder claude agents reads to find its
+	// background job; empty keeps the server's own CLAUDE_CONFIG_DIR.
+	claudeJobsDir string
 	// process is the live process that holds it, for a focus route.
 	process         *liveProcess
 	cpuPID          int

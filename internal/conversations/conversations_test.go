@@ -126,7 +126,9 @@ func (f fakeProcesses) Args([]int) map[int]string { return f.args }
 
 func (f fakeProcesses) Cwds([]int) map[int]string { return f.cwds }
 
-func (f fakeProcesses) ClaudeJobs(context.Context) ([]ClaudeJob, error) { return f.jobs, f.jobsErr }
+func (f fakeProcesses) ClaudeJobs(context.Context, string) ([]ClaudeJob, error) {
+	return f.jobs, f.jobsErr
+}
 
 func write(t *testing.T, path, content string) {
 	t.Helper()

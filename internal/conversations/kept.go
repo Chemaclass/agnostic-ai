@@ -111,10 +111,13 @@ func (s *Scanner) cursorFiles() []string {
 // session's transcript, each running process's state file and each
 // background job's state.
 func (s *Scanner) claudeFiles() []string {
-	transcripts, _ := filepath.Glob(filepath.Join(s.Stores.ClaudeDir, "projects", "*", "*.jsonl"))
-	running, _ := filepath.Glob(filepath.Join(s.Stores.ClaudeDir, "sessions", "*.json"))
-	jobs, _ := filepath.Glob(filepath.Join(s.Stores.ClaudeDir, "jobs", "*", "state.json"))
-	files := append(append(transcripts, running...), jobs...)
+	var files []string
+	for _, dir := range s.Stores.ScannedClaudeDirs() {
+		transcripts, _ := filepath.Glob(filepath.Join(dir, "projects", "*", "*.jsonl"))
+		running, _ := filepath.Glob(filepath.Join(dir, "sessions", "*.json"))
+		jobs, _ := filepath.Glob(filepath.Join(dir, "jobs", "*", "state.json"))
+		files = append(append(append(files, transcripts...), running...), jobs...)
+	}
 	s.rolloutsMu.Lock()
 	defer s.rolloutsMu.Unlock()
 	return append(files, s.claudeWorkerFiles...)

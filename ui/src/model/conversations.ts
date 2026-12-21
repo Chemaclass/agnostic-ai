@@ -264,6 +264,14 @@ export function sameFirstPage(a: ConversationsView, b: ConversationsView): boole
 
 export type ToolFilter = ConversationTool | 'all'
 
+/** Hover text for the config folder tag on a Claude Code row. */
+export const CONFIG_DIR_TITLE = 'Claude Code config folder'
+
+/** The tag a Claude Code row shows for its config folder; none unless the server named one. */
+export function configDirTag(conversation: Conversation): { text: string; title: string } | undefined {
+  return conversation.configDir ? { text: conversation.configDir, title: CONFIG_DIR_TITLE } : undefined
+}
+
 function searchParts(conversation: Conversation): string[] {
   return [chatText(conversation.title).text, conversation.folder ?? '', conversation.branch ?? '', chatText(conversation.prompt ?? '').text, conversation.reply ?? '']
 }

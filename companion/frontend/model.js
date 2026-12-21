@@ -1225,6 +1225,11 @@ export function detailPartsOf(conversation, now, names = new Map(), { includeTim
   return parts
 }
 
+/** The tag a row shows for its Claude Code config folder, such as "~/.claude-personal"; none unless the server named one. Its title names the whole folder, which a narrow panel may shorten. */
+export function configDirTagOf(conversation) {
+  return conversation.configDir ? { text: conversation.configDir, title: `Claude Code config folder ${conversation.configDir}` } : undefined
+}
+
 /** A working local row's CPU reading, where 100 is one core; undefined when it is under 1% of the machine. */
 function measuredCPUOf({ activity, app, cpuPercent, live, state, workingSubagents }, cores) {
   const working = activity === 'working' || ((!activity || activity === 'idle') && state === 'working' && (workingSubagents ?? 0) > 0)
