@@ -719,7 +719,7 @@ func (g userTarget) rootError(target string) error {
 			return errors.New("openhands: OH_PERSISTENCE_DIR must be an absolute path for user hook sync")
 		}
 	}
-	if g.rootEnv == "" || g.rootEnv == "KIRO_HOME" {
+	if g.rootEnv == "" || g.rootEnv == "KIRO_HOME" || g.fixedRoot != "" {
 		return nil
 	}
 	if root := os.Getenv(g.rootEnv); root != "" && !filepath.IsAbs(root) {

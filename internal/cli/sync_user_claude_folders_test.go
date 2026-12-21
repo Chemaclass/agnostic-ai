@@ -283,7 +283,7 @@ func TestSyncUserClaudeFolders_SyncsSurfacesSharedThroughALinkOnce(t *testing.T)
 		t.Skip("symlinks need a privilege on Windows")
 	}
 	for _, order := range [][]string{{"~/.claude", "~/.claude-personal"}, {"~/.claude-personal", "~/.claude"}} {
-		for _, left := range []string{"~/.claude", "~/.claude-personal"} {
+		for _, left := range []string{"~/.claude", "~/.claude-personal", ""} {
 			t.Run(order[0]+" keeps "+left, func(t *testing.T) {
 				a := newClaudeAccounts(t)
 				a.seed(t)
@@ -305,9 +305,15 @@ func TestSyncUserClaudeFolders_SyncsSurfacesSharedThroughALinkOnce(t *testing.T)
 				a.wantSynced(t, a.personal)
 				syncAccounts(t, "--check")
 
-				a.list(t, left)
+				kept := a.work
+				if left == "" {
+					a.list(t)
+				} else {
+					a.list(t, left)
+					kept = filepath.Join(a.home, strings.TrimPrefix(left, "~/"))
+				}
 				syncAccounts(t)
-				a.wantSynced(t, filepath.Join(a.home, strings.TrimPrefix(left, "~/")))
+				a.wantSynced(t, kept)
 				syncAccounts(t, "--check")
 
 				a.clearSpecs(t)
@@ -364,5 +370,86 @@ func TestExplainUser_NamesEveryClaudeFolder(t *testing.T) {
 	}
 	if missing := slices.DeleteFunc(paths, func(path string) bool { return strings.Contains(out.String(), path) }); len(missing) > 0 {
 		t.Errorf("explain leaves out %v:\n%s", missing, out.String())
+	}
+}
+
+func TestSyncUserClaudeFolders_KeepsAFolderRenamedToAnotherSpelling(t *testing.T) {
+	for _, linked := range []bool{false, true} {
+		a := newClaudeAccounts(t)
+		a.seed(t)
+		before := treeBytes(t, a.personal)
+		other := filepath.Join(a.home, ".Claude-Personal")
+		if linked {
+			if runtime.GOOS == "windows" {
+				continue
+			}
+			other = filepath.Join(a.home, "personal-link")
+			if err := os.Symlink(a.personal, other); err != nil {
+				t.Fatal(err)
+			}
+		} else if !sameFile(other, a.personal) {
+			t.Log("this disk tells letter case apart")
+			continue
+		}
+		a.list(t, "~/.claude", "~/"+filepath.Base(other))
+		syncAccounts(t)
+
+		a.list(t, "~/.claude", "~/.claude-personal")
+		syncAccounts(t)
+		a.wantSynced(t, a.personal)
+		syncAccounts(t, "--check")
+
+		a.clearSpecs(t)
+		syncAccounts(t)
+		wantTree(t, treeBytes(t, a.personal), before)
+	}
+}
+
+func TestSyncUserClaudeFolders_SharesALinkWhoseFileDoesNotExistYet(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need a privilege on Windows")
+	}
+	a := newClaudeAccounts(t)
+	for _, dir := range []string{a.work, a.personal} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("../.claude/CLAUDE.md", filepath.Join(a.personal, "CLAUDE.md")); err != nil {
+		t.Fatal(err)
+	}
+	a.list(t, "~/.claude-personal", "~/.claude")
+
+	syncAccounts(t)
+
+	a.wantSynced(t, a.work)
+	a.wantSynced(t, a.personal)
+	syncAccounts(t, "--check")
+}
+
+func TestSyncUserClaudeFolders_IgnoresARelativeVariableTheListReplaces(t *testing.T) {
+	a := newClaudeAccounts(t)
+	a.list(t, "~/.claude", "~/.claude-personal")
+	t.Setenv("CLAUDE_CONFIG_DIR", "relative")
+	syncAccounts(t)
+	a.wantSynced(t, a.work)
+	a.wantSynced(t, a.personal)
+}
+
+func TestSyncUserClaudeFolders_SweepsASkillFromBeforeSkillRecords(t *testing.T) {
+	a := newClaudeAccounts(t)
+	gone := filepath.Join(a.work, "skills", "gone", "SKILL.md")
+	writeFile(t, gone, "old\n")
+	data, err := json.Marshal(map[string]any{"version": 5, "files": []string{gone}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(a.source, "state", "global.json"), string(data))
+	a.list(t, "~/.claude")
+
+	syncAccounts(t)
+
+	if _, err := os.Stat(gone); err == nil {
+		t.Error("the stale skill stayed")
 	}
 }

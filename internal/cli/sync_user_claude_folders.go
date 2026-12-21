@@ -63,9 +63,7 @@ func planUser(in userPlanInput) (*userPlans, error) {
 	switch {
 	case slices.Contains(targets, "claude") && len(in.claudeDirs)+len(old.ClaudeFolders) > 0:
 		old, folders = claudeFolders(in)
-		if len(in.claudeDirs) > 0 {
-			targets = slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return t == "claude" })
-		}
+		targets = slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return t == "claude" })
 	case slices.Contains(in.dropped, "claude") && len(old.ClaudeFolders) > 0:
 		for _, dir := range slices.Sorted(maps.Keys(old.ClaudeFolders)) {
 			folders = append(folders, claudeFolder{dir: dir, target: claudeTargetIn(in.home, dir), old: old.ClaudeFolders[dir].userState, dropped: true})
@@ -88,9 +86,6 @@ func planUser(in userPlanInput) (*userPlans, error) {
 	}
 	run.next.ClaudeFolders = map[string]claudeFolderState{}
 	notes := in.notes
-	if slices.Contains(targets, "claude") {
-		notes = adapters.DiscardNotes
-	}
 	for _, folder := range folders {
 		p, err := folder.plan(in, warn, notes)
 		if err != nil {
@@ -104,8 +99,8 @@ func planUser(in userPlanInput) (*userPlans, error) {
 			run.next.ClaudeFolders[folder.dir] = claudeFolderState{Home: in.home, userState: p.next}
 		}
 	}
-	if len(run.next.ClaudeFolders) == 0 {
-		run.next.ClaudeFolders = nil
+	if len(in.claudeDirs) == 0 && slices.Contains(in.targets, "claude") {
+		run.next, _ = joinClaudeState(run.next, currentClaudeDir(in.home))
 	}
 	return run, nil
 }
@@ -154,11 +149,14 @@ func (r *userPlans) removals() []string {
 	if len(r.folders) == 0 || len(gone) == 0 {
 		return gone
 	}
-	kept := map[string]bool{}
+	kept := map[string][]string{}
 	for _, path := range r.owned {
-		kept[config.ResolveSourceExisting(path)] = true
+		name := strings.ToLower(filepath.Base(path))
+		kept[name] = append(kept[name], path)
 	}
-	return slices.DeleteFunc(gone, func(path string) bool { return kept[config.ResolveSourceExisting(path)] })
+	return slices.DeleteFunc(gone, func(path string) bool {
+		return slices.ContainsFunc(kept[strings.ToLower(filepath.Base(path))], func(owned string) bool { return sameClaudePath(path, owned) })
+	})
 }
 
 // display is the plan the Apply confirm lists commands from: the main
@@ -227,15 +225,25 @@ func (f claudeFolder) plan(in userPlanInput, warn io.Writer, notes *adapters.Not
 
 // claudeFolders splits the recorded ownership by config folder and
 // returns what is left for the main plan. Without a list the one folder
-// in use returns to the main plan, and the others are cleaned up.
+// in use counts as listed for this run, and the others are cleaned up.
 func claudeFolders(in userPlanInput) (userState, []claudeFolder) {
-	var main userState
-	var records map[string]userState
 	listed := in.claudeDirs
-	if len(listed) > 0 {
-		main, records = splitClaudeState(in.old, in.home, listed)
-	} else {
-		main, records = joinClaudeState(in.old, currentClaudeDir(in.home))
+	if len(listed) == 0 {
+		listed = []string{currentClaudeDir(in.home)}
+	}
+	main, records := splitClaudeState(in.old, in.home, listed)
+	for _, dir := range slices.Sorted(maps.Keys(records)) {
+		if slices.Contains(listed, dir) {
+			continue
+		}
+		// The same folder under another name, such as another letter case.
+		for _, name := range listed {
+			if _, recorded := records[name]; !recorded && sameClaudePath(dir, name) {
+				records[name] = renamedClaudeRecord(records[dir], dir, name)
+				delete(records, dir)
+				break
+			}
+		}
 	}
 	var folders []claudeFolder
 	for _, dir := range listed {
@@ -246,9 +254,10 @@ func claudeFolders(in userPlanInput) (userState, []claudeFolder) {
 			folders = append(folders, claudeFolder{dir: dir, target: claudeTargetIn(in.home, dir), old: records[dir], unlisted: true})
 		}
 	}
-	if len(listed) > 0 {
-		shareLinkedSurfaces(in.home, folders)
+	if len(in.claudeDirs) == 0 && os.Getenv(userTargets["claude"].rootEnv) != "" {
+		folders[0].target.fixedDefault = false
 	}
+	shareLinkedSurfaces(in.home, folders)
 	return main, folders
 }
 
@@ -265,8 +274,8 @@ func currentClaudeDir(home string) string {
 func claudeTargetIn(home, dir string) userTarget {
 	g := userTargets["claude"]
 	g.fixedRoot = dir
-	// Claude Code reads ~/.claude.json only while CLAUDE_CONFIG_DIR is
-	// unset, as it is for a session of its default folder.
+	// A session of the default folder runs without CLAUDE_CONFIG_DIR, as
+	// Conversations resumes it, and then reads ~/.claude.json.
 	g.fixedDefault = conversations.DefaultClaudeDir(home, dir)
 	return g
 }
@@ -291,15 +300,72 @@ func listedClaudeDirs(source, home string, old userState, targets []string, skip
 	return nil, nil
 }
 
+func listsClaudeDirs(source string) bool {
+	home, err := userHomeDir(os.Getenv)
+	if err != nil {
+		return false
+	}
+	dirs, err := loadUserClaudeDirs(source, home)
+	return err == nil && len(dirs) > 0
+}
+
 // distinctClaudeDirs drops a folder that a link makes the same as an
 // earlier one.
 func distinctClaudeDirs(dirs []string) []string {
 	var out []string
-	seen := map[string]bool{}
 	for _, dir := range dirs {
-		if resolved := config.ResolveSourceExisting(dir); !seen[resolved] {
-			seen[resolved] = true
+		if !slices.ContainsFunc(out, func(earlier string) bool { return sameClaudePath(earlier, dir) }) {
 			out = append(out, dir)
+		}
+	}
+	return out
+}
+
+// sameClaudePath reports that a and b name one file or folder, through a
+// link or in another letter case.
+func sameClaudePath(a, b string) bool {
+	a, b = linkedPath(a), linkedPath(b)
+	// Same parent too: sync replaces a file, which parts a hard link.
+	return a == b || strings.EqualFold(filepath.Base(a), filepath.Base(b)) && sameFile(filepath.Dir(a), filepath.Dir(b)) && sameFile(a, b)
+}
+
+// linkedPath follows the links in path, also one to a file that does not
+// exist yet.
+func linkedPath(path string) string {
+	for range 40 {
+		if info, err := os.Lstat(path); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			break
+		}
+		if _, err := os.Stat(path); err == nil {
+			break
+		}
+		to, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(filepath.Dir(path), to)
+		}
+		path = to
+	}
+	return config.ResolveSourceExisting(path)
+}
+
+// renamedClaudeRecord is the record of the folder from under the name to.
+func renamedClaudeRecord(record userState, from, to string) userState {
+	out := userState{Version: record.Version, legacyHookContainers: record.legacyHookContainers}
+	handOver(&record, &out, from, to)
+	if record.Skills == nil {
+		out.Skills = nil
+	}
+	// What sits outside the folder, such as ~/.claude.json, keeps its name.
+	out.Files = append(out.Files, record.Files...)
+	out.Created = append(out.Created, record.Created...)
+	maps.Copy(out.Sums, record.Sums)
+	out.copyClaudeKeys(record)
+	for _, paths := range []map[string]string{out.SettingsPaths, out.MCPPaths} {
+		if rest, below := strings.CutPrefix(paths["claude"], from+string(filepath.Separator)); below {
+			paths["claude"] = filepath.Join(to, rest)
 		}
 	}
 	return out
@@ -346,6 +412,11 @@ func splitClaudeState(old userState, home string, listed []string) (userState, m
 		folder.Agents = claudePaths(old.Agents, holds)
 		folder.Skills = claudePaths(old.Skills, holds)
 		folder.HookFiles = claudePaths(old.HookFiles, holds)
+		// A state without skill records predates them, and its skills
+		// folder is swept whole.
+		if old.Skills == nil {
+			folder.Skills = nil
+		}
 		if dir == root {
 			folder.copyClaudeKeys(old)
 		}
@@ -376,6 +447,8 @@ func joinClaudeState(old userState, dir string) (userState, map[string]userState
 		main.Skills = mergedMap(main.Skills, folder.Skills)
 		main.HookFiles = mergedMap(main.HookFiles, folder.HookFiles)
 		main.copyClaudeKeys(folder.userState)
+		slices.Sort(main.Files)
+		slices.Sort(main.Created)
 	}
 	return main, records
 }
@@ -420,7 +493,6 @@ func claudePaths(owned map[string][]string, holds func(string) bool) map[string]
 			paths = append(paths, path)
 		}
 	}
-	// Never nil: a state without skill records predates them.
 	if len(paths) == 0 {
 		return map[string][]string{}
 	}
@@ -563,7 +635,8 @@ func shareLinkedSurfaces(home string, folders []claudeFolder) {
 	for _, surface := range claudeSurfaces {
 		holds := func(i int) bool {
 			f := folders[i]
-			return filepath.Dir(config.ResolveSourceExisting(surface.path(f.target, home))) == config.ResolveSourceExisting(filepath.Dir(surface.path(f.target, home)))
+			path := surface.path(f.target, home)
+			return filepath.Dir(linkedPath(path)) == linkedPath(filepath.Dir(path))
 		}
 		slices.SortStableFunc(order, func(a, b int) int {
 			if folders[a].unlisted != folders[b].unlisted {
@@ -580,17 +653,16 @@ func shareLinkedSurfaces(home string, folders []claudeFolder) {
 			}
 			return strings.Compare(folders[a].dir, folders[b].dir)
 		})
-		owners := map[string]int{}
+		var owners []int
 		for _, i := range order {
 			f := &folders[i]
 			path := surface.path(f.target, home)
-			resolved := config.ResolveSourceExisting(path)
-			owner, shared := owners[resolved]
-			if !shared {
-				owners[resolved] = i
+			at := slices.IndexFunc(owners, func(owner int) bool { return sameClaudePath(path, surface.path(folders[owner].target, home)) })
+			if at < 0 {
+				owners = append(owners, i)
 				continue
 			}
-			to := &folders[owner]
+			to := &folders[owners[at]]
 			handOver(&f.old, &to.old, path, surface.path(to.target, home))
 			if surface.keys != nil {
 				surface.keys(&f.old, &to.old, surface.path(to.target, home))
@@ -672,7 +744,7 @@ func handOver(from, to *userState, path, name string) {
 	}
 	from.Files, to.Files = move(from.Files, to.Files)
 	from.Created, to.Created = move(from.Created, to.Created)
-	for _, owned := range []struct{ from, to *map[string][]string }{{&from.Agents, &to.Agents}, {&from.Skills, &to.Skills}} {
+	for _, owned := range []struct{ from, to *map[string][]string }{{&from.Agents, &to.Agents}, {&from.Skills, &to.Skills}, {&from.HookFiles, &to.HookFiles}} {
 		left, moved := move((*owned.from)["claude"], (*owned.to)["claude"])
 		*owned.from = mergedMap(*owned.from, map[string][]string{"claude": left})
 		*owned.to = mergedMap(*owned.to, map[string][]string{"claude": moved})

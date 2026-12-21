@@ -288,7 +288,7 @@ claude-config-dirs:
 How `sync --scope user` treats the listed folders:
 
 - Each folder gets the same instructions, agents, skills, hooks, settings and MCP servers. Your own content in each stays as it was. Sync creates a listed folder that does not exist.
-- MCP servers go to `~/.claude.json` for `~/.claude`, and to `.claude.json` inside any other folder. Those are the files Claude Code reads for each account.
+- MCP servers go to `~/.claude.json` for `~/.claude`, and to `.claude.json` inside any other folder. Those are the files Claude Code reads when you start the first account without `CLAUDE_CONFIG_DIR` and the others with it. If you set the variable to `~/.claude`, Claude Code reads `~/.claude/.claude.json`, which sync does not write.
 - When a folder leaves the list, the next sync removes what it wrote there and leaves the rest. This also applies when you remove the whole key: sync then writes only `$CLAUDE_CONFIG_DIR`, or `~/.claude`.
 - A file or folder that two accounts share through a link, such as one `skills/`, is written once.
 - `import --scope user claude` still reads one folder: `$CLAUDE_CONFIG_DIR`, or `~/.claude`.

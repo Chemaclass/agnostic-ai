@@ -318,7 +318,12 @@ func resolveUserTargets(o userSyncOptions, source string, warn io.Writer) (targe
 
 	var usable []string
 	for _, target := range targets {
-		err := userTargets[target].rootError(target)
+		g := userTargets[target]
+		if target == "claude" && listsClaudeDirs(source) {
+			// The list replaces the variable, so its value does not matter.
+			g.fixedRoot = "listed"
+		}
+		err := g.rootError(target)
 		if err == nil {
 			usable = append(usable, target)
 			continue
