@@ -10,7 +10,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -28,20 +27,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
-
-func buildUserWrites(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string, notes *adapters.Notes) ([]userWrite, userState, error) {
-	return buildUserWritesForPlatform(home, source, targets, intro, b, old, agentErr, warn, onUnsupported, runtime.GOOS, notes)
-}
-func buildUserWritesForPlatform(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string, notes *adapters.Notes) ([]userWrite, userState, error) {
-	p, err := runUserPlan(home, source, targets, nil, nil, intro, b, old, agentErr, warn, onUnsupported, platform, notes)
-	switch {
-	case p == nil:
-		return nil, userState{}, err
-	case err != nil:
-		return nil, p.next, err
-	}
-	return p.writes, p.next, nil
-}
 
 // runUserPlan runs the user planner and returns it, with its writes,
 // next state and the records the Apply confirm shows; nil when it could

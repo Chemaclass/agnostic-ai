@@ -100,7 +100,7 @@ func planUser(in userPlanInput) (*userPlans, error) {
 		}
 	}
 	if len(in.claudeDirs) == 0 && slices.Contains(in.targets, "claude") {
-		run.next, _ = joinClaudeState(run.next, currentClaudeDir(in.home))
+		run.next = joinClaudeState(run.next, currentClaudeDir(in.home))
 	}
 	return run, nil
 }
@@ -428,17 +428,12 @@ func splitClaudeState(old userState, home string, listed []string) (userState, m
 	return main, records
 }
 
-// joinClaudeState returns the record of dir to the main state, for a run
-// without a list, and the records of the other folders.
-func joinClaudeState(old userState, dir string) (userState, map[string]userState) {
+// joinClaudeState puts the record of dir back in the main state, for a
+// run or a reader without a list, and leaves out the other folders.
+func joinClaudeState(old userState, dir string) userState {
 	main := old
 	main.ClaudeFolders = nil
-	records := map[string]userState{}
-	for recorded, folder := range old.ClaudeFolders {
-		if recorded != dir {
-			records[recorded] = folder.userState
-			continue
-		}
+	if folder, ok := old.ClaudeFolders[dir]; ok {
 		main.dropClaude()
 		main.Files = slices.Concat(main.Files, folder.Files)
 		main.Created = slices.Concat(main.Created, folder.Created)
@@ -450,7 +445,7 @@ func joinClaudeState(old userState, dir string) (userState, map[string]userState
 		slices.Sort(main.Files)
 		slices.Sort(main.Created)
 	}
-	return main, records
+	return main
 }
 
 func mergedMap[V any](a, b map[string]V) map[string]V {
@@ -604,8 +599,7 @@ func (s userState) withCurrentClaude(home string) userState {
 	if _, ok := s.ClaudeFolders[dir]; !ok {
 		return s
 	}
-	s, _ = joinClaudeState(s, dir)
-	return s
+	return joinClaudeState(s, dir)
 }
 
 // onceWriter drops a message it already wrote, so a warning every folder

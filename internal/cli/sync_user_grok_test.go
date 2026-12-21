@@ -105,7 +105,7 @@ func TestSyncUser_GrokPlansPrivateConfig(t *testing.T) {
 		Settings: []spec.Entry{{Kind: spec.KindSettings, Name: "model", Meta: map[string]any{"model": "grok-code"}}},
 		MCPs:     []spec.Entry{{Kind: spec.KindMCP, Name: "docs", Meta: map[string]any{"command": "server"}}},
 	}
-	writes, _, err := buildUserWrites(home, source, []string{"grok"}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "", adapters.DiscardNotes)
+	writes, _, err := buildUserWrites(home, source, []string{"grok"}, nil, bundle, userState{Version: userStateVersion}, io.Discard, "", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestSyncUser_GrokCombinedConfigStopsOnConcurrentEdit(t *testing.T) {
 	before := "# keep\n[plugins]\nx = 1\n"
 	writeFile(t, path, before)
 	bundle := spec.Bundle{Settings: []spec.Entry{{Kind: spec.KindSettings, Name: "model", Meta: map[string]any{"model": "grok-code"}}}, MCPs: []spec.Entry{{Kind: spec.KindMCP, Name: "docs", Meta: map[string]any{"command": "server"}}}}
-	writes, _, err := buildUserWrites(home, source, []string{"grok"}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "", adapters.DiscardNotes)
+	writes, _, err := buildUserWrites(home, source, []string{"grok"}, nil, bundle, userState{Version: userStateVersion}, io.Discard, "", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
