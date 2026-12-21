@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 const (
@@ -264,6 +266,7 @@ func TestOpen_ClaudeBackgroundSession(t *testing.T) {
 		{PID: 99267, PPID: 900, Stat: "Ss", TTY: "/dev/ttys040", Started: "Mon Nov 16 16:43:20 2026", Command: "/bin/zsh"},
 		{PID: 99268, PPID: 99267, Stat: "S+", TTY: "/dev/ttys040", Started: "Mon Nov 16 16:43:20 2026", Command: "claude"},
 	}
+	phpstormAttach := append([]ProcessInfo{{PID: 900, PPID: 1, Stat: "S", Started: "Mon Nov 16 09:00:00 2026", Command: "/Applications/PhpStorm.app/Contents/MacOS/phpstorm"}}, cursorAttach[1:]...)
 	ranInGhostty := backgroundConversation()
 	ranInGhostty.lastTab = &terminalTab
 	for name, tc := range map[string]struct {
@@ -311,9 +314,15 @@ func TestOpen_ClaudeBackgroundSession(t *testing.T) {
 			reply:     OpenReply{Message: "Brought its Cursor window to the front, but the terminal inside it cannot be selected from outside. It runs on ttys040 (process 99268).", Command: "cd '/tmp/app' && claude attach e3469759"},
 			calls:     "folder Cursor /tmp/viewer-project",
 		},
+		"attached in PhpStorm's terminal in a project it does not have open": {
+			processes: fakeProcesses{alive: alive, jobs: []ClaudeJob{bgJob}, table: claudeDaemonTable(phpstormAttach...), args: attachIn(99268, bgShortID), cwds: map[int]string{99268: "/tmp/viewer-project"}},
+			launcher:  fakeLauncher{folderErr: terminal.ErrNoProjectWindow},
+			reply:     OpenReply{Message: "Brought PhpStorm to the front, but could not tell which of its windows runs it. It runs on ttys040 (process 99268).", Command: "cd '/tmp/app' && claude attach e3469759"},
+			calls:     "folder PhpStorm /tmp/viewer-project",
+		},
 		"attached in Cursor's terminal, its folder unknown": {
 			processes: fakeProcesses{alive: alive, jobs: []ClaudeJob{bgJob}, table: claudeDaemonTable(cursorAttach...), args: attachIn(99268, bgShortID)},
-			reply:     OpenReply{Message: "Brought Cursor to the front, but its tab cannot be selected from outside. It runs on ttys040 (process 99268).", Command: "cd '/tmp/app' && claude attach e3469759"},
+			reply:     OpenReply{Message: "Brought Cursor to the front, but could not tell which of its windows runs it. It runs on ttys040 (process 99268).", Command: "cd '/tmp/app' && claude attach e3469759"},
 			calls:     "activate Cursor",
 		},
 		"a tab attached to another session": {

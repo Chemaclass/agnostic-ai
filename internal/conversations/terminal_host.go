@@ -28,7 +28,13 @@ func launcherProcesses() ([]terminal.Process, error) {
 	return processes, nil
 }
 
+// editorFolder finds the folder of the editor window that already shows
+// folder, so opening that folder brings the window forward. A JetBrains
+// IDE's window is one of the projects it lists as open.
 func editorFolder(app, folder, home string) (string, bool) {
+	if terminal.JetBrainsIDE(app) {
+		return jetBrainsOpenProject(app, folder, home)
+	}
 	userDir, ok := editorUserDirs[app]
 	if !ok {
 		return "", false

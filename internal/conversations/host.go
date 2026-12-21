@@ -618,8 +618,8 @@ func place(c *Conversation, clients *codexClients, table []ProcessInfo, args fun
 				client := candidates[0]
 				c.placed.host, _ = hostOf(table, client.PID)
 				c.placed.process = liveProcess{PID: client.PID, ProcStart: client.Started}
-				if isTabApp(c.placed.host.App) {
-					c.Open.Label = "Switch to " + c.placed.host.App
+				if label, named := hostLabel(c.placed.host.App); named {
+					c.Open.Label = label
 				}
 			}
 			return false
@@ -652,11 +652,23 @@ func placeAt(c *Conversation, process liveProcess, table []ProcessInfo, args fun
 	if c.Tool == ToolClaude && host.App == "" && claudeBackgroundSession(table, process.PID, args) {
 		c.placed.claudeBackground = true
 	}
-	if !isTabApp(host.App) {
-		return false
+	if label, named := hostLabel(host.App); named {
+		c.Open.Label = label
 	}
-	c.Open.Label = "Switch to " + host.App
-	return true
+	return isTabApp(host.App)
+}
+
+// hostLabel names what a live row's button reaches: the tab of an app
+// with tab control, or the window of an editor, whose terminal cannot
+// be selected. Any other app leaves the row's label as it is.
+func hostLabel(app string) (string, bool) {
+	if _, editor := terminal.EditorName(app); editor {
+		return "Open in " + app, true
+	}
+	if isTabApp(app) {
+		return "Switch to " + app, true
+	}
+	return "", false
 }
 
 // tabsFile keeps the terminal app and tty each session last ran in,

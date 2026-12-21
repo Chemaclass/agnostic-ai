@@ -68,6 +68,14 @@ func TestHostOf_FindsTheAppAndTheTTY(t *testing.T) {
 	if host, ok := hostOf(table, 902); !ok || host.App != "Cursor" || host.TTY != "/dev/ttys020" {
 		t.Errorf("an editor's terminal: %+v, %v", host, ok)
 	}
+	phpstorm := []ProcessInfo{
+		{PID: 800, PPID: 1, Stat: "S", Command: "/Applications/PhpStorm.app/Contents/MacOS/phpstorm"},
+		{PID: 801, PPID: 800, Stat: "Ss", TTY: "/dev/ttys021", Started: "Tue Nov 10 10:00:00 2026", Command: "/bin/zsh"},
+		{PID: 802, PPID: 801, Stat: "S+", TTY: "/dev/ttys021", Command: "claude"},
+	}
+	if host, ok := hostOf(append(table, phpstorm...), 802); !ok || host != (terminalHost{App: "PhpStorm", TTY: "/dev/ttys021"}) {
+		t.Errorf("a JetBrains IDE's terminal: %+v, %v", host, ok)
+	}
 	iterm := []ProcessInfo{
 		{PID: 700, PPID: 1, Stat: "S", Command: "/Users/you/Library/Application Support/iTerm2/iTermServer-3.5.4"},
 		{PID: 701, PPID: 700, Stat: "Ss", TTY: "/dev/ttys040", Started: "Tue Nov 10 09:00:00 2026", Command: "/usr/bin/login"},
@@ -542,6 +550,31 @@ func processesWithTable(table []ProcessInfo) fakeProcesses {
 	return fakeProcesses{alive: alive, table: table}
 }
 
+func TestScan_ThePossibleCodexTabInAnEditorNamesThatEditor(t *testing.T) {
+	thread := "01a1c738-eda0-7be0-b151-023a3e0ab7ee"
+	scanner, stores := testScanner(t, fakeStores(t, map[string]string{
+		"state_5.sqlite|FROM threads": `[{"id":"` + thread + `","cwd":"/repo","created_at_ms":1762811359000,"updated_at_ms":1762811587000,"originator":"codex-tui","source":"vscode","name":"Review"}]`,
+	}), nil)
+	processes := processesWithTable([]ProcessInfo{
+		{PID: 16950, PPID: 1, Stat: "S", Command: "/Applications/PhpStorm.app/Contents/MacOS/phpstorm"},
+		{PID: 16953, PPID: 16950, Stat: "Ss", TTY: "/dev/ttys002", Command: "/bin/zsh"},
+		{PID: 17199, PPID: 16953, Stat: "S+", TTY: "/dev/ttys002", Started: "Mon Nov 10 21:49:17 2025", Command: "codex"},
+		{PID: 6923, PPID: 1, Stat: "S", Started: "Sun Nov  8 10:58:14 2025", Command: "/Users/you/.codex/packages/app-server-daemon/bin/codex"},
+	})
+	processes.held = map[string]int{thread + ".lock": 6923}
+	processes.cwds = map[int]string{17199: "/repo"}
+	scanner.Processes = processes
+	scanner.Now = func() time.Time { return time.UnixMilli(1762811600000) }
+	write(t, filepath.Join(stores.CodexDir, "state_5.sqlite"), "")
+	write(t, filepath.Join(stores.CodexDir, "thread-writer-locks", thread+".lock"), "")
+
+	c := byID(t, scanner.Scan(context.Background(), ScanOptions{}), thread)
+
+	if c.Open.Kind != RouteFocus || c.Open.Label != "Open in PhpStorm" {
+		t.Errorf("the only Codex tab that may show it is in PhpStorm: %s", asJSON(t, c.Open))
+	}
+}
+
 func TestReopen_PossibleCodexTabClearsTheUnreadReply(t *testing.T) {
 	ctx := context.Background()
 	opts := ScanOptions{}
@@ -717,22 +750,29 @@ func TestPlace_OnlyPossibleCodexClientIsUsedOnlyForFocus(t *testing.T) {
 	}
 }
 
-func TestScan_OnlyTerminalAppsAreRememberedAndRenamed(t *testing.T) {
-	scanner, stores := testScanner(t, noSQLite, nil)
-	scanner.MarksPath = filepath.Join(t.TempDir(), "conversation-marks.json")
-	writeClaudeLive(t, stores, idSafari, 902)
-	scanner.Processes = processesWithTable([]ProcessInfo{
-		{PID: 900, PPID: 1, Stat: "S", Command: "/Applications/Cursor.app/Contents/Frameworks/Cursor Helper.app/Contents/MacOS/Cursor Helper"},
-		{PID: 901, PPID: 900, Stat: "Ss", TTY: "/dev/ttys020", Command: "/bin/zsh"},
-		{PID: 902, PPID: 901, Stat: "S+", TTY: "/dev/ttys020", Command: "claude"},
-	})
+func TestScan_NamesTheEditorThatShowsATerminalButRemembersOnlyTerminalApps(t *testing.T) {
+	for host, label := range map[string]string{
+		"/Applications/Cursor.app/Contents/Frameworks/Cursor Helper.app/Contents/MacOS/Cursor Helper": "Open in Cursor",
+		"/Applications/PhpStorm.app/Contents/MacOS/phpstorm":                                          "Open in PhpStorm",
+		"/Users/you/Applications/GoLand.app/Contents/MacOS/goland":                                    "Open in GoLand",
+		"/Applications/Warp.app/Contents/MacOS/stable":                                                "Open in Terminal",
+	} {
+		scanner, stores := testScanner(t, noSQLite, nil)
+		scanner.MarksPath = filepath.Join(t.TempDir(), "conversation-marks.json")
+		writeClaudeLive(t, stores, idSafari, 902)
+		scanner.Processes = processesWithTable([]ProcessInfo{
+			{PID: 900, PPID: 1, Stat: "S", Command: host},
+			{PID: 901, PPID: 900, Stat: "Ss", TTY: "/dev/ttys020", Command: "/bin/zsh"},
+			{PID: 902, PPID: 901, Stat: "S+", TTY: "/dev/ttys020", Command: "claude"},
+		})
 
-	live, _ := scanner.Find(context.Background(), ToolClaude, idSafari, ScanOptions{})
-	scanner.Processes = fakeProcesses{}
-	ended, _ := scanner.Find(context.Background(), ToolClaude, idSafari, ScanOptions{})
+		live, _ := scanner.Find(context.Background(), ToolClaude, idSafari, ScanOptions{})
+		scanner.Processes = fakeProcesses{}
+		ended, _ := scanner.Find(context.Background(), ToolClaude, idSafari, ScanOptions{})
 
-	if live.Open.Label != "Open in Terminal" || ended.Open.Label != "Resume in Terminal" || ended.lastTab != nil {
-		t.Errorf("a session in Cursor's terminal: live %q, ended %q, last tab %+v", live.Open.Label, ended.Open.Label, ended.lastTab)
+		if live.Open.Kind != RouteFocus || live.Open.Label != label || ended.Open.Label != "Resume in Terminal" || ended.lastTab != nil {
+			t.Errorf("a session under %s: live %s %q, ended %q, last tab %+v; want live %q", host, live.Open.Kind, live.Open.Label, ended.Open.Label, ended.lastTab, label)
+		}
 	}
 }
 
@@ -902,6 +942,17 @@ func TestOpen_FocusesTheExactTabOrSaysWhy(t *testing.T) {
 			conversation: at(terminalHost{App: "Cursor", TTY: "/dev/ttys020"}),
 			reply:        OpenReply{Message: "Brought its Cursor window to the front, but the terminal inside it cannot be selected from outside. It runs on ttys020 (process 42)."},
 			calls:        "folder Cursor /tmp/app",
+		},
+		"JetBrains IDE's terminal": {
+			conversation: at(terminalHost{App: "PhpStorm", TTY: "/dev/ttys020"}),
+			reply:        OpenReply{Message: "Brought its PhpStorm window to the front, but the terminal inside it cannot be selected from outside. It runs on ttys020 (process 42)."},
+			calls:        "folder PhpStorm /tmp/app",
+		},
+		"JetBrains IDE without that project open": {
+			conversation: at(terminalHost{App: "PhpStorm", TTY: "/dev/ttys020"}),
+			launcher:     fakeLauncher{folderErr: terminal.ErrNoProjectWindow},
+			reply:        OpenReply{Message: "Brought PhpStorm to the front, but could not tell which of its windows runs it. It runs on ttys020 (process 42)."},
+			calls:        "folder PhpStorm /tmp/app",
 		},
 		"Warp": {
 			conversation: at(terminalHost{App: "Warp", TTY: "/dev/ttys021"}),

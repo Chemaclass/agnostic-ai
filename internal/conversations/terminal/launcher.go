@@ -51,6 +51,11 @@ type Launcher interface {
 // ErrNotHere means this OS has no supported way to run the route.
 var ErrNotHere = errors.New("not supported on this system")
 
+// ErrNoProjectWindow says an editor came forward without a window
+// chosen: none of a JetBrains IDE's open projects alone holds the
+// folder, and any other folder would open as a new project window.
+var ErrNoProjectWindow = errors.New("no open project holds the folder")
+
 // RunRefused is what a NoRun launcher returns instead of running or
 // typing a command; the reply gives reason and the command to run by hand.
 type RunRefused struct{ reason string }

@@ -12,6 +12,9 @@ type app struct {
 	title, newTab, typeIn, readNames []string
 	noTabNameRead                    string
 	darwin, linux                    commandTab
+	// jetBrains marks a JetBrains IDE, which opens any folder that is not
+	// one of its open projects as a new project window.
+	jetBrains bool
 }
 
 var apps = [...]app{
@@ -244,6 +247,20 @@ var apps = [...]app{
 		bundles: []string{"/Zed.app/"},
 		editor:  "Zed",
 	},
+	jetBrains("PhpStorm"),
+	jetBrains("IntelliJ IDEA"),
+	jetBrains("IntelliJ IDEA CE"),
+	jetBrains("IntelliJ IDEA Ultimate"),
+	jetBrains("WebStorm"),
+	jetBrains("PyCharm"),
+	jetBrains("PyCharm CE"),
+	jetBrains("GoLand"),
+	jetBrains("RubyMine"),
+	jetBrains("CLion"),
+	jetBrains("Rider"),
+	jetBrains("DataGrip"),
+	jetBrains("RustRover"),
+	jetBrains("Android Studio"),
 	{
 		name:          "Konsole",
 		programs:      []string{"konsole"},
@@ -278,6 +295,13 @@ var apps = [...]app{
 		name:     "Xfce Terminal",
 		programs: []string{"xfce4-terminal"},
 	},
+}
+
+// jetBrains is a JetBrains IDE, found by its full bundle name so one
+// name does not match another's bundle. Its terminal has no outside
+// control.
+func jetBrains(name string) app {
+	return app{name: name, bundles: []string{"/" + name + ".app/"}, editor: name, jetBrains: true}
 }
 
 var appsByName, programApps = indexApps()
@@ -318,6 +342,17 @@ func BundleApp(command string) (string, bool) {
 func EditorName(name string) (string, bool) {
 	editor := lookupApp(name).editor
 	return editor, editor != ""
+}
+
+// JetBrainsIDE reports whether editor, as EditorName gives it, is a
+// JetBrains IDE.
+func JetBrainsIDE(editor string) bool {
+	for _, entry := range apps {
+		if entry.editor == editor {
+			return entry.jetBrains
+		}
+	}
+	return false
 }
 
 func (a *app) supportsTabs() bool {

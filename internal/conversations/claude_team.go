@@ -295,6 +295,6 @@ func openTeammatePane(ctx context.Context, c Conversation, member string, proces
 	if outer.TTY == "" || outer.App == "tmux" {
 		return paneOpening{}
 	}
-	reply := switchToHost(ctx, c.Folder, placement{process: liveProcess{PID: pid}, host: outer}, processes, launcher, "")
+	reply := switchToHost(ctx, tmuxClientFolder(outer, client, c.Folder, processes), placement{process: liveProcess{PID: pid}, host: outer}, processes, launcher, "")
 	return paneOpening{reply: reply, shown: reply.Opened}
 }
