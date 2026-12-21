@@ -9,10 +9,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
 )
 
@@ -552,4 +554,45 @@ func TestConversationsStats_CommandReadsTheHomeItIsGiven(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+func TestConversationsStats_CommandCountsEveryClaudeConfigFolderTheHomeConfigLists(t *testing.T) {
+	root := realDir(t)
+	home := filepath.Join(root, "home")
+	configHome := filepath.Join(root, "config")
+	source := filepath.Join(root, "source")
+	for key, value := range map[string]string{
+		"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": configHome, "APPDATA": configHome, "LOCALAPPDATA": configHome,
+		"CLAUDE_CONFIG_DIR": filepath.Join(root, "unlisted"), "CODEX_HOME": filepath.Join(root, "codex"),
+		"PATH": filepath.Join(root, "bin"), envUserRoot: source,
+	} {
+		t.Setenv(key, value)
+	}
+	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nconversations:\n  claudeConfigDirs: [~/.claude, ~/.claude-personal]\n")
+	folder := filepath.Join(root, "shop")
+	ids := map[string]string{".claude": statsClaudeID, ".claude-personal": "22222222-2222-4222-8222-222222222222"}
+	for dir, id := range ids {
+		writeClaudeSession(t, filepath.Join(home, dir), id, folder, "Fix the parser")
+		transcript := filepath.Join(home, dir, "projects", projectFolderName.ReplaceAllString(folder, "-"), id+".jsonl")
+		appendJSONLines(t, transcript, statsClaudeUsage("msg_"+id[:4], time.Now().UTC().Format(time.RFC3339Nano), 2, 1000, 30, 40))
+	}
+	writeClaudeSession(t, filepath.Join(root, "unlisted"), "33333333-3333-4333-8333-333333333333", folder, "Not listed")
+
+	var out, errOut bytes.Buffer
+	cmd := NewRootCmd("test")
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs([]string{"conversations", "stats", "--json"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("conversations stats --json: %v\n%s", err, errOut.String())
+	}
+
+	var counted []string
+	for _, session := range decodeStats(t, out.String()).Sessions {
+		counted = append(counted, session.ID)
+	}
+	slices.Sort(counted)
+	if want := []string{ids[".claude-personal"], statsClaudeID}; !slices.Equal(counted, want) {
+		t.Errorf("sessions = %v, want %v: both listed folders and not CLAUDE_CONFIG_DIR", counted, want)
+	}
 }

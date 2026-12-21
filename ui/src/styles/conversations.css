@@ -204,7 +204,8 @@
 }
 
 .conversation-folder,
-.conversation-branch {
+.conversation-branch,
+.conversation-config-dir {
   overflow-wrap: anywhere;
 }
 

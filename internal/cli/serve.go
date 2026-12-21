@@ -142,6 +142,7 @@ func (o *serveCommandOptions) run(cmd *cobra.Command, browser func(string) error
 		return fmt.Errorf("--require-companion-secret needs a secret of at least %d characters in %s", minCompanionSecret, companionSecretEnv)
 	}
 	stuckShellAfter := servedShellThreshold(cmd.ErrOrStderr())
+	claudeDirs := servedClaudeDirs(cmd.ErrOrStderr())
 	launch, _ := os.Getwd()
 	src, err := openAuthoritySourceWithRequirements(o.dir, o.userLevel, requirementsFor(cmd), outputFor(cmd))
 	if err != nil {
@@ -251,7 +252,7 @@ func (o *serveCommandOptions) run(cmd *cobra.Command, browser func(string) error
 	if o.openCodeCatalog {
 		catalog = newOpenCodeCatalogCache(ctx)
 	}
-	err = serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), requirements: src.requirements, compareInstalled: !o.noInstalled, switches: switches, cloudSessions: o.cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
+	err = serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), requirements: src.requirements, compareInstalled: !o.noInstalled, switches: switches, cloudSessions: o.cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, claudeDirs: claudeDirs, companion: companion, session: session}))
 	if catalog != nil {
 		stop()
 		catalog.wait(2 * time.Second)
@@ -325,6 +326,9 @@ type serveMuxOptions struct {
 	cloudSessions   bool
 	openCodeCatalog *openCodeCatalogCache
 	stuckShellAfter *time.Duration
+	// claudeDirs are the Claude Code config folders the home config
+	// lists; none reads the one CLAUDE_CONFIG_DIR or ~/.claude names.
+	claudeDirs []string
 	// companion is the secret of the companion that started the server.
 	companion companionSecret
 	// session is the web session key of a page this server opened.

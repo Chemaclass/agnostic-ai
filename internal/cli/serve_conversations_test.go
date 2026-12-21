@@ -43,7 +43,7 @@ func (stillProcesses) Holders([]string) (map[string]int, error)    { return nil,
 func (stillProcesses) HoldersUnder(string) (map[string]int, error) { return nil, nil }
 func (stillProcesses) AppRunning(string) bool                      { return false }
 func (stillProcesses) ClaudeParents([]int) (map[int]string, error) { return nil, nil }
-func (stillProcesses) ClaudeJobs(context.Context) ([]conversations.ClaudeJob, error) {
+func (stillProcesses) ClaudeJobs(context.Context, string) ([]conversations.ClaudeJob, error) {
 	return nil, nil
 }
 

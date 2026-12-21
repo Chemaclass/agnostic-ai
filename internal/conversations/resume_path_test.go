@@ -89,7 +89,7 @@ func TestOpen_ClaudeBackgroundWithAmbiguousFolderOnlyFocusesExistingTab(t *testi
 	if listed.Open.Command != "" {
 		t.Error("the background row should not offer an attach command")
 	}
-	if attachCommand(c.Folder, bgShortID) != "" {
+	if attachCommand(c, bgShortID) != "" {
 		t.Error("built an attach line for an ambiguous path")
 	}
 	launcher := &fakeLauncher{}

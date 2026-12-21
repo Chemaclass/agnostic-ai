@@ -26,6 +26,10 @@ type Stores struct {
 	Home string
 	// ClaudeDir is Claude Code's config folder (CLAUDE_CONFIG_DIR or ~/.claude).
 	ClaudeDir string
+	// ClaudeDirs are the Claude Code config folders the home config
+	// lists, one per account, read in place of ClaudeDir. Empty reads
+	// ClaudeDir alone.
+	ClaudeDirs []string
 	// CodexDir is Codex's home (CODEX_HOME or ~/.codex).
 	CodexDir string
 	// CursorDB is Cursor's global state database, which indexes its chats.
@@ -56,6 +60,53 @@ func DefaultStores() Stores {
 		CursorDir:    filepath.Join(home, ".cursor"),
 		ClaudeAppDir: claudeAppDir(home),
 	}
+}
+
+// ScannedClaudeDirs are the Claude Code config folders a scan reads.
+func (s Stores) ScannedClaudeDirs() []string {
+	if len(s.ClaudeDirs) > 0 {
+		return s.ClaudeDirs
+	}
+	return []string{s.ClaudeDir}
+}
+
+// claudeConfigEnv is the CLAUDE_CONFIG_DIR a command for a session of
+// dir sets: dir, when the home config lists folders and dir is not
+// Claude Code's default. A session of the default folder gets none, so
+// it keeps reading ~/.claude.json, which the variable would move.
+func (s Stores) claudeConfigEnv(dir string) string {
+	if len(s.ClaudeDirs) == 0 || defaultClaudeDir(s.Home, dir) {
+		return ""
+	}
+	return dir
+}
+
+// defaultClaudeDir reports whether dir is <home>/.claude, Claude Code's
+// own folder when CLAUDE_CONFIG_DIR is unset, written as is or through
+// a link.
+func defaultClaudeDir(home, dir string) bool {
+	own := filepath.Join(home, ".claude")
+	if filepath.Clean(dir) == own {
+		return true
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	ownResolved, err := filepath.EvalSymlinks(own)
+	return err == nil && resolved == ownResolved
+}
+
+// claudeConfigTag names dir on its rows, with home written as ~, when
+// the home config lists more than one folder.
+func (s Stores) claudeConfigTag(dir string) string {
+	if len(s.ClaudeDirs) < 2 {
+		return ""
+	}
+	if rel, ok := filealias.PathBelow(s.Home, dir); ok && rel != "." {
+		return "~" + string(filepath.Separator) + rel
+	}
+	return dir
 }
 
 func claudeAppDir(home string) string {
@@ -494,9 +545,15 @@ func (s *Scanner) RecentRefsRead(opts ScanOptions, refs ...Ref) (RefsRead, bool)
 
 func refsRead(results []sourceResult, refs []Ref) RefsRead {
 	read := RefsRead{Rows: rowsByRef(results, refs), Complete: map[Tool]bool{}, Listed: map[Ref]bool{}}
+	partial := map[Tool]bool{}
+	for _, result := range results {
+		if result.partial {
+			partial[result.source.Tool] = true
+		}
+	}
 	for _, result := range results {
 		for _, inv := range result.inventories {
-			read.Complete[inv.tool] = true
+			read.Complete[inv.tool] = !partial[inv.tool]
 			for _, ref := range refs {
 				if _, listed := inv.files[ref.ID]; listed && ref.Tool == inv.tool {
 					read.Listed[ref] = true
@@ -862,6 +919,9 @@ type sourceResult struct {
 	unlisted []Conversation
 	// inventories are the sources this read listed completely.
 	inventories []inventory
+	// partial says a store of the tool was not listed completely, though
+	// others were: a session missing from inventories may be in it.
+	partial bool
 }
 
 func missing(tool Tool, note string) sourceResult {

@@ -713,6 +713,9 @@ func (c *Config) validate(root string, files []*configFile) error {
 	if _, err := c.Conversations.ShellThreshold(source); err != nil {
 		return err
 	}
+	if err := c.Conversations.CheckClaudeDirs(source); err != nil {
+		return err
+	}
 	if err := c.Approvals.Validate(source); err != nil {
 		return err
 	}

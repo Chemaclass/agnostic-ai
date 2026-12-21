@@ -22,6 +22,7 @@ func newServeRoutes(load authority.Loader, opts authority.HandlerOptions, muxOpt
 	chats := newConversationsHandler(opts.Root, opts.UserLevel)
 	chats.openCode = muxOpts.openCodeCatalog
 	chats.stuckShellAfter = muxOpts.stuckShellAfter
+	chats.scanner.Stores.ClaudeDirs = muxOpts.claudeDirs
 	chats.companion = muxOpts.companion
 	opts.ScanningSince = chats.scanner.ScanningSince
 	if muxOpts.cloudSessions {

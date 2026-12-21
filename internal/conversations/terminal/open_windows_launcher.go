@@ -69,7 +69,9 @@ func (*windowsLauncher) TypeInTab(context.Context, string, string, string, bool)
 // powerShellLine rewrites a line resumeIn wrote for a POSIX shell, such
 // as cd 'C:\app' && claude --resume x, for Windows PowerShell, which has
 // no && and quotes a quote by doubling it. A quoted program runs with &.
-// It stops before the tool when the folder is gone.
+// A variable set for the program alone, as in VAR='x' claude, is set
+// with $env: and given back its earlier value when the program ends, so
+// the window does not keep it. It stops before the tool when the folder is gone.
 func powerShellLine(line string) string {
 	prefix := ""
 	if after, ok := strings.CutPrefix(line, "cd "); ok {
@@ -80,10 +82,43 @@ func powerShellLine(line string) string {
 			}
 		}
 	}
+	name, value, rest, assigned := cutShellAssignment(line)
+	if assigned {
+		line = rest
+	}
 	if program, rest, ok := cutShellQuoted(line); ok {
 		line = "& " + powerShellQuote(program) + rest
 	}
+	if assigned {
+		// Assigning $null back removes a variable the window did not have.
+		previous := "$previous_" + name
+		line = previous + " = $env:" + name + "; try { $env:" + name + " = " + powerShellQuote(value) + "; " + line + " } finally { $env:" + name + " = " + previous + " }"
+	}
 	return prefix + line
+}
+
+// cutShellAssignment reads NAME='value' and the space after it at the
+// start of s, as a POSIX line sets a variable for one command.
+func cutShellAssignment(s string) (name, value, rest string, ok bool) {
+	name, after, found := strings.Cut(s, "=")
+	if !found || !shellVariableName(name) {
+		return "", "", s, false
+	}
+	value, after, quoted := cutShellQuoted(after)
+	if rest, spaced := strings.CutPrefix(after, " "); quoted && spaced {
+		return name, value, rest, true
+	}
+	return "", "", s, false
+}
+
+// shellVariableName reports whether name is a POSIX variable name.
+func shellVariableName(name string) bool {
+	for i, r := range name {
+		if r != '_' && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') && (i == 0 || r < '0' || r > '9') {
+			return false
+		}
+	}
+	return name != ""
 }
 
 // cutShellQuoted reads the word shellQuote wrote at the start of s.

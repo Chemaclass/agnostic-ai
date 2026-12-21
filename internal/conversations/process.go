@@ -45,8 +45,10 @@ type Processes interface {
 	HoldersUnder(dir string) (map[string]int, error)
 	// AppRunning reports whether the app, such as "Cursor", runs.
 	AppRunning(name string) bool
-	// ClaudeJobs lists the Claude Code background sessions that run.
-	ClaudeJobs(ctx context.Context) ([]ClaudeJob, error)
+	// ClaudeJobs lists the Claude Code background sessions of the config
+	// folder configDir. An empty configDir reads the folder this
+	// process's own CLAUDE_CONFIG_DIR names.
+	ClaudeJobs(ctx context.Context, configDir string) ([]ClaudeJob, error)
 	// ClaudeParents maps each of pids that a Claude Code session started,
 	// as a command of its Bash tool, to that session's id. The error is an
 	// *environmentError: the environments could not be read.
@@ -560,9 +562,13 @@ func claudeParentIn(entries []string) (string, bool) {
 	return sessions[0], true
 }
 
-func (SystemProcesses) ClaudeJobs(ctx context.Context) ([]ClaudeJob, error) {
+func (SystemProcesses) ClaudeJobs(ctx context.Context, configDir string) ([]ClaudeJob, error) {
 	locate := func() (string, error) { return findClaude(claudeFolders()) }
-	return listClaudeJobs(ctx, locate, runClaudeCommand)
+	home, _ := os.UserHomeDir()
+	environ := claudeEnviron(os.Environ(), home, configDir)
+	return listClaudeJobs(ctx, locate, func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		return runClaudeCommand(ctx, environ, name, args...)
+	})
 }
 
 // outOfSight names the paths, of those held does not list, that one

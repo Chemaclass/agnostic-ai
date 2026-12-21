@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
@@ -122,13 +123,30 @@ func listClaudeJobs(ctx context.Context, locate func() (string, error), runComma
 	return jobs, nil
 }
 
-// runClaudeCommand runs a command with the launch timeout and no stdin;
-// claude agents --json answers without a terminal.
-func runClaudeCommand(ctx context.Context, name string, args ...string) ([]byte, error) {
+// claudeEnviron is environ for a claude command that reads the config
+// folder configDir: environ as is when configDir is empty, without
+// CLAUDE_CONFIG_DIR for the default folder <home>/.claude, and with it
+// set to configDir for any other.
+func claudeEnviron(environ []string, home, configDir string) []string {
+	if configDir == "" {
+		return environ
+	}
+	prefix := claudeConfigVariable + "="
+	kept := slices.DeleteFunc(slices.Clone(environ), func(entry string) bool { return strings.HasPrefix(entry, prefix) })
+	if defaultClaudeDir(home, configDir) {
+		return kept
+	}
+	return append(kept, prefix+configDir)
+}
+
+// runClaudeCommand runs a command in environ with the launch timeout and
+// no stdin; claude agents --json answers without a terminal.
+func runClaudeCommand(ctx context.Context, environ []string, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, terminal.LaunchTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = environ
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

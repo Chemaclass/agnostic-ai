@@ -564,14 +564,16 @@ func (s *Scanner) claudeWorkOf(file string, session liveSession) (*claudeWork, [
 		maps.Copy(spawned, log.value.teammates)
 	}
 	lead := strings.TrimSuffix(filepath.Base(file), ".jsonl")
+	// The transcript is <config folder>/projects/<project>/<id>.jsonl.
+	claudeDir := filepath.Dir(filepath.Dir(filepath.Dir(file)))
 	teams := map[string]map[string]claudeTeamMember{}
 	members := map[string]claudeTeamMember{}
 	stopped := map[string]bool{}
 	for id, teammate := range spawned {
 		if _, read := teams[teammate.team]; !read {
-			team, known := s.claudeTeamOf(teammate.team, lead)
+			team, known := s.claudeTeamOf(claudeDir, teammate.team, lead)
 			if !known {
-				return nil, append(watch, s.claudeTeamPath(teammate.team))
+				return nil, append(watch, claudeTeamPath(claudeDir, teammate.team))
 			}
 			teams[teammate.team] = team
 		}
@@ -582,7 +584,7 @@ func (s *Scanner) claudeWorkOf(file string, session liveSession) (*claudeWork, [
 		}
 	}
 	for _, team := range slices.Sorted(maps.Keys(teams)) {
-		if path := s.claudeTeamPath(team); path != "" {
+		if path := claudeTeamPath(claudeDir, team); path != "" {
 			watch = append(watch, path)
 		}
 	}

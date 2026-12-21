@@ -22,7 +22,7 @@ var claudeShortIDPattern = regexp.MustCompile(`^[0-9a-f]{1,8}$`)
 // session keeps running when its tab closes.
 func openClaudeBackground(ctx context.Context, c Conversation, processes Processes, launcher Launcher) OpenReply {
 	pid := c.process.PID
-	jobs, err := processes.ClaudeJobs(ctx)
+	jobs, err := processes.ClaudeJobs(ctx, c.claudeJobsDir)
 	if err != nil {
 		return OpenReply{Message: fmt.Sprintf("It runs as a Claude Code background session (process %d), but the list of those sessions could not be read: %v. Run claude agents to find its id, then claude attach <id>.", pid, err)}
 	}
@@ -30,7 +30,7 @@ func openClaudeBackground(ctx context.Context, c Conversation, processes Process
 	if !listed {
 		return OpenReply{Message: fmt.Sprintf("It runs as a Claude Code background session (process %d), but claude agents does not list it, so it cannot be attached from here. Run claude agents to find its id, then claude attach <id>.", pid)}
 	}
-	command := attachCommand(c.Folder, job.ShortID)
+	command := attachCommand(c, job.ShortID)
 	table, err := processes.Table()
 	if err == nil {
 		if viewer, ok := attachedViewer(table, processes, job); ok {
@@ -42,6 +42,9 @@ func openClaudeBackground(ctx context.Context, c Conversation, processes Process
 			}
 			return reply
 		}
+	}
+	if command == "" && unsafeConfigFolder(c) {
+		return OpenReply{Message: unsafeConfigFolderMessage}
 	}
 	if command == "" {
 		return OpenReply{Message: ambiguousTerminalFolder}
@@ -86,15 +89,19 @@ func jobOfSession(jobs []ClaudeJob, sessionID string) (ClaudeJob, bool) {
 	return ClaudeJob{}, false
 }
 
-// attachCommand runs claude attach in folder. The session does not
-// need the folder, which only sets where the tab's shell is left, so a
-// folder with control characters is left out. An ambiguous path gives no line.
-func attachCommand(folder, shortID string) string {
-	if ambiguousTerminalPath(shellSystem, folder) {
+// attachCommand runs claude attach in c's folder, with its
+// CLAUDE_CONFIG_DIR when it needs one. The session does not need the
+// folder, which only sets where the tab's shell is left, so a folder
+// with control characters is left out. An ambiguous path gives no line.
+func attachCommand(c Conversation, shortID string) string {
+	if ambiguousTerminalPath(shellSystem, c.Folder) {
 		return ""
 	}
-	attach := "claude attach " + shortID
-	if line := posixResumeLine(folder, attach); line != "" {
+	attach := claudeCommand(&c, "claude attach "+shortID)
+	if attach == "" {
+		return ""
+	}
+	if line := posixResumeLine(c.Folder, attach); line != "" {
 		return line
 	}
 	return attach
