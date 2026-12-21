@@ -49,3 +49,41 @@ func TestApps_HaveTheirDeclaredTabCapabilities(t *testing.T) {
 		}
 	}
 }
+
+func TestBundleApp_NamesEachJetBrainsIDEByItsFullBundleName(t *testing.T) {
+	for command, want := range map[string]string{
+		"/Applications/PhpStorm.app/Contents/MacOS/phpstorm":                 "PhpStorm",
+		"/Users/me/Applications/GoLand.app/Contents/MacOS/goland":            "GoLand",
+		"/Applications/IntelliJ IDEA.app/Contents/MacOS/idea":                "IntelliJ IDEA",
+		"/Applications/IntelliJ IDEA CE.app/Contents/MacOS/idea":             "IntelliJ IDEA CE",
+		"/Applications/IntelliJ IDEA Ultimate.app/Contents/MacOS/idea":       "IntelliJ IDEA Ultimate",
+		"/Applications/PyCharm CE.app/Contents/MacOS/pycharm":                "PyCharm CE",
+		"/Applications/Android Studio.app/Contents/MacOS/studio":             "Android Studio",
+		"/Users/me/Applications/RustRover.app/Contents/MacOS/rustrover":      "RustRover",
+		"/Applications/WebStorm.app/Contents/MacOS/webstorm":                 "WebStorm",
+		"/Applications/PyCharm.app/Contents/MacOS/pycharm":                   "PyCharm",
+		"/Applications/RubyMine.app/Contents/MacOS/rubymine":                 "RubyMine",
+		"/Applications/CLion.app/Contents/MacOS/clion":                       "CLion",
+		"/Applications/Rider.app/Contents/MacOS/rider":                       "Rider",
+		"/Applications/DataGrip.app/Contents/MacOS/datagrip":                 "DataGrip",
+		"/Applications/PhpStorm 2026.3 EAP.app/Contents/MacOS/phpstorm":      "",
+		"/Applications/Visual Studio Code.app/Contents/MacOS/Electron":       "VS Code",
+		"/Applications/IntelliJ IDEA CE Helper.app/Contents/MacOS/something": "",
+	} {
+		name, ok := BundleApp(command)
+		if name != want || ok != (want != "") {
+			t.Errorf("BundleApp(%q) = %q, %v, want %q", command, name, ok, want)
+			continue
+		}
+		if want == "" || want == "VS Code" {
+			continue
+		}
+		editor, isEditor := EditorName(name)
+		if !isEditor || editor != name || !JetBrainsIDE(editor) || lookupApp(name).supportsTabs() {
+			t.Errorf("%s: editor %q (%v), JetBrains %v, tabs %v", name, editor, isEditor, JetBrainsIDE(editor), lookupApp(name).supportsTabs())
+		}
+	}
+	if JetBrainsIDE("Visual Studio Code") {
+		t.Error("VS Code is not a JetBrains IDE")
+	}
+}

@@ -1,10 +1,12 @@
 package terminal
 
 import (
+	"context"
 	"errors"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOsascriptArgs_KeepEveryValueOutOfTheScript(t *testing.T) {
@@ -131,5 +133,51 @@ func TestSubmitPrompt_OnlyMissingIsSafeToRetry(t *testing.T) {
 		if sent || (err == nil) != (tc.out == "missing") || err != nil && strings.Contains(err.Error(), "private prompt") {
 			t.Errorf("reply %q, sent %v, error %v", tc.out, sent, err)
 		}
+	}
+}
+
+func TestEditorTarget_GivesAJetBrainsIDEOnlyAFolderItHasOpen(t *testing.T) {
+	host := Host{EditorFolder: func(app, folder, home string) (string, bool) {
+		if folder == "/work/app/sub" {
+			return "/work/app", true
+		}
+		return "", false
+	}}
+	for name, tc := range map[string]struct {
+		app, folder, target string
+		delay               time.Duration
+		err                 error
+	}{
+		"its project is open":     {app: "PhpStorm", folder: "/work/app/sub", target: "/work/app"},
+		"no project holds it":     {app: "PhpStorm", folder: "/work/other", err: ErrNoProjectWindow},
+		"another editor opens it": {app: "Cursor", folder: "/work/other", target: "/work/other", delay: editorOpenDelay},
+	} {
+		target, delay, err := editorTarget(host, tc.app, tc.folder, "/home/me")
+		if target != tc.target || delay != tc.delay || !errors.Is(err, tc.err) || (tc.err == nil) != (err == nil) {
+			t.Errorf("%s: %q, %v, %v; want %q, %v, %v", name, target, delay, err, tc.target, tc.delay, tc.err)
+		}
+	}
+}
+
+func TestOpenFolder_HandsAJetBrainsIDEOnlyAProjectItHasOpen(t *testing.T) {
+	var calls []string
+	launcher := &macLauncher{
+		host: Host{EditorFolder: func(app, folder, home string) (string, bool) { return "/work/app", folder == "/work/app/sub" }},
+		command: func(_ context.Context, name string, args ...string) (string, error) {
+			calls = append(calls, name+" "+strings.Join(args, " "))
+			return "", nil
+		},
+	}
+
+	opened := launcher.OpenFolder(context.Background(), "PhpStorm", "/work/app/sub")
+	shown := strings.Join(calls, "; ")
+	calls = nil
+	unknown := launcher.OpenFolder(context.Background(), "PhpStorm", "/work/other")
+
+	if opened != nil || shown != "open -a PhpStorm /work/app" {
+		t.Errorf("an open project: %v, calls %q", opened, shown)
+	}
+	if !errors.Is(unknown, ErrNoProjectWindow) || strings.Join(calls, "; ") != "open -a PhpStorm" {
+		t.Errorf("no open project: %v, calls %q; want only the app brought forward", unknown, strings.Join(calls, "; "))
 	}
 }

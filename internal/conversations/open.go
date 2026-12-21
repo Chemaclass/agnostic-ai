@@ -513,6 +513,17 @@ func resumeElsewhere(message, resume string) OpenReply {
 	return OpenReply{Message: message + " To resume it elsewhere, end that process first, then run this command.", Command: resume}
 }
 
+// tmuxClientFolder is the folder that names the window of a tmux client
+// running in outer. A JetBrains IDE window is the project the client's
+// own terminal runs in, whatever folder the pane shows; another editor
+// keeps the pane's folder.
+func tmuxClientFolder(outer terminalHost, client int, folder string, processes Processes) string {
+	if editor, ok := terminal.EditorName(outer.App); ok && terminal.JetBrainsIDE(editor) {
+		return processes.Cwds([]int{client})[client]
+	}
+	return folder
+}
+
 // switchToHost brings forward the terminal placed shows: the exact tab
 // in a tab app, else the app, or the editor window open on folder.
 // resume, when set, is offered when no tab shows the terminal.
@@ -526,7 +537,7 @@ func switchToHost(ctx context.Context, folder string, placed placement, processe
 			if table, err := processes.Table(); err == nil {
 				if outer, _ := hostOf(table, client); outer.TTY != "" && outer.App != "tmux" {
 					placed.host = outer
-					return switchToHost(ctx, folder, placed, processes, launcher, resume)
+					return switchToHost(ctx, tmuxClientFolder(outer, client, folder, processes), placed, processes, launcher, resume)
 				}
 			}
 		}
@@ -562,8 +573,21 @@ func switchToHost(ctx context.Context, folder string, placed placement, processe
 			return OpenReply{Opened: true, Message: "Switched to " + tab + "." + confirmation}
 		}
 	}
-	if editor, ok := terminal.EditorName(app); ok && folder != "" {
-		if err := launcher.OpenFolder(ctx, editor, folder); err != nil {
+	if editor, ok := terminal.EditorName(app); ok {
+		var err error
+		if folder == "" {
+			// Without a folder no window can be chosen; the app still
+			// comes forward.
+			if err = launcher.ActivateApp(ctx, editor); err == nil {
+				err = terminal.ErrNoProjectWindow
+			}
+		} else {
+			err = launcher.OpenFolder(ctx, editor, folder)
+		}
+		if errors.Is(err, terminal.ErrNoProjectWindow) {
+			return switchThere(fmt.Sprintf("Brought %s to the front, but could not tell which of its windows runs it. %s on %s (process %d).", app, where, tty, pid))
+		}
+		if err != nil {
 			return switchThere(fmt.Sprintf("%s in %s's terminal on %s (process %d). Switch to it there.", where, app, tty, pid))
 		}
 		return switchThere(fmt.Sprintf("Brought its %s window to the front, but the terminal inside it cannot be selected from outside. %s on %s (process %d).", app, where, tty, pid))

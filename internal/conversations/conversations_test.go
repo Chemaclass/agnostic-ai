@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1594,6 +1595,107 @@ func TestEnclosingWindowFolder_PrefersTheEditorWindowAroundTheFolder(t *testing.
 		if actual, _ := enclosingWindowFolder(storage, folder, "/home/me"); filepath.ToSlash(actual) != want {
 			t.Errorf("enclosingWindowFolder(%q) = %q, want %q", folder, actual, want)
 		}
+	}
+}
+
+// withJetBrainsProcesses makes the running processes the given
+// commands, so a test never reads the IDEs running on the machine.
+func withJetBrainsProcesses(t *testing.T, commands ...string) {
+	t.Helper()
+	kept := jetBrainsProcessTable
+	jetBrainsProcessTable = func() ([]ProcessInfo, error) {
+		table := make([]ProcessInfo, len(commands))
+		for i, command := range commands {
+			table[i] = ProcessInfo{PID: 100 + i, PPID: 1, Command: command}
+		}
+		return table, nil
+	}
+	t.Cleanup(func() { jetBrainsProcessTable = kept })
+}
+
+func TestEditorFolder_OpensTheOneOpenJetBrainsProjectThatHoldsTheFolder(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("a JetBrains IDE's open projects are read on macOS")
+	}
+	home := t.TempDir()
+	withJetBrainsProcesses(t, filepath.Join(home, "Applications", "PhpStorm.app", "Contents", "MacOS", "phpstorm"))
+	write(t, filepath.Join(home, "Applications", "PhpStorm.app", "Contents", "Resources", "product-info.json"), `{"name":"PhpStorm","productVendor":"JetBrains","dataDirectoryName":"PhpStorm2026.3"}`)
+	write(t, filepath.Join(home, "Library", "Application Support", "JetBrains", "PhpStorm2026.3", "options", "recentProjects.xml"), `<application>
+  <component name="RecentProjectsManager">
+    <option name="additionalInfo">
+      <map>
+        <entry key="$USER_HOME$/Code/app"><value><RecentProjectMetaInfo frameTitle="app" opened="true" /></value></entry>
+        <entry key="$USER_HOME$/Code/closed"><value><RecentProjectMetaInfo frameTitle="closed" /></value></entry>
+        <entry key="$USER_HOME$/Code/mono"><value><RecentProjectMetaInfo frameTitle="mono" opened="true" /></value></entry>
+        <entry key="$USER_HOME$/Code/mono/api"><value><RecentProjectMetaInfo frameTitle="api" opened="true" /></value></entry>
+        <entry key="$PROJECT_DIR$/Code/macro"><value><RecentProjectMetaInfo frameTitle="macro" opened="true" /></value></entry>
+      </map>
+    </option>
+  </component>
+</application>`)
+	if err := os.MkdirAll(filepath.Join(home, "Code", "stale", ".idea"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code := filepath.Join(home, "Code")
+	for folder, want := range map[string]string{
+		filepath.Join(code, "app"):               filepath.Join(code, "app"),
+		filepath.Join(code, "app", "sub"):        filepath.Join(code, "app"),
+		filepath.Join(code, "closed"):            "",
+		filepath.Join(code, "stale"):             "",
+		filepath.Join(code, "application"):       "",
+		filepath.Join(code, "mono", "web"):       filepath.Join(code, "mono"),
+		filepath.Join(code, "mono", "api", "v1"): "",
+		filepath.Join(code, "macro"):             "",
+	} {
+		if actual, open := LauncherHost().EditorFolder("PhpStorm", folder, home); actual != want || open != (want != "") {
+			t.Errorf("EditorFolder(PhpStorm, %q) = %q, %v, want %q", folder, actual, open, want)
+		}
+	}
+	if actual, open := editorFolder("GoLand", filepath.Join(code, "app"), home); open {
+		t.Errorf("another IDE's open projects are its own: %q", actual)
+	}
+	if actual, open := editorFolder("Visual Studio Code", filepath.Join(code, "app"), home); open {
+		t.Errorf("VS Code reads its own window state: %q", actual)
+	}
+}
+
+func TestJetBrainsOpenProjects_ReadsTheListOfTheCopyThatRuns(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("a JetBrains IDE's open projects are read on macOS")
+	}
+	home := t.TempDir()
+	toolbox := filepath.Join(home, "Library", "Application Support", "JetBrains", "Toolbox", "apps", "GoLand.app")
+	installed := filepath.Join(home, "Applications", "GoLand.app")
+	process := func(bundle string) string { return filepath.Join(bundle, "Contents", "MacOS", "goland") }
+	product := func(bundle, json string) {
+		write(t, filepath.Join(bundle, "Contents", "Resources", "product-info.json"), json)
+	}
+	state := func(vendor, dataDirectory, project string) {
+		write(t, filepath.Join(home, "Library", "Application Support", vendor, dataDirectory, "options", "recentProjects.xml"),
+			`<application><component name="RecentProjectsManager"><option name="additionalInfo"><map><entry key="$USER_HOME$/`+project+`"><value><RecentProjectMetaInfo opened="true" /></value></entry></map></option></component></application>`)
+	}
+	state("JetBrains", "GoLand2026.3", "go/new")
+	state("JetBrains", "GoLand2026.2", "go/old")
+	state("x", "y", "go/escaped")
+	product(toolbox, `{"dataDirectoryName":"GoLand2026.3"}`)
+	product(installed, `{"productVendor":"JetBrains","dataDirectoryName":"GoLand2026.2"}`)
+
+	withJetBrainsProcesses(t, process(toolbox), filepath.Join(toolbox, "Contents", "bin", "fsnotifier"))
+	if projects := jetBrainsOpenProjects("GoLand", home); !slices.Equal(projects, []string{filepath.Join(home, "go", "new")}) {
+		t.Errorf("the running copy, outside both Applications folders, vendor JetBrains by default: %v", projects)
+	}
+	withJetBrainsProcesses(t, process(toolbox), process(installed))
+	if projects := jetBrainsOpenProjects("GoLand", home); projects != nil {
+		t.Errorf("two copies run, either may hold the window: %v", projects)
+	}
+	withJetBrainsProcesses(t)
+	if projects := jetBrainsOpenProjects("GoLand", home); projects != nil {
+		t.Errorf("no copy runs: %v", projects)
+	}
+	product(installed, `{"productVendor":"x","dataDirectoryName":"../x/y"}`)
+	withJetBrainsProcesses(t, process(installed))
+	if projects := jetBrainsOpenProjects("GoLand", home); projects != nil {
+		t.Errorf("a data folder that is a path is not followed: %v", projects)
 	}
 }
 

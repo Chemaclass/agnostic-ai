@@ -20,7 +20,20 @@ const (
 	editorOpenDelay  = 5 * time.Second
 )
 
-type macLauncher struct{ host Host }
+type macLauncher struct {
+	host Host
+	// command runs open for OpenFolder and ActivateApp; nil runs it.
+	command func(ctx context.Context, name string, args ...string) (string, error)
+}
+
+func (l *macLauncher) open(ctx context.Context, args ...string) error {
+	command := l.command
+	if command == nil {
+		command = run
+	}
+	_, err := command(ctx, "open", args...)
+	return err
+}
 
 func (l *macLauncher) OpenLink(ctx context.Context, link string) error {
 	if err := CheckLink(link, l.host.WebLink); err != nil {
@@ -31,15 +44,19 @@ func (l *macLauncher) OpenLink(ctx context.Context, link string) error {
 }
 
 func (l *macLauncher) OpenFolder(ctx context.Context, app, folder string) error {
-	delay := editorOpenDelay
 	home, _ := os.UserHomeDir()
-	if l.host.EditorFolder != nil {
-		if window, open := l.host.EditorFolder(app, folder, home); open {
-			folder, delay = window, editorFocusDelay
+	folder, delay, err := editorTarget(l.host, app, folder, home)
+	if errors.Is(err, ErrNoProjectWindow) {
+		if err := l.ActivateApp(ctx, app); err != nil {
+			return err
 		}
+		return ErrNoProjectWindow
 	}
-	if _, err := run(ctx, "open", "-a", app, folder); err != nil {
+	if err := l.open(ctx, "-a", app, folder); err != nil {
 		return err
+	}
+	if delay == 0 {
+		return nil
 	}
 	select {
 	case <-time.After(delay):
@@ -49,9 +66,29 @@ func (l *macLauncher) OpenFolder(ctx context.Context, app, folder string) error 
 	}
 }
 
-func (*macLauncher) ActivateApp(ctx context.Context, app string) error {
-	_, err := run(ctx, "open", "-a", app)
-	return err
+// editorTarget picks the folder to open in an editor app and how long
+// its window takes to come forward: the folder of the window that shows
+// folder, or folder itself in a new window. A JetBrains IDE gets only a
+// folder it has open, or ErrNoProjectWindow, and no wait: no editor
+// link follows into its window.
+func editorTarget(host Host, app, folder, home string) (string, time.Duration, error) {
+	jetBrains := JetBrainsIDE(app)
+	if host.EditorFolder != nil {
+		if window, open := host.EditorFolder(app, folder, home); open {
+			if jetBrains {
+				return window, 0, nil
+			}
+			return window, editorFocusDelay, nil
+		}
+	}
+	if jetBrains {
+		return "", 0, ErrNoProjectWindow
+	}
+	return folder, editorOpenDelay, nil
+}
+
+func (l *macLauncher) ActivateApp(ctx context.Context, app string) error {
+	return l.open(ctx, "-a", app)
 }
 
 // The command and tty reach AppleScript as arguments, never as script text.

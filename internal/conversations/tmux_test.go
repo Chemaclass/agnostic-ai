@@ -79,6 +79,49 @@ func TestOpen_SelectsTheTmuxPaneThenTheTabThatShowsIt(t *testing.T) {
 	}
 }
 
+func TestOpen_ATmuxClientInAJetBrainsIDEBringsForwardTheWindowItRunsIn(t *testing.T) {
+	inTmux := Conversation{Tool: ToolClaude, Folder: "/work/mono/pane", Open: Route{Kind: RouteFocus, Command: "claude --resume x"}, process: &liveProcess{PID: 602}, placed: &placement{process: liveProcess{PID: 602}, host: terminalHost{App: "tmux", TTY: "/dev/ttys012", tmuxServer: 600}}}
+	clientIn := func(app string) []ProcessInfo {
+		return append(tmuxTable(),
+			ProcessInfo{PID: 900, PPID: 1, Command: app},
+			ProcessInfo{PID: 901, PPID: 900, TTY: "/dev/ttys020", Command: "/bin/zsh"},
+			ProcessInfo{PID: 902, PPID: 901, TTY: "/dev/ttys020", Command: "tmux"},
+		)
+	}
+	phpstorm, cursor := clientIn("/Applications/PhpStorm.app/Contents/MacOS/phpstorm"), clientIn("/Applications/Cursor.app/Contents/MacOS/Cursor")
+	for name, tc := range map[string]struct {
+		table []ProcessInfo
+		cwds  map[int]string
+		reply OpenReply
+		calls string
+	}{
+		"its folder known": {
+			table: phpstorm,
+			cwds:  map[int]string{902: "/work/app"},
+			reply: OpenReply{Message: "Brought its PhpStorm window to the front, but the terminal inside it cannot be selected from outside. It runs on ttys020 (process 602)."},
+			calls: "tmux 600 /dev/ttys012; folder PhpStorm /work/app",
+		},
+		"its folder unknown": {
+			table: phpstorm,
+			reply: OpenReply{Message: "Brought PhpStorm to the front, but could not tell which of its windows runs it. It runs on ttys020 (process 602)."},
+			calls: "tmux 600 /dev/ttys012; activate PhpStorm",
+		},
+		"another editor keeps the pane's folder": {
+			table: cursor,
+			cwds:  map[int]string{902: "/Users/me"},
+			reply: OpenReply{Message: "Brought its Cursor window to the front, but the terminal inside it cannot be selected from outside. It runs on ttys020 (process 602)."},
+			calls: "tmux 600 /dev/ttys012; folder Cursor /work/mono/pane",
+		},
+	} {
+		processes := fakeProcesses{alive: map[int]bool{602: true}, table: tc.table, cwds: tc.cwds}
+		launcher := fakeLauncher{tmuxClient: 902}
+		reply := Open(context.Background(), inTmux, processes, &launcher)
+		if reply != tc.reply || strings.Join(launcher.calls, "; ") != tc.calls {
+			t.Errorf("%s: reply %+v, calls %q; want %+v, %q", name, reply, strings.Join(launcher.calls, "; "), tc.reply, tc.calls)
+		}
+	}
+}
+
 func TestAttachedViewer_SkipsAClaudeAttachInsideTmux(t *testing.T) {
 	table := append(tmuxTable(), ProcessInfo{PID: 610, PPID: 601, TTY: "/dev/ttys012", Command: "claude"})
 	processes := fakeProcesses{table: table, args: map[int]string{610: "claude attach e3469759"}}
