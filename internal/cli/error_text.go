@@ -13,7 +13,7 @@ import (
 // ErrorText renders an error and its next step for the terminal. It is
 // empty for a project binary that already printed its own report.
 func ErrorText(err error) string {
-	if _, ok := errors.AsType[*projectChildExit](err); ok {
+	if _, ok := errors.AsType[*childExit](err); ok {
 		return ""
 	}
 	return term.PrintableLines(errorTextOf(err))

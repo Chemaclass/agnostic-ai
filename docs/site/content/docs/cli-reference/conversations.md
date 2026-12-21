@@ -106,9 +106,12 @@ From Claude Code, a new Claude Code conversation gets the session's own `CLAUDE_
 | Terminal, older macOS | A new window |
 | Warp, an editor's terminal, or another app | A new Terminal window |
 | Another Linux terminal, with `x-terminal-emulator` (Debian, Ubuntu) | A new window of that terminal |
-| Other Linux, or Windows | Refused. The message gives the line to run in a terminal yourself. |
+| Windows | A new Windows PowerShell window. From WezTerm, refused, with the line to run yourself. |
+| Other Linux | Refused. The message gives the line to run in a terminal yourself. |
 
 The first time, macOS may ask whether the terminal that runs the command may control Terminal, Ghostty or iTerm.
+
+On Windows, the tool must be a `.exe` on `PATH`. A `.cmd` or `.bat` shim, which an npm install creates, cannot take the brief safely, so `conversations start` refuses it and opens nothing. Put a native `.exe` of the tool first on `PATH`. If the window's `PATH` finds a shim instead, it starts nothing and keeps the brief.
 
 #### kitty remote control
 
@@ -141,9 +144,10 @@ It exits with code 1 and starts nothing when:
 - It cannot tell which session it runs in: no Claude Code, Codex or `cursor-agent` session is among its parent processes, the nearest tool among them cannot be resolved, or the Codex or `cursor-agent` process holds several threads or chats and does not say which.
 - It runs inside the Cursor editor with no session it can name in between, such as from a Cursor editor chat: an editor chat does not run in a terminal tab.
 - The tool is not installed: its command is not on `PATH`.
+- The tool cannot take the brief: on Windows, its command is not a `.exe`; on a system other than macOS, Linux or Windows, always.
 - The brief is empty, longer than 4096 bytes, holds a null byte or text that is not UTF-8, or standard input is a terminal and no `--brief-file` was given.
 - The folder or the path of `agnostic-ai` holds a control character (C0, DEL or C1) or text that is not UTF-8, which a terminal would act on as it is typed.
-- No tab can be opened. The message then gives the line that starts it by hand.
+- No tab or window can be opened. The message then gives the line that starts it by hand.
 
 </details>
 
@@ -182,6 +186,6 @@ Write the release notes for the parser change.
 <details>
 <summary>How the brief reaches the new tab</summary>
 
-The brief never becomes part of a shell or AppleScript string. The command saves it to a one-time file in agnostic-ai's own settings folder (`conversation-briefs/`, readable by you only, under a random name). The new tab runs a fixed line, `cd '<folder>' && '<agnostic-ai>' conversations run <id>`. That reads the brief, finds the tool, removes the file, and starts the tool with the brief as its one argument. From Claude Code, the file also holds the session's `CLAUDE_CONFIG_DIR`, which the new Claude Code conversation alone receives. Running the line a second time starts nothing. When the tool is missing from that tab's `PATH`, the brief is kept, so the line works once the tool is there. A brief no tab ran is removed after a day.
+The brief never becomes part of a shell or AppleScript string. The command saves it to a one-time file in agnostic-ai's own settings folder (`conversation-briefs/`, readable by you only, under a random name; on Windows, that rests on the access rules of your profile folder). The new tab runs a fixed line, `cd '<folder>' && '<agnostic-ai>' conversations run <id>`. On Windows, the line is for PowerShell: `Set-Location -LiteralPath '<folder>' -ErrorAction Stop; & '<agnostic-ai>' conversations run <id>`. The command reads the brief, finds the tool, removes the file, and starts the tool with the brief as its one argument. On Windows, it waits for the tool and exits with the tool's exit code. From Claude Code, the file also holds the session's `CLAUDE_CONFIG_DIR`, which the new Claude Code conversation alone receives. Running the line a second time starts nothing. When the tool is missing from that tab's `PATH`, the brief is kept, so the line works once the tool is there. On Windows, the brief is also kept when the tool is not a `.exe` or fails to start. A brief no tab ran is removed after a day.
 
 </details>

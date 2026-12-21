@@ -148,8 +148,12 @@ func (s Starter) Start(ctx context.Context, req StartRequest) (StartReply, error
 	if err != nil {
 		return StartReply{}, err
 	}
-	if _, err := s.LookPath(command); err != nil {
+	found, err := s.LookPath(command)
+	if err != nil {
 		return StartReply{}, fmt.Errorf("%s is not installed: no %s command on PATH", tool.Label(), command)
+	}
+	if err := toolRunnable(shellSystem, found); err != nil {
+		return StartReply{}, err
 	}
 	s.sweepBriefs()
 	id, err := s.writeBrief(storedBrief{Tool: tool, Prompt: linkLine(parent) + "\n\n" + brief, ClaudeConfigDir: configDir})
@@ -163,7 +167,7 @@ func (s Starter) Start(ctx context.Context, req StartRequest) (StartReply, error
 	}
 	where := fmt.Sprintf("a new %s tab", opened.app)
 	if opened.window {
-		where = "a new Terminal window"
+		where = "a new " + windowName() + " window"
 	}
 	in := ""
 	if req.Folder != "" {
@@ -210,10 +214,18 @@ func notOpened(opened tabOpening, line string) error {
 	case errors.Is(opened.err, context.DeadlineExceeded):
 		return fmt.Errorf("macOS is waiting for you to allow control of %s; answer its prompt, or %s", opened.app, byHand)
 	case opened.window:
-		return fmt.Errorf("could not open a Terminal window (%v); %s", opened.err, byHand) //nolint:errorlint // opened.err can be an osascript *exec.ExitError; wrapping it would make main exit with that code
+		return fmt.Errorf("could not open a %s window (%v); %s", windowName(), opened.err, byHand) //nolint:errorlint // opened.err can be an osascript *exec.ExitError; wrapping it would make main exit with that code
 	default:
 		return fmt.Errorf("could not open a %s tab (%v); %s", opened.app, opened.err, byHand) //nolint:errorlint // opened.err can be an osascript *exec.ExitError; wrapping it would make main exit with that code
 	}
+}
+
+// windowName is what opens when no tab does.
+func windowName() string {
+	if shellSystem == "windows" {
+		return "PowerShell"
+	}
+	return "Terminal"
 }
 
 // terminalAppOf is the app that shows the terminal pid runs in: the
@@ -279,10 +291,8 @@ func (s Starter) writeBrief(brief storedBrief) (string, error) {
 	if err := s.briefsFolder(); err != nil {
 		return "", err
 	}
-	var data bytes.Buffer
-	encoder := json.NewEncoder(&data)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(brief); err != nil {
+	data, err := encodeBrief(brief)
+	if err != nil {
 		return "", err
 	}
 	random := make([]byte, 16)
@@ -290,20 +300,33 @@ func (s Starter) writeBrief(brief storedBrief) (string, error) {
 		return "", err
 	}
 	id := hex.EncodeToString(random)
-	path := filepath.Join(s.BriefsDir, id+".json")
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
+	if err := writeNewFile(filepath.Join(s.BriefsDir, id+".json"), data); err != nil {
 		return "", err
 	}
-	_, err = file.Write(data.Bytes())
+	return id, nil
+}
+
+func encodeBrief(brief storedBrief) ([]byte, error) {
+	var data bytes.Buffer
+	encoder := json.NewEncoder(&data)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(brief)
+	return data.Bytes(), err
+}
+
+func writeNewFile(path string, data []byte) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
 	if err != nil {
 		_ = os.Remove(path)
-		return "", err
 	}
-	return id, nil
+	return err
 }
 
 // sweepBriefs removes briefs no tab ran within a day.
@@ -324,20 +347,20 @@ func (s Starter) sweepBriefs() {
 }
 
 // BriefRunner runs a one-time brief in the tab a start opened: it reads
-// and removes the brief, then replaces itself with the tool, the brief
-// its one argument.
+// and removes the brief, then runs the tool, the brief its one argument.
 type BriefRunner struct {
 	BriefsDir string
 	LookPath  func(string) (string, error)
-	// Exec replaces this process with path, as syscall.Exec does.
+	// Exec hands this process to path, as ExecTool does. An error that
+	// wraps errToolNotStarted keeps the brief.
 	Exec    func(path string, argv, env []string) error
 	Environ func() []string
 }
 
 // Run starts the brief id names. The id is checked before any path is
 // built from it. The brief is removed only once it is read whole and its
-// tool is found, just before the tool replaces this process, so it runs
-// once and a failed check leaves it for another try.
+// tool is found, just before the tool starts, so it runs once and a
+// failed check leaves it for another try.
 func (r BriefRunner) Run(id string) error {
 	if !briefID.MatchString(id) {
 		return fmt.Errorf("%q is not a brief id", id)
@@ -361,6 +384,13 @@ func (r BriefRunner) Run(id string) error {
 	if err != nil {
 		return fmt.Errorf("%s is not installed: no %s command on PATH; the brief is kept for a day", brief.Tool.Label(), command)
 	}
+	if err := toolRunnable(shellSystem, found); err != nil {
+		return fmt.Errorf("%w; the brief is kept for a day", err)
+	}
+	data, err := encodeBrief(brief)
+	if err != nil {
+		return err
+	}
 	if err := os.Remove(path); err != nil {
 		return err
 	}
@@ -368,7 +398,14 @@ func (r BriefRunner) Run(id string) error {
 	if brief.ClaudeConfigDir != nil {
 		environ = withClaudeConfigDir(environ, *brief.ClaudeConfigDir)
 	}
-	return r.Exec(found, []string{command, brief.Prompt}, environ)
+	err = r.Exec(found, []string{command, brief.Prompt}, environ)
+	if !errors.Is(err, errToolNotStarted) {
+		return err
+	}
+	if restoreErr := writeNewFile(path, data); restoreErr != nil {
+		return errors.Join(err, fmt.Errorf("the brief could not be saved again: %w", restoreErr))
+	}
+	return fmt.Errorf("%w; the brief is kept for a day", err)
 }
 
 // readBriefFile reads the brief at path. It refuses a link, a file of
@@ -386,7 +423,7 @@ func readBriefFile(path string) (storedBrief, error) {
 		return storedBrief{}, fmt.Errorf("%s is not a regular file; nothing started", path)
 	case !ownedByMe(info):
 		return storedBrief{}, fmt.Errorf("%s belongs to another user; nothing started", path)
-	case info.Mode().Perm()&0o077 != 0:
+	case readableByOthers(info):
 		return storedBrief{}, fmt.Errorf("others can read %s; nothing started", path)
 	}
 	file, err := os.Open(path)

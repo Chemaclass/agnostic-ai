@@ -150,7 +150,11 @@ func newConversationsRunCmd() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runBrief(args[0])
+			err := runBrief(args[0])
+			if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+				return &childExit{code: exit.ExitCode()}
+			}
+			return err
 		},
 	}
 }
