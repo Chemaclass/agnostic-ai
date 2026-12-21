@@ -27,22 +27,31 @@ func loadUserConversations(source string) (*time.Duration, error) {
 	return threshold, nil
 }
 
-// loadUserClaudeDirs reads conversations.claudeConfigDirs of the home
-// config, with a leading ~/ read as home. A list in the local file
-// replaces the shared one. nil means neither file sets it.
+// loadUserClaudeDirs reads claude-config-dirs of the home config, with a
+// leading ~/ read as home. A list in the local file replaces the shared
+// one. nil means neither file sets it.
 func loadUserClaudeDirs(source, home string) ([]string, error) {
 	var dirs []string
-	err := eachUserConversations(source, func(path string, layer struct {
-		ClaudeConfigDirs config.ClaudeConfigDirs `yaml:"claudeConfigDirs"`
-	}) error {
-		listed, err := config.ConversationsConfig{ClaudeConfigDirs: layer.ClaudeConfigDirs}.ClaudeDirs(path, home)
-		if listed != nil {
-			dirs = listed
+	for _, path := range userConfigPaths(source) {
+		doc, err := readUserConfig(path)
+		if err != nil {
+			return nil, err
 		}
-		return err
-	})
-	if err != nil {
-		return nil, err
+		node, ok := doc[config.ClaudeConfigDirsKey]
+		if !ok {
+			continue
+		}
+		var listed config.ClaudeConfigDirs
+		if err := node.Decode(&listed); err != nil {
+			return nil, errs.Coded(errs.CodeConfigDecode, "parse %s: %w", path, err)
+		}
+		resolved, err := listed.Resolve(path, home)
+		if err != nil {
+			return nil, err
+		}
+		if resolved != nil {
+			dirs = resolved
+		}
 	}
 	return dirs, nil
 }

@@ -58,6 +58,9 @@ func TestScan_ListsTheSessionsOfEveryClaudeConfigFolderInOneSource(t *testing.T)
 	if !slices.Equal(order, []string{idCache, idSafari}) {
 		t.Errorf("rows = %v, want both folders' sessions, newest first", order)
 	}
+	if a, b := view.Conversations[0].ClaudeDir(), view.Conversations[1].ClaudeDir(); a != personal || b != work {
+		t.Errorf("row folders = %q, %q; want each session's own", a, b)
+	}
 	ofWork, ofPersonal := byID(t, view, idSafari), byID(t, view, idCache)
 	if ofWork.ConfigDir != "~"+string(filepath.Separator)+".claude" || ofPersonal.ConfigDir != "~"+string(filepath.Separator)+".claude-personal" {
 		t.Errorf("config folders = %q and %q", ofWork.ConfigDir, ofPersonal.ConfigDir)

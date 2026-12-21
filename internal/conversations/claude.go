@@ -598,6 +598,10 @@ func claudeCommand(c *Conversation, command string) string {
 	return claudeConfigVariable + "=" + shellQuote(c.claudeEnv) + " " + command
 }
 
+// ClaudeDir is the Claude Code config folder that holds the session, or
+// "" when the row does not say.
+func (c Conversation) ClaudeDir() string { return c.claudeDir }
+
 // claudeConfigVariable names the folder Claude Code keeps its
 // sessions and settings in.
 const claudeConfigVariable = "CLAUDE_CONFIG_DIR"

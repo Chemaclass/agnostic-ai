@@ -101,7 +101,7 @@ func nativeMCPServers(home, root, source string, cfg *config.Config, userLevel b
 	var owned map[string]map[string]any
 	if source != "" {
 		if state, err := loadUserState(filepath.Join(source, "state", "global.json")); err == nil {
-			owned = state.MCP
+			owned = state.withCurrentClaude(home).MCP
 		}
 	}
 	for _, target := range cfg.Targets {

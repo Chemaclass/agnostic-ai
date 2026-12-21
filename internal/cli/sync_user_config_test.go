@@ -118,7 +118,7 @@ func TestSyncUser_HomeConfigWarnsOnKeysItIgnores(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sync --scope user: %v", err)
 	}
-	want := fmt.Sprintf("warning: %s: user scope reads only targets, builtins, requires, lint, on-unsupported, models, approvals, conversations, and sync.allow-outside-folders; ignoring sources, sync.resolve-imports", config)
+	want := fmt.Sprintf("warning: %s: user scope reads only targets, builtins, requires, lint, on-unsupported, models, approvals, conversations, claude-config-dirs, and sync.allow-outside-folders; ignoring sources, sync.resolve-imports", config)
 	if !strings.Contains(errOut, want) {
 		t.Errorf("expected %q, got:\n%s", want, errOut)
 	}

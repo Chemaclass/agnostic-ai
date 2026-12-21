@@ -133,6 +133,8 @@ func (w *mailboxDeliveryWatch) remember(query mailboxDeliveryQuery, inputs map[m
 type mailboxDeliveryFolder struct {
 	folder string
 	tool   conversations.Tool
+	// claudeDir is the config folder of a Claude Code session's account.
+	claudeDir string
 }
 
 type mailboxDeliveryChecks struct {
@@ -215,7 +217,7 @@ func (c *mailboxDeliveryChecks) setup(receiver conversations.Conversation) strin
 	if !mailbox.CanUse(receiver) || !filepath.IsAbs(receiver.Folder) {
 		return mailboxSetupUnknown
 	}
-	key := mailboxDeliveryFolder{folder: receiver.Folder, tool: receiver.Tool}
+	key := mailboxDeliveryFolder{folder: receiver.Folder, tool: receiver.Tool, claudeDir: receiver.ClaudeDir()}
 	if setup, found := c.setups[key]; found {
 		return setup
 	}
@@ -258,7 +260,7 @@ func (c *mailboxDeliveryChecks) readSetup(key mailboxDeliveryFolder) string {
 	enabled := slices.Contains(projectBuiltins, "mailbox") || slices.Contains(userBuiltins, "mailbox")
 	var setup string
 	if key.tool == conversations.ToolClaude {
-		setup = c.claudeSetup(root, folder)
+		setup = c.claudeSetup(root, folder, key.claudeDir)
 	} else {
 		setup = c.codexSetup(root, folder)
 	}
@@ -446,8 +448,11 @@ func parseMailboxNativeHooks(body []byte) (mailboxNativeHooks, bool) {
 	return *hooks, true
 }
 
-func (c *mailboxDeliveryChecks) claudeSetup(root *os.Root, folder string) string {
+func (c *mailboxDeliveryChecks) claudeSetup(root *os.Root, folder, claudeDir string) string {
 	user, ok := claudeUserSettingsPath("", os.Getenv)
+	if claudeDir != "" {
+		user, ok = filepath.Join(claudeDir, "settings.json"), true
+	}
 	if !ok {
 		return mailboxSetupUnknown
 	}

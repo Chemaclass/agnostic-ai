@@ -48,6 +48,11 @@ const (
 // An empty field means sync --scope user has no supported user-level surface
 // of that kind.
 type userTarget struct {
+	// fixedRoot places every surface under one folder, whatever rootEnv
+	// says. fixedDefault marks the folder the tool uses without rootEnv,
+	// whose rootFile sits beside it.
+	fixedRoot    string
+	fixedDefault bool
 	// instructions is the always-on context file the tool loads with no
 	// wiring. User-level rules inline into it.
 	instructions        string

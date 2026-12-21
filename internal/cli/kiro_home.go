@@ -7,6 +7,9 @@ import (
 )
 
 func (g userTarget) overrideRoot(home string, getenv func(string) string) string {
+	if g.fixedRoot != "" {
+		return g.fixedRoot
+	}
 	root := getenv(g.rootEnv)
 	if g.rootEnv != "KIRO_HOME" {
 		return root

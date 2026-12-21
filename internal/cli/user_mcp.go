@@ -69,7 +69,11 @@ func (g userTarget) mcpPath(home string) string {
 		return filepath.Join(dir, g.mcp.dirFile)
 	}
 	if g.mcp.rootFile != "" && g.rootEnv != "" {
-		if root := os.Getenv(g.rootEnv); root != "" {
+		root := os.Getenv(g.rootEnv)
+		if g.fixedRoot != "" {
+			root = g.fixedRoot
+		}
+		if root != "" && !g.fixedDefault {
 			return filepath.Join(root, g.mcp.rootFile)
 		}
 	}

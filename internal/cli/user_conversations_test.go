@@ -94,7 +94,7 @@ func TestLoadUserClaudeDirs_ExpandsHomeAndLetsTheLocalFileReplaceTheList(t *test
 	if err != nil || dirs != nil {
 		t.Fatalf("without the key = %v, %v; want nil, so the scan reads one folder as before", dirs, err)
 	}
-	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nconversations:\n  claudeConfigDirs:\n    - ~/.claude\n    - ~/claude work/\n    - ~/.claude\n")
+	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nclaude-config-dirs:\n  - ~/.claude\n  - ~/claude work/\n  - ~/.claude\n")
 	dirs, err = loadUserClaudeDirs(source, home)
 	want := []string{filepath.Join(home, ".claude"), filepath.Join(home, "claude work")}
 	if err != nil || !slices.Equal(dirs, want) {
@@ -106,11 +106,11 @@ func TestLoadUserClaudeDirs_ExpandsHomeAndLetsTheLocalFileReplaceTheList(t *test
 		t.Errorf("local file without the key = %q, %v; want the shared list", dirs, err)
 	}
 	other := filepath.Join(t.TempDir(), "personal")
-	writeFile(t, local, "version: 1\nconversations:\n  claudeConfigDirs: ["+other+"]\n")
+	writeFile(t, local, "version: 1\nclaude-config-dirs: ["+other+"]\n")
 	if dirs, err = loadUserClaudeDirs(source, home); err != nil || !slices.Equal(dirs, []string{other}) {
 		t.Errorf("local list = %q, %v; want it to replace the shared list", dirs, err)
 	}
-	writeFile(t, local, "version: 1\nconversations:\n  claudeConfigDirs: []\n")
+	writeFile(t, local, "version: 1\nclaude-config-dirs: []\n")
 	if dirs, err = loadUserClaudeDirs(source, home); err != nil || len(dirs) != 0 {
 		t.Errorf("empty local list = %q, %v; want none, so the scan reads one folder as before", dirs, err)
 	}
@@ -121,9 +121,9 @@ func TestLoadUserClaudeDirs_NamesTheFileAndKeyOfARelativeFolder(t *testing.T) {
 		t.Run(value, func(t *testing.T) {
 			source := t.TempDir()
 			file := filepath.Join(source, config.ConfigFileName)
-			writeFile(t, file, "version: 1\nconversations:\n  claudeConfigDirs:\n    - "+value+"\n")
+			writeFile(t, file, "version: 1\nclaude-config-dirs:\n  - "+value+"\n")
 			_, err := loadUserClaudeDirs(source, t.TempDir())
-			if errs.CodeOf(err) != errs.CodeConfigDecode || !strings.Contains(err.Error(), file) || !strings.Contains(err.Error(), "conversations.claudeConfigDirs") {
+			if errs.CodeOf(err) != errs.CodeConfigDecode || !strings.Contains(err.Error(), file) || !strings.Contains(err.Error(), "claude-config-dirs") {
 				t.Errorf("load with %s = %v; want a config decode error naming %s and the key", value, err, file)
 			}
 		})
@@ -132,18 +132,18 @@ func TestLoadUserClaudeDirs_NamesTheFileAndKeyOfARelativeFolder(t *testing.T) {
 
 func TestLoadUserClaudeDirs_KeepsTheShellSettingApart(t *testing.T) {
 	source := t.TempDir()
-	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nconversations:\n  stuckShellAfter: 45m\n  claudeConfigDirs: [relative]\n")
+	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nconversations:\n  stuckShellAfter: 45m\nclaude-config-dirs: [relative]\n")
 	if after, err := loadUserConversations(source); err != nil || after == nil || *after != 45*time.Minute {
 		t.Errorf("threshold beside a bad folder list = %v, %v; want 45m", after, err)
 	}
 	listed := filepath.Join(t.TempDir(), "claude")
 	for _, threshold := range []string{"later", "[1h]"} {
-		writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nconversations:\n  stuckShellAfter: "+threshold+"\n  claudeConfigDirs: ["+listed+"]\n")
+		writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nconversations:\n  stuckShellAfter: "+threshold+"\nclaude-config-dirs: ["+listed+"]\n")
 		if dirs, err := loadUserClaudeDirs(source, t.TempDir()); err != nil || !slices.Equal(dirs, []string{listed}) {
 			t.Errorf("folder list beside threshold %s = %q, %v; want it read", threshold, dirs, err)
 		}
 	}
-	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nconversations:\n  stuckShellAfter: 45m\n  claudeConfigDirs: ~/.claude-personal\n")
+	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nconversations:\n  stuckShellAfter: 45m\nclaude-config-dirs: ~/.claude-personal\n")
 	if after, err := loadUserConversations(source); err != nil || after == nil || *after != 45*time.Minute {
 		t.Errorf("threshold beside a folder that is no list = %v, %v; want 45m", after, err)
 	}
@@ -152,7 +152,7 @@ func TestLoadUserClaudeDirs_KeepsTheShellSettingApart(t *testing.T) {
 func TestServedClaudeDirs_IgnoresTheKeyInAProjectConfig(t *testing.T) {
 	t.Setenv(envUserRoot, t.TempDir())
 	project := t.TempDir()
-	writeFile(t, filepath.Join(project, config.ConfigFileName), "version: 1\nconversations:\n  claudeConfigDirs: [~/.claude, ~/.claude-personal]\n")
+	writeFile(t, filepath.Join(project, config.ConfigFileName), "version: 1\nclaude-config-dirs: [~/.claude, ~/.claude-personal]\n")
 	testutil.Chdir(t, project)
 	var warnings bytes.Buffer
 	if dirs := servedClaudeDirs(&warnings); dirs != nil || warnings.Len() != 0 {
@@ -164,7 +164,7 @@ func TestServedClaudeDirs_WarnsAndReadsOneFolderWhenTheListIsInvalid(t *testing.
 	source := t.TempDir()
 	t.Setenv(envUserRoot, source)
 	settings := filepath.Join(source, config.ConfigFileName)
-	writeFile(t, settings, "version: 1\nconversations:\n  claudeConfigDirs: [relative]\n")
+	writeFile(t, settings, "version: 1\nclaude-config-dirs: [relative]\n")
 	var warnings bytes.Buffer
 	if dirs := servedClaudeDirs(&warnings); dirs != nil {
 		t.Errorf("dirs = %q; want none on an invalid list", dirs)

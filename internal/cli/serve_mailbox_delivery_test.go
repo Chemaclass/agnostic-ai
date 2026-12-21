@@ -411,3 +411,19 @@ func TestMailboxDeliverySetup_LeavesCodexHooksOfALinkedWorktreeUnknown(t *testin
 		t.Errorf("delivery setup in a linked worktree = %q, want unknown", setup)
 	}
 }
+
+func TestMailboxDeliverySetup_ReadsTheFolderOfEachClaudeAccount(t *testing.T) {
+	root, home := realDir(t), realDir(t)
+	work, personal := filepath.Join(home, "work"), filepath.Join(home, "personal")
+	t.Setenv("AGNOSTIC_AI_HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", work)
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\nbuiltins: [mailbox]\n")
+	writeFile(t, filepath.Join(work, "settings.json"), nativeClaudeMailboxHook)
+	writeFile(t, filepath.Join(personal, "settings.json"), "{}\n")
+	checks := newMailboxDeliveryChecks()
+	for dir, want := range map[string]string{"": "auto", work: "auto", personal: "off"} {
+		if got := checks.readSetup(mailboxDeliveryFolder{folder: root, tool: conversations.ToolClaude, claudeDir: dir}); got != want {
+			t.Errorf("setup of a session in %q = %q, want %q", dir, got, want)
+		}
+	}
+}

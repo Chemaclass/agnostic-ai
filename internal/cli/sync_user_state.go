@@ -26,6 +26,10 @@ type userState struct {
 	Skills map[string][]string `json:"skills,omitempty"`
 	// Commands records the files each target placed under its commands directory.
 	Commands map[string][]string `json:"commands,omitempty"`
+	// ClaudeFolders records what sync owns in each Claude Code config
+	// folder claude-config-dirs lists, by folder. Nothing else in the
+	// state is about claude then.
+	ClaudeFolders map[string]claudeFolderState `json:"claudeFolders,omitempty"`
 	// HookFiles tracks standalone definitions and scripts across configuration root moves.
 	HookFiles map[string][]string `json:"hookFiles,omitempty"`
 	// Sums maps each owned file to the sum of what sync last wrote there,
@@ -106,17 +110,27 @@ func userStateCurrent(path string, next userState) bool {
 	if err != nil {
 		return false
 	}
-	recorded.Sums, next.Sums = nil, nil
-	// An empty list and a missing one record the same ownership.
-	if len(recorded.Files) == 0 {
-		recorded.Files = []string{}
-	}
-	if len(next.Files) == 0 {
-		next.Files = []string{}
-	}
-	a, errA := json.Marshal(recorded)
-	b, errB := json.Marshal(next)
+	a, errA := json.Marshal(recorded.ownership())
+	b, errB := json.Marshal(next.ownership())
 	return errA == nil && errB == nil && bytes.Equal(a, b)
+}
+
+// ownership is s without its sums, which mirror file content.
+func (s userState) ownership() userState {
+	s.Sums = nil
+	// An empty list and a missing one record the same ownership.
+	if len(s.Files) == 0 {
+		s.Files = []string{}
+	}
+	if len(s.ClaudeFolders) > 0 {
+		folders := make(map[string]claudeFolderState, len(s.ClaudeFolders))
+		for dir, folder := range s.ClaudeFolders {
+			folder.userState = folder.ownership()
+			folders[dir] = folder
+		}
+		s.ClaudeFolders = folders
+	}
+	return s
 }
 
 func loadUserState(path string) (userState, error) {
@@ -169,8 +183,14 @@ func loadUserStateUpTo(path string, version int) (userState, error) {
 }
 
 // Ownership uses absolute paths. Sweeping a foreign path could remove another home's files.
-func foreignUserPath(old userState, home string, targets []string) string {
-	roots := userRoots(home)
+// listed adds the folders claude-config-dirs names to the roots.
+func foreignUserPath(old userState, home string, targets []string, listed ...string) string {
+	roots := append(userRoots(home), listed...)
+	for _, dir := range slices.Sorted(maps.Keys(old.ClaudeFolders)) {
+		if folder := old.ClaudeFolders[dir]; folder.Home != home || !filepath.IsAbs(dir) {
+			return dir
+		}
+	}
 	for _, target := range slices.Sorted(maps.Keys(old.ReviewPolicies)) {
 		policy := old.ReviewPolicies[target]
 		if policy.Home != home || !filepath.IsAbs(policy.Path) {

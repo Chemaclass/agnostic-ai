@@ -63,33 +63,46 @@ func runUserPlan(home, source string, targets, configured, dropped []string, int
 	if configured == nil {
 		p.configured = targets
 	}
-	if err := p.loadPlanApprovals(); err != nil {
-		return nil, err
+	return p, p.run()
+}
+
+// run plans every step for the targets.
+func (p *userPlan) run() error {
+	// A folder that left the list gets no reviewer key either.
+	if !p.unlisted {
+		if err := p.loadPlanApprovals(); err != nil {
+			return err
+		}
 	}
 	p.carryOverState()
 	p.sweepOwnedSurfaces()
 	if err := p.eachTarget(p.planAgents, p.planInstructions, p.planRules, p.planSkills, p.planCommands, p.planHookFiles, p.planJSONHooks); err != nil {
-		return p, err
+		return err
 	}
 	// User settings and MCP servers merge last: a file may also hold
 	// hooks or agent efforts this run changed, so each edit starts from
 	// that planned content.
-	if slices.Contains(targets, "grok") {
+	if slices.Contains(p.targets, "grok") {
 		g := userTargets["grok"]
-		if err := p.snapshotTOML("grok", []string{g.path(home, g.settings.path), g.mcpPath(home), old.SettingsPaths["grok"], old.MCPPaths["grok"]}); err != nil {
-			return p, err
+		if err := p.snapshotTOML("grok", []string{g.path(p.home, g.settings.path), g.mcpPath(p.home), p.old.SettingsPaths["grok"], p.old.MCPPaths["grok"]}); err != nil {
+			return err
 		}
 	}
 	if err := p.eachTarget(p.snapshotTargetTOML, p.planSettings, p.planKiroReview, p.planTOMLArrays, p.planMCP); err != nil {
-		return p, err
+		return err
 	}
 	p.finalize()
-	return p, nil
+	return nil
 }
 
 // userPlan is one run of the user planner: the writes it plans and
 // the ownership state it records for the next run.
 type userPlan struct {
+	// claude is the claude target in one listed config folder; nil uses
+	// the folder the environment names.
+	claude *userTarget
+	// unlisted marks a run that empties a folder no longer listed.
+	unlisted               bool
 	home, source, platform string
 	targets                []string
 	// dropped are targets the home config no longer lists; the skills
@@ -123,6 +136,14 @@ type userPlan struct {
 	vibeMCPAliases map[string]string
 }
 
+// target is the surfaces of name in this plan.
+func (p *userPlan) target(name string) userTarget {
+	if name == "claude" && p.claude != nil {
+		return *p.claude
+	}
+	return userTargets[name]
+}
+
 // showHook keeps record, which target gets for the spec hook name.
 func (p *userPlan) showHook(target, name string, record any) {
 	if p.shown[target] == nil {
@@ -139,7 +160,7 @@ func (p *userPlan) showsHooks(target string) {
 }
 
 func newUserPlan(home, source, platform string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string, notes *adapters.Notes) *userPlan {
-	next := userState{TOMLArrays: maps.Clone(old.TOMLArrays), HookPaths: maps.Clone(old.HookPaths), Version: userStateVersion, Files: append([]string(nil), old.Files...), Hooks: map[string]map[string][]any{}, Agents: map[string][]string{}, Skills: map[string][]string{}, Commands: map[string][]string{}, HookFiles: map[string][]string{}, AgentEfforts: map[string]map[string]string{}, Settings: map[string]map[string]any{}, PermissionRules: map[string]map[string][]string{}, SettingsOriginals: map[string]map[string]userSettingOriginal{}, SettingsParents: map[string][]string{}, MCP: map[string]map[string]any{}, SettingsPaths: map[string]string{}, MCPPaths: map[string]string{}, ReviewPolicies: map[string]userReviewPolicy{}, Created: slices.Clone(old.Created)}
+	next := userState{TOMLArrays: maps.Clone(old.TOMLArrays), HookPaths: maps.Clone(old.HookPaths), Version: userStateVersion, Files: append([]string(nil), old.Files...), Hooks: map[string]map[string][]any{}, Agents: map[string][]string{}, Skills: map[string][]string{}, Commands: map[string][]string{}, HookFiles: map[string][]string{}, AgentEfforts: map[string]map[string]string{}, Settings: map[string]map[string]any{}, PermissionRules: map[string]map[string][]string{}, SettingsOriginals: map[string]map[string]userSettingOriginal{}, SettingsParents: map[string][]string{}, MCP: map[string]map[string]any{}, SettingsPaths: map[string]string{}, MCPPaths: map[string]string{}, ReviewPolicies: map[string]userReviewPolicy{}, Created: slices.Clone(old.Created), ClaudeFolders: old.ClaudeFolders}
 	if next.TOMLArrays == nil {
 		next.TOMLArrays = map[string]map[string]tomlArrayLayout{}
 	}
@@ -159,7 +180,7 @@ func newUserPlan(home, source, platform string, targets []string, intro []byte, 
 func (p *userPlan) eachTarget(steps ...func(target string, g userTarget) error) error {
 	for _, target := range p.targets {
 		p.current = target
-		g := userTargets[target]
+		g := p.target(target)
 		for _, step := range steps {
 			if err := step(target, g); err != nil {
 				return err
@@ -224,7 +245,7 @@ func (p *userPlan) carryOverState() {
 func (p *userPlan) sweepOwnedSurfaces() {
 	old, next := p.old, &p.next
 	for _, target := range p.targets {
-		g := userTargets[target]
+		g := p.target(target)
 		next.Files = removePaths(next.Files, old.Agents[target])
 		next.Files = removePaths(next.Files, old.Skills[target])
 		next.Files = removePaths(next.Files, old.Commands[target])
@@ -273,7 +294,7 @@ func (p *userPlan) othersKeep(target string, ownLegacyScripts, otherLegacyScript
 	claimed := map[string]bool{}
 	var movedInstructions []string
 	var nested []string
-	own := userTargets[target].trees(p.home)
+	own := p.target(target).trees(p.home)
 	for other, g := range userTargets {
 		if other == target {
 			continue
@@ -579,6 +600,13 @@ func (p *userPlan) planSkills(target string, g userTarget) error {
 		if err != nil {
 			return err
 		}
+		if p.claude != nil {
+			own, err := adapters.RenderSkillSidecars(target, skill)
+			if err != nil {
+				return err
+			}
+			maps.Copy(overlays, own)
+		}
 		if err := addUserSkill(filepath.Join(dir, skill.Name), skill, target, sharedUserSkillsDir(home, dir), overlays, addSkill, p.notes); err != nil {
 			return err
 		}
@@ -800,7 +828,7 @@ func (p *userPlan) addHookScript(target, path string, body []byte, mode fs.FileM
 
 // snapshotTOML records each path as it is before any merge edits it.
 func (p *userPlan) snapshotTOML(target string, paths []string) error {
-	g := userTargets[target]
+	g := p.target(target)
 	old := p.old
 	for _, path := range paths {
 		if path == "" || p.initialTOML[path] != nil {
