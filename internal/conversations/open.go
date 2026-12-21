@@ -513,6 +513,21 @@ func resumeElsewhere(message, resume string) OpenReply {
 	return OpenReply{Message: message + " To resume it elsewhere, end that process first, then run this command.", Command: resume}
 }
 
+// editorOpener is what opens a window of editor: for a JetBrains IDE the
+// bundle that runs the terminal, whose list names the projects it has
+// open, otherwise the editor. known is false for a JetBrains IDE with no
+// window to choose: no absolute bundle path, or an IDE that has quit
+// since the scan and left its list marking projects open.
+func editorOpener(editor string, host terminalHost, processes Processes) (app string, known bool) {
+	if !terminal.JetBrainsIDE(editor) {
+		return editor, true
+	}
+	if !terminal.JetBrainsIDE(host.bundle) || !processes.Alive(host.ide, "") {
+		return editor, false
+	}
+	return host.bundle, true
+}
+
 // tmuxClientFolder is the folder that names the window of a tmux client
 // running in outer. A JetBrains IDE window is the project the client's
 // own terminal runs in, whatever folder the pane shows; another editor
@@ -574,15 +589,15 @@ func switchToHost(ctx context.Context, folder string, placed placement, processe
 		}
 	}
 	if editor, ok := terminal.EditorName(app); ok {
+		target, known := editorOpener(editor, placed.host, processes)
 		var err error
-		if folder == "" {
-			// Without a folder no window can be chosen; the app still
-			// comes forward.
-			if err = launcher.ActivateApp(ctx, editor); err == nil {
+		if folder == "" || !known {
+			// No window can be chosen; the app still comes forward.
+			if err = launcher.ActivateApp(ctx, target); err == nil {
 				err = terminal.ErrNoProjectWindow
 			}
 		} else {
-			err = launcher.OpenFolder(ctx, editor, folder)
+			err = launcher.OpenFolder(ctx, target, folder)
 		}
 		if errors.Is(err, terminal.ErrNoProjectWindow) {
 			return switchThere(fmt.Sprintf("Brought %s to the front, but could not tell which of its windows runs it. %s on %s (process %d).", app, where, tty, pid))

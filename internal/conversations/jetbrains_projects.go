@@ -13,15 +13,15 @@ import (
 // jetBrainsStateLimit caps what is read of a JetBrains IDE's own files.
 const jetBrainsStateLimit = 4 << 20
 
-// jetBrainsOpenProject returns the one project the IDE app has open
+// jetBrainsOpenProject returns the one open project of the IDE in bundle
 // that holds folder, itself or a folder above it. A folder that no open
 // project holds, or that nested open projects both hold, names no
 // window.
-func jetBrainsOpenProject(app, folder, home string) (string, bool) {
+func jetBrainsOpenProject(bundle, folder, home string) (string, bool) {
 	dir := folderKey(filepath.Clean(folder))
 	found := ""
 	seen := map[string]bool{}
-	for _, project := range jetBrainsOpenProjects(app, home) {
+	for _, project := range jetBrainsOpenProjects(bundle, home) {
 		key := folderKey(project)
 		if seen[key] || (dir != key && !strings.HasPrefix(dir, key+"/")) {
 			continue
@@ -35,21 +35,14 @@ func jetBrainsOpenProject(app, folder, home string) (string, bool) {
 	return found, found != ""
 }
 
-// jetBrainsProcessTable reads the running processes, at a click.
-var jetBrainsProcessTable = func() ([]ProcessInfo, error) { return SystemProcesses{}.Table() }
-
-// jetBrainsOpenProjects lists the projects the running IDE app marks
-// open in options/recentProjects.xml under its data folder, which its
-// bundle's product-info.json names. The bundle is the one its process
-// runs from, wherever it is installed: another installed version keeps
+// jetBrainsOpenProjects lists the projects the IDE that bundle holds
+// marks open in options/recentProjects.xml under its data folder, which
+// the bundle's product-info.json names. The bundle is the copy that runs
+// the terminal, as the scan found it: another installed version keeps
 // its own list, which still marks its last projects open. Only macOS
 // keeps a bundle, so elsewhere the reader is left out of the build.
-func jetBrainsOpenProjects(app, home string) []string {
-	if runtime.GOOS != "darwin" {
-		return nil
-	}
-	bundle, running := runningBundle(app)
-	if !running {
+func jetBrainsOpenProjects(bundle, home string) []string {
+	if runtime.GOOS != "darwin" || !strings.HasSuffix(bundle, ".app") || !filepath.IsAbs(bundle) {
 		return nil
 	}
 	product, ok := jetBrainsProduct(bundle)
@@ -57,29 +50,6 @@ func jetBrainsOpenProjects(app, home string) []string {
 		return nil
 	}
 	return openRecentProjects(filepath.Join(home, "Library", "Application Support", product.Vendor, product.DataDirectory, "options", "recentProjects.xml"), home)
-}
-
-// runningBundle finds the one bundle of app that a running process runs
-// from. With none running, or two copies, it finds none.
-func runningBundle(app string) (string, bool) {
-	table, err := jetBrainsProcessTable()
-	if err != nil {
-		return "", false
-	}
-	fragment := "/" + app + ".app/"
-	bundle := ""
-	for _, process := range table {
-		at := strings.Index(process.Command, fragment)
-		if at < 0 {
-			continue
-		}
-		if found := process.Command[:at+len(fragment)-1]; bundle == "" {
-			bundle = found
-		} else if found != bundle {
-			return "", false
-		}
-	}
-	return bundle, bundle != ""
 }
 
 type jetBrainsProductInfo struct {

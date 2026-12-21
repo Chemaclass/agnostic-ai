@@ -258,7 +258,7 @@ func TestPlace_OnlyASessionUnderClaudeBgPtyHostIsABackgroundSession(t *testing.T
 }
 
 func TestOpen_ClaudeBackgroundSession(t *testing.T) {
-	alive := map[int]bool{77663: true}
+	alive := map[int]bool{77663: true, 900: true}
 	attachIn := func(pid int, target string) map[int]string { return map[int]string{pid: "claude attach " + target} }
 	terminalTab := terminalHost{App: "Ghostty", TTY: "/dev/ttys030"}
 	cursorAttach := []ProcessInfo{
@@ -318,7 +318,7 @@ func TestOpen_ClaudeBackgroundSession(t *testing.T) {
 			processes: fakeProcesses{alive: alive, jobs: []ClaudeJob{bgJob}, table: claudeDaemonTable(phpstormAttach...), args: attachIn(99268, bgShortID), cwds: map[int]string{99268: "/tmp/viewer-project"}},
 			launcher:  fakeLauncher{folderErr: terminal.ErrNoProjectWindow},
 			reply:     OpenReply{Message: "Brought PhpStorm to the front, but could not tell which of its windows runs it. It runs on ttys040 (process 99268).", Command: "cd '/tmp/app' && claude attach e3469759"},
-			calls:     "folder PhpStorm /tmp/viewer-project",
+			calls:     "folder /Applications/PhpStorm.app /tmp/viewer-project",
 		},
 		"attached in Cursor's terminal, its folder unknown": {
 			processes: fakeProcesses{alive: alive, jobs: []ClaudeJob{bgJob}, table: claudeDaemonTable(cursorAttach...), args: attachIn(99268, bgShortID)},

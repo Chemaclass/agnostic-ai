@@ -99,12 +99,12 @@ func TestOpen_ATmuxClientInAJetBrainsIDEBringsForwardTheWindowItRunsIn(t *testin
 			table: phpstorm,
 			cwds:  map[int]string{902: "/work/app"},
 			reply: OpenReply{Message: "Brought its PhpStorm window to the front, but the terminal inside it cannot be selected from outside. It runs on ttys020 (process 602)."},
-			calls: "tmux 600 /dev/ttys012; folder PhpStorm /work/app",
+			calls: "tmux 600 /dev/ttys012; folder /Applications/PhpStorm.app /work/app",
 		},
 		"its folder unknown": {
 			table: phpstorm,
 			reply: OpenReply{Message: "Brought PhpStorm to the front, but could not tell which of its windows runs it. It runs on ttys020 (process 602)."},
-			calls: "tmux 600 /dev/ttys012; activate PhpStorm",
+			calls: "tmux 600 /dev/ttys012; activate /Applications/PhpStorm.app",
 		},
 		"another editor keeps the pane's folder": {
 			table: cursor,
@@ -113,7 +113,7 @@ func TestOpen_ATmuxClientInAJetBrainsIDEBringsForwardTheWindowItRunsIn(t *testin
 			calls: "tmux 600 /dev/ttys012; folder Cursor /work/mono/pane",
 		},
 	} {
-		processes := fakeProcesses{alive: map[int]bool{602: true}, table: tc.table, cwds: tc.cwds}
+		processes := fakeProcesses{alive: map[int]bool{602: true, 900: true}, table: tc.table, cwds: tc.cwds}
 		launcher := fakeLauncher{tmuxClient: 902}
 		reply := Open(context.Background(), inTmux, processes, &launcher)
 		if reply != tc.reply || strings.Join(launcher.calls, "; ") != tc.calls {

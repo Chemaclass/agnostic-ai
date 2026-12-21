@@ -329,14 +329,32 @@ func lookupApp(name string) *app {
 }
 
 func BundleApp(command string) (string, bool) {
+	entry, _, ok := bundleMatch(command)
+	return entry.name, ok
+}
+
+// BundlePath is the path of the app bundle command runs from, such as
+// /Applications/PhpStorm.app. It finds none when the app is known by a
+// helper's path rather than its bundle.
+func BundlePath(command string) (string, bool) {
+	_, end, ok := bundleMatch(command)
+	if !ok || !strings.HasSuffix(command[:end], ".app") {
+		return "", false
+	}
+	return command[:end], true
+}
+
+// bundleMatch finds the app whose bundle command runs from, and where
+// the bundle's path ends in command.
+func bundleMatch(command string) (app, int, bool) {
 	for _, entry := range apps {
 		for _, fragment := range entry.bundles {
-			if strings.Contains(command, fragment) {
-				return entry.name, true
+			if at := strings.Index(command, fragment); at >= 0 {
+				return entry, at + len(fragment) - len("/"), true
 			}
 		}
 	}
-	return "", false
+	return app{}, 0, false
 }
 
 func EditorName(name string) (string, bool) {
@@ -344,11 +362,19 @@ func EditorName(name string) (string, bool) {
 	return editor, editor != ""
 }
 
-// JetBrainsIDE reports whether editor, as EditorName gives it, is a
-// JetBrains IDE.
-func JetBrainsIDE(editor string) bool {
+// JetBrainsIDE reports whether app is a JetBrains IDE: its name, as
+// EditorName gives it, or the absolute path of its bundle, as
+// BundlePath gives it.
+func JetBrainsIDE(app string) bool {
+	if strings.HasSuffix(app, ".app") {
+		name, ok := BundleApp(app + "/")
+		if !ok || !strings.HasPrefix(app, "/") {
+			return false
+		}
+		app = name
+	}
 	for _, entry := range apps {
-		if entry.editor == editor {
+		if entry.editor == app {
 			return entry.jetBrains
 		}
 	}
