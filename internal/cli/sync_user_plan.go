@@ -145,7 +145,7 @@ func (p *userPlan) showsHooks(target string) {
 }
 
 func newUserPlan(home, source, platform string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string, notes *adapters.Notes) *userPlan {
-	next := userState{TOMLArrays: maps.Clone(old.TOMLArrays), HookPaths: maps.Clone(old.HookPaths), Version: userStateVersion, Files: append([]string(nil), old.Files...), Hooks: map[string]map[string][]any{}, Agents: map[string][]string{}, Skills: map[string][]string{}, Commands: map[string][]string{}, HookFiles: map[string][]string{}, AgentEfforts: map[string]map[string]string{}, Settings: map[string]map[string]any{}, PermissionRules: map[string]map[string][]string{}, SettingsOriginals: map[string]map[string]userSettingOriginal{}, SettingsParents: map[string][]string{}, MCP: map[string]map[string]any{}, SettingsPaths: map[string]string{}, MCPPaths: map[string]string{}, ReviewPolicies: map[string]userReviewPolicy{}, Created: slices.Clone(old.Created), ClaudeFolders: old.ClaudeFolders}
+	next := userState{TOMLArrays: maps.Clone(old.TOMLArrays), HookPaths: maps.Clone(old.HookPaths), Version: userStateVersion, Files: append([]string(nil), old.Files...), Hooks: map[string]map[string][]any{}, Agents: map[string][]string{}, Skills: map[string][]string{}, Commands: map[string][]string{}, HookFiles: map[string][]string{}, AgentEfforts: map[string]map[string]string{}, Settings: map[string]map[string]any{}, PermissionRules: map[string]map[string][]string{}, SettingsOriginals: map[string]map[string]userSettingOriginal{}, SettingsParents: map[string][]string{}, MCP: map[string]map[string]any{}, MCPUserMaps: map[string]map[string]string{}, SettingsPaths: map[string]string{}, MCPPaths: map[string]string{}, ReviewPolicies: map[string]userReviewPolicy{}, Created: slices.Clone(old.Created), ClaudeFolders: old.ClaudeFolders}
 	if next.TOMLArrays == nil {
 		next.TOMLArrays = map[string]map[string]tomlArrayLayout{}
 	}
@@ -203,6 +203,7 @@ func (p *userPlan) carryOverState() {
 	keepUnselected(next.PermissionRules, old.PermissionRules, targets, sharedValue)
 	keepUnselected(next.SettingsOriginals, old.SettingsOriginals, targets, sharedValue)
 	keepUnselected(next.MCP, old.MCP, targets, sharedValue)
+	keepUnselected(next.MCPUserMaps, old.MCPUserMaps, targets, sharedValue)
 	keepUnselected(next.SettingsPaths, old.SettingsPaths, targets, sharedValue)
 	keepUnselected(next.MCPPaths, old.MCPPaths, targets, sharedValue)
 	keepUnselected(next.ReviewPolicies, old.ReviewPolicies, targets, sharedValue)
@@ -1199,29 +1200,32 @@ func (p *userPlan) planMCP(target string, g userTarget) error {
 		return nil
 	}
 	path := g.mcpPath(p.home)
-	previous := old.MCP[target]
+	previous, userMaps := old.MCP[target], old.MCPUserMaps[target]
 	mcps := p.bundle.MCPs
 	if g.mcp.retired != "" {
 		mcps = nil
 	}
 	if moved := old.MCPPaths[target]; moved != "" && moved != path {
-		if _, err := p.planMCPEdit(moved, target, g.mcp, nil, previous); err != nil {
+		if _, err := p.planMCPEdit(moved, target, g.mcp, nil, previous, userMaps); err != nil {
 			return err
 		}
-		previous = nil
+		previous, userMaps = nil, nil
 	}
-	m, err := p.planMCPEdit(path, target, g.mcp, mcps, previous)
+	m, err := p.planMCPEdit(path, target, g.mcp, mcps, previous, userMaps)
 	if err != nil {
 		return err
 	}
 	if len(m.owned) > 0 {
 		p.next.MCP[target] = m.owned
 		p.next.MCPPaths[target] = path
+		if len(m.userMaps) > 0 {
+			p.next.MCPUserMaps[target] = m.userMaps
+		}
 	}
 	return nil
 }
 
-func (p *userPlan) planMCPEdit(path, target string, file userMCPFile, mcps []spec.Entry, previous map[string]any) (userSettingsMerge, error) {
+func (p *userPlan) planMCPEdit(path, target string, file userMCPFile, mcps []spec.Entry, previous map[string]any, userMaps map[string]string) (userSettingsMerge, error) {
 	base := p.baseFor(path)
 	var snapshot *diskSnapshot
 	if file.guardRead && base == nil {
@@ -1235,7 +1239,7 @@ func (p *userPlan) planMCPEdit(path, target string, file userMCPFile, mcps []spe
 			base = []byte{}
 		}
 	}
-	merge, err := mergeUserMCP(path, file, base, target, mcps, previous, p.notes)
+	merge, err := mergeUserMCP(path, file, base, target, mcps, previous, userMaps, p.notes)
 	if err != nil {
 		return userSettingsMerge{}, err
 	}

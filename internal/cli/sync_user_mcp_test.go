@@ -338,6 +338,245 @@ func TestSyncUser_ClaudeMCPKeepsAppState(t *testing.T) {
 	}
 }
 
+func syncThenDropDocsMCP(t *testing.T, target, spec, path string) (added, after string) {
+	t.Helper()
+	writeFile(t, spec, userDocsMCP)
+	if _, w, err := runUserAgentTest("--only", target); err != nil {
+		t.Fatalf("sync: %v\n%s", err, w)
+	}
+	if _, w, err := runUserAgentTest("--only", target, "--check"); err != nil {
+		t.Fatalf("check after sync: %v\n%s", err, w)
+	}
+	added = readFile(t, path)
+	if err := os.Remove(spec); err != nil {
+		t.Fatal(err)
+	}
+	if _, w, err := runUserAgentTest("--only", target); err != nil {
+		t.Fatalf("sync after removal: %v\n%s", err, w)
+	}
+	if _, w, err := runUserAgentTest("--only", target, "--check"); err != nil {
+		t.Fatalf("check after removal: %v\n%s", err, w)
+	}
+	return added, readFile(t, path)
+}
+
+func TestSyncUser_MCPAddThenRemoveRestoresTheServerMap(t *testing.T) {
+	cases := []struct{ name, original string }{
+		{"empty map", "{ \"account\": \"x\",\n\"mcpServers\": {} }\n"},
+		{"empty map alone", "{\"mcpServers\":{}}"},
+		{"empty map before other keys", "{\n  \"mcpServers\": {},\n  \"account\": \"x\"\n}\n"},
+		{"spaced empty map", "{\n  \"mcpServers\": { }\n}\n"},
+		{"empty map over two lines", "{\n  \"mcpServers\": {\n  }\n}\n"},
+		{"empty map over two lines with CRLF", "{\r\n  \"mcpServers\": {\r\n  }\r\n}\r\n"},
+		{"empty map over three lines", "{\n  \"mcpServers\": {\n\n  }\n}\n"},
+		{"map with a server", "{\n  \"mcpServers\": {\n    \"mine\": {\"command\": \"mine\"}\n  }\n}\n"},
+		{"no map", "{ \"account\": \"x\" }\n"},
+		{"empty document", "{}\n"},
+	}
+	for _, target := range []struct{ name, path string }{
+		{"claude", ".claude.json"},
+		{"cursor", ".cursor/mcp.json"},
+		{"gemini", ".gemini/settings.json"},
+		{"pi", ".pi/agent/mcp.json"},
+		{"junie", ".junie/mcp/mcp.json"},
+	} {
+		for _, tc := range cases {
+			t.Run(target.name+"/"+tc.name, func(t *testing.T) {
+				home, source := userAgentTestHome(t)
+				path := filepath.Join(home, filepath.FromSlash(target.path))
+				writeFile(t, path, tc.original)
+				added, after := syncThenDropDocsMCP(t, target.name, filepath.Join(source, "mcps", "docs.yaml"), path)
+				if !strings.Contains(added, "docs-mcp") {
+					t.Fatalf("the server must land:\n%s", added)
+				}
+				if after != tc.original {
+					t.Errorf("add then remove must restore the original bytes\nwant: %q\ngot:  %q\nafter add:\n%s", tc.original, after, added)
+				}
+			})
+		}
+	}
+}
+
+func TestSyncUser_MCPServerMapRecordSurvivesLaterSyncs(t *testing.T) {
+	const original = "{ \"account\": \"x\",\n\"mcpServers\": { } }\n"
+	other := "name: other\ncommand: other-mcp\n"
+	for _, tc := range []struct {
+		name  string
+		steps func(t *testing.T, docs, spare string)
+	}{
+		{"a second server and a partial removal", func(t *testing.T, docs, spare string) {
+			t.Helper()
+			writeFile(t, spare, other)
+			syncUserOnly(t, "claude")
+			if err := os.Remove(docs); err != nil {
+				t.Fatal(err)
+			}
+			syncUserOnly(t, "claude")
+		}},
+		{"one server swapped for another", func(t *testing.T, docs, spare string) {
+			t.Helper()
+			writeFile(t, spare, other)
+			if err := os.Remove(docs); err != nil {
+				t.Fatal(err)
+			}
+			syncUserOnly(t, "claude")
+		}},
+		{"a sync of another target", func(t *testing.T, _, _ string) {
+			t.Helper()
+			syncUserOnly(t, "cursor")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			path := filepath.Join(home, ".claude.json")
+			writeFile(t, path, original)
+			docs, spare := filepath.Join(source, "mcps", "docs.yaml"), filepath.Join(source, "mcps", "other.yaml")
+			writeFile(t, docs, userDocsMCP)
+			syncUserOnly(t, "claude")
+			tc.steps(t, docs, spare)
+			for _, spec := range []string{docs, spare} {
+				if err := os.Remove(spec); err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+			}
+			syncUserOnly(t, "claude")
+			if got := readFile(t, path); got != original {
+				t.Errorf("removal must restore the original bytes: %q, want %q", got, original)
+			}
+		})
+	}
+}
+
+func TestSyncUser_MCPServerMapStaysInTheFileAMovedRootLeaves(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	spec := filepath.Join(source, "mcps", "docs.yaml")
+	writeFile(t, spec, userDocsMCP)
+	oldPath := filepath.Join(home, ".claude.json")
+	original := "{ \"mcpServers\": {} }\n"
+	writeFile(t, oldPath, original)
+	syncUserOnly(t, "claude")
+
+	dir := filepath.Join(home, "claude-config")
+	newPath := filepath.Join(dir, ".claude.json")
+	writeFile(t, newPath, "{ \"account\": \"x\" }\n")
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	syncUserOnly(t, "claude")
+	if got := readFile(t, oldPath); got != original {
+		t.Errorf("the old file must hold its original bytes: %q, want %q", got, original)
+	}
+	if err := os.Remove(spec); err != nil {
+		t.Fatal(err)
+	}
+	syncUserOnly(t, "claude")
+	if got, want := readFile(t, newPath), "{ \"account\": \"x\" }\n"; got != want {
+		t.Errorf("the map sync created in the new file must go: %q, want %q", got, want)
+	}
+}
+
+func TestSyncUser_MCPServerMapFromAnOlderStateIsRemovedOnceEmpty(t *testing.T) {
+	for _, first := range []string{"", "cursor", "claude"} {
+		t.Run("first="+first, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			path := filepath.Join(home, ".claude.json")
+			writeFile(t, path, "{ \"account\": \"x\",\n\"mcpServers\": {} }\n")
+			spec := filepath.Join(source, "mcps", "docs.yaml")
+			writeFile(t, spec, userDocsMCP)
+			syncUserOnly(t, "claude")
+			statePath := filepath.Join(source, "state", "global.json")
+			var state map[string]any
+			if err := json.Unmarshal([]byte(readFile(t, statePath)), &state); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := state["mcpUserMaps"]; !ok {
+				t.Fatalf("no recorded server map in state:\n%s", readFile(t, statePath))
+			}
+			delete(state, "mcpUserMaps")
+			state["version"] = 12
+			data, err := json.Marshal(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, statePath, string(data))
+
+			if first != "" {
+				syncUserOnly(t, first)
+			}
+			if err := os.Remove(spec); err != nil {
+				t.Fatal(err)
+			}
+			syncUserOnly(t, "claude")
+			if got, want := readFile(t, path), "{ \"account\": \"x\" }\n"; got != want {
+				t.Errorf("without a record the empty map goes, as before: %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestSyncUser_MCPServerMapStaysWhenItsAdoptedServerGoes(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	path := filepath.Join(home, ".claude.json")
+	writeFile(t, path, "{ \"mcpServers\": {\"docs\": {\"command\": \"docs-mcp\", \"args\": [\"--stdio\"]}} }\n")
+	spec := filepath.Join(source, "mcps", "docs.yaml")
+	writeFile(t, spec, userDocsMCP)
+	syncUserOnly(t, "claude")
+	if err := os.Remove(spec); err != nil {
+		t.Fatal(err)
+	}
+	syncUserOnly(t, "claude")
+	if got, want := readFile(t, path), "{ \"mcpServers\": {} }\n"; got != want {
+		t.Errorf("the map the user wrote must stay: %q, want %q", got, want)
+	}
+}
+
+func TestSyncUser_MCPServerMapFollowsTheLineEndingOfARewrittenFile(t *testing.T) {
+	lf := "{\n  \"mcpServers\": {\n  }\n}\n"
+	crlf := strings.ReplaceAll(lf, "\n", "\r\n")
+	for _, tc := range []struct{ name, original, rewrittenFrom, rewrittenTo, want string }{
+		{"CRLF to LF", crlf, "\r\n", "\n", lf},
+		{"LF to CRLF", lf, "\n", "\r\n", crlf},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			path := filepath.Join(home, ".cursor", "mcp.json")
+			writeFile(t, path, tc.original)
+			spec := filepath.Join(source, "mcps", "docs.yaml")
+			writeFile(t, spec, userDocsMCP)
+			syncUserOnly(t, "cursor")
+			writeFile(t, path, strings.ReplaceAll(readFile(t, path), tc.rewrittenFrom, tc.rewrittenTo))
+			if _, w, err := runUserAgentTest("--only", "cursor", "--check"); err != nil {
+				t.Fatalf("a new line ending is not drift: %v\n%s", err, w)
+			}
+			if err := os.Remove(spec); err != nil {
+				t.Fatal(err)
+			}
+			syncUserOnly(t, "cursor")
+			if got := readFile(t, path); got != tc.want {
+				t.Errorf("the map must take the file's line ending: %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSyncUser_MCPStateKeepsServerMapContentOut(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	path := filepath.Join(home, ".claude.json")
+	original := "{\n  \"mcpServers\": {\n    // \"mine\": {\"env\": {\"TOKEN\": \"s3cret\"}}\n  }\n}\n"
+	writeFile(t, path, original)
+	spec := filepath.Join(source, "mcps", "docs.yaml")
+	writeFile(t, spec, userDocsMCP)
+	syncUserOnly(t, "claude")
+	if state := readFile(t, filepath.Join(source, "state", "global.json")); strings.Contains(state, "s3cret") {
+		t.Errorf("the state copies a comment from the user's file:\n%s", state)
+	}
+	if err := os.Remove(spec); err != nil {
+		t.Fatal(err)
+	}
+	syncUserOnly(t, "claude")
+	if got := readFile(t, path); got != original {
+		t.Errorf("removal must restore the original bytes: %q, want %q", got, original)
+	}
+}
+
 func TestSyncUser_ClaudeMCPFollowsConfigDir(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	writeFile(t, filepath.Join(source, "mcps", "docs.yaml"), userDocsMCP)

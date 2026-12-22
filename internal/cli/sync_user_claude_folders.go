@@ -509,6 +509,7 @@ func (s *userState) copyClaudeKeys(from userState) {
 
 func (s *userState) copyClaudeMCP(from userState) {
 	s.MCP = withClaude(s.MCP, from.MCP)
+	s.MCPUserMaps = withClaude(s.MCPUserMaps, from.MCPUserMaps)
 	s.MCPPaths = withClaude(s.MCPPaths, from.MCPPaths)
 }
 
@@ -533,7 +534,7 @@ func (s *userState) dropClaude() {
 	s.Settings, s.PermissionRules = withoutClaude(s.Settings), withoutClaude(s.PermissionRules)
 	s.SettingsOriginals, s.SettingsParents = withoutClaude(s.SettingsOriginals), withoutClaude(s.SettingsParents)
 	s.SettingsPaths = withoutClaude(s.SettingsPaths)
-	s.MCP, s.MCPPaths = withoutClaude(s.MCP), withoutClaude(s.MCPPaths)
+	s.MCP, s.MCPUserMaps, s.MCPPaths = withoutClaude(s.MCP), withoutClaude(s.MCPUserMaps), withoutClaude(s.MCPPaths)
 }
 
 func (s userState) recordsNothing() bool {
@@ -684,9 +685,9 @@ var claudeSurfaces = []claudeSurface{
 			if len(to.Hooks["claude"])+len(to.Settings["claude"])+len(to.PermissionRules["claude"]) > 0 {
 				return
 			}
-			servers, file := to.MCP, to.MCPPaths
+			servers, userMaps, file := to.MCP, to.MCPUserMaps, to.MCPPaths
 			to.copyClaudeKeys(*from)
-			to.MCP, to.MCPPaths = servers, file
+			to.MCP, to.MCPUserMaps, to.MCPPaths = servers, userMaps, file
 			if from.SettingsPaths["claude"] != "" {
 				to.SettingsPaths = mergedMap(to.SettingsPaths, map[string]string{"claude": path})
 			}

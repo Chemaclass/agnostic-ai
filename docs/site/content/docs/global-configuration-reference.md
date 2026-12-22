@@ -327,6 +327,7 @@ OpenHands has no user MCP file sync can write. Sync prints a note that points at
 - A hand-written server that means the same as the spec is adopted.
 - A different server with the same name stops the run. `--backup` overwrites it.
 - A server sync wrote is removed when its spec goes. Servers you add under other names stay.
+- In a JSON file, an `mcpServers` map you had before sync added a server stays when its last server goes. A map sync created is removed once empty.
 - In `~/.claude.json`, sync edits only its own `mcpServers` entries and creates a missing file at `0600`.
 - If `~/.claude.json` changed after sync read it, sync stops without writing. Run it again.
 - A spec with `disabled: true` stays out of the Augment, Claude, Cursor, Copilot, Junie, and Warp user files, where a listed server is live in every project.

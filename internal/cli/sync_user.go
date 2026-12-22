@@ -39,7 +39,8 @@ const (
 	// each key a personal field writes, per target and key; version 11
 	// records the reviewer preset sync listed in a permissions file;
 	// version 12 records the command files each target placed; version 13
-	// records each listed Claude Code config folder on its own.
+	// records each listed Claude Code config folder on its own, and the
+	// MCP server maps the user wrote.
 	userStateVersion = 13
 )
 
