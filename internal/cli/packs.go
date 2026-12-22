@@ -29,6 +29,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -1325,7 +1326,22 @@ func captureCmd(ctx context.Context, dir string, args ...string) (string, error)
 	return out.String(), err
 }
 
+// packGitEnv is environ without what Git sets for a hook to name the
+// project's repository and object store, which would win over the folder
+// a pack is fetched into. The rest stays: a private source can need it.
+func packGitEnv(environ []string) []string {
+	return slices.DeleteFunc(gitquery.IsolatedEnv(environ), func(value string) bool {
+		key, _, _ := strings.Cut(value, "=")
+		switch strings.ToUpper(key) {
+		case "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH":
+			return true
+		}
+		return false
+	})
+}
+
 func runPackGit(ctx context.Context, cmd *exec.Cmd) error {
+	cmd.Env = packGitEnv(cmd.Environ())
 	cmd.WaitDelay = 250 * time.Millisecond
 	return errors.Join(runPackProcess(ctx, cmd), ctx.Err())
 }
