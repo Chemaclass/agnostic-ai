@@ -400,6 +400,9 @@ type userSettingsMerge struct {
 	owned map[string]any
 	// parents lists the JSON objects above owned keys that sync created.
 	parents []string
+	// userMaps is the MCP server map the user wrote, as recorded in
+	// userState.MCPUserMaps.
+	userMaps map[string]string
 }
 
 // jsonParents is what sync knows about the objects above the JSON keys

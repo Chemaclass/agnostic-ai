@@ -132,8 +132,9 @@ func warnUnsupportedUserMCP(warn io.Writer, targets []string, mcps []spec.Entry)
 // mergeUserMCP plans the MCP servers for one target's user file, one
 // whole server record per name, with the ownership rules of settings
 // keys: an equal hand-written server is adopted, a different one is a
-// conflict, and a recorded server the specs dropped is removed.
-func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps []spec.Entry, previous map[string]any, notes *adapters.Notes) (userSettingsMerge, error) {
+// conflict, and a recorded server the specs dropped is removed. userMaps
+// is what userState.MCPUserMaps records for the target.
+func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps []spec.Entry, previous map[string]any, userMaps map[string]string, notes *adapters.Notes) (userSettingsMerge, error) {
 	if target == "codebuddy" {
 		if err := codebuddy.ValidateMCP((spec.Bundle{MCPs: mcps}).For(target).MCPs); err != nil {
 			return userSettingsMerge{}, err
@@ -188,8 +189,8 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 	}
 	current := map[string]any{}
 	var comparison []userSettingsComparison
+	data := base
 	if target == "pi" {
-		data := base
 		if data == nil {
 			read, err := os.ReadFile(path)
 			if err != nil && !os.IsNotExist(err) {
@@ -211,24 +212,22 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 		values[f.key] = current
 		comparison = []userSettingsComparison{{current: values, equal: func(a, b any) bool { return sameMCPServer("pi", a, b) }}}
 		base = data
-	} else {
-		if data := base; data != nil || projectfs.FileExists(path) {
-			if data == nil {
-				var err error
-				if data, err = os.ReadFile(path); err != nil {
-					return userSettingsMerge{}, fmt.Errorf("read %s: %w", path, err)
-				}
+	} else if data != nil || projectfs.FileExists(path) {
+		if data == nil {
+			var err error
+			if data, err = os.ReadFile(path); err != nil {
+				return userSettingsMerge{}, fmt.Errorf("read %s: %w", path, err)
 			}
-			values, err := settingsValues(path, "json", data)
-			if err != nil {
-				return userSettingsMerge{}, err
-			}
-			current, _ = values[f.key].(map[string]any)
-			if f.retired != "" {
-				// The vendor CLI re-saves every server in full; the one
-				// sync wrote still goes.
-				comparison = []userSettingsComparison{{current: values, equal: func(a, b any) bool { return sameMCPServer(target, a, b) }}}
-			}
+		}
+		values, err := settingsValues(path, "json", data)
+		if err != nil {
+			return userSettingsMerge{}, err
+		}
+		current, _ = values[f.key].(map[string]any)
+		if f.retired != "" {
+			// The vendor CLI re-saves every server in full; the one
+			// sync wrote still goes.
+			comparison = []userSettingsComparison{{current: values, equal: func(a, b any) bool { return sameMCPServer(target, a, b) }}}
 		}
 	}
 	var want []userSetting
@@ -244,7 +243,51 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 		}
 		want = append(want, userSetting{target: target, key: f.key + "." + name, value: value, field: "mcp", source: sources[name]})
 	}
-	return mergeUserSettingsKeeping(path, "json", base, want, previous, nil, comparison...)
+	text, present := jsonObjectText(data, f.key)
+	switch {
+	case !present:
+		userMaps = nil
+	case len(previous) == 0:
+		userMaps = map[string]string{f.key: text}
+	}
+	var parents jsonParents
+	if kept, ok := userMaps[f.key]; ok {
+		parents.keep = map[string]string{f.key: matchLineEnding(kept, string(data))}
+	} else {
+		parents.created = []string{f.key}
+	}
+	m, err := mergeUserSettingsKeeping(path, "json", base, want, previous, &parents, comparison...)
+	m.userMaps = userMaps
+	return m, err
+}
+
+// jsonObjectText reports whether data holds an object at key, with its
+// text when there is nothing in it. Entries and comments stay out: they
+// can hold secrets, and an edit keeps them in the file anyway.
+func jsonObjectText(data []byte, key string) (string, bool) {
+	text := string(data)
+	open, closing, entries, ok := jsonContainerSpan(text, key)
+	if !ok || text[open] != '{' {
+		return "", false
+	}
+	if entries > 0 || strings.TrimSpace(text[open+1:closing]) != "" {
+		return "", true
+	}
+	return text[open : closing+1], true
+}
+
+// matchLineEnding gives text the line ending of file, which a tool may
+// have rewritten since text was recorded. A file that mixes both keeps
+// text as it is.
+func matchLineEnding(text, file string) string {
+	lf := strings.ReplaceAll(text, "\r\n", "\n")
+	switch strings.Count(file, "\r\n") {
+	case 0:
+		return lf
+	case strings.Count(file, "\n"):
+		return strings.ReplaceAll(lf, "\n", "\r\n")
+	}
+	return text
 }
 
 // mergeUserMCPTables is mergeUserMCP for TOML tables under parent.

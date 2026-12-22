@@ -59,6 +59,11 @@ type userState struct {
 	// MCP records each MCP server written per target, by its key in the
 	// target's user MCP file, so a later sync removes only its own.
 	MCP map[string]map[string]any `json:"mcp,omitempty"`
+	// MCPUserMaps records, per target, the JSON server map the user's file
+	// held before sync wrote a server there, by its key: its text when it
+	// was empty, else "". Removal leaves that map in place. Without a
+	// record, as in an older state, the map goes once empty.
+	MCPUserMaps map[string]map[string]string `json:"mcpUserMaps,omitempty"`
 	// SettingsPaths and MCPPaths record the file each target's owned keys
 	// live in, so a moved configuration root sweeps the old file.
 	SettingsPaths map[string]string `json:"settingsPaths,omitempty"`

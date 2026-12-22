@@ -163,6 +163,24 @@ func TestSyncUserClaudeFolders_WritesEveryListedFolderAndRestoresEachByteForByte
 	}
 }
 
+func TestSyncUserClaudeFolders_KeepsTheEmptyServerMapOfEachFolder(t *testing.T) {
+	a := newClaudeAccounts(t)
+	writeFile(t, a.mcp(a.work), "{ \"account\": \"work\",\n\"mcpServers\": { } }\n")
+	writeFile(t, a.mcp(a.personal), "{ \"account\": \"personal\" }\n")
+	before := treeBytes(t, a.mcp(a.work), a.mcp(a.personal))
+	// The first sync has no list, so its record moves into the folder's.
+	a.list(t)
+	syncAccounts(t)
+	a.list(t, "~/.claude", "~/.claude-personal")
+	syncAccounts(t)
+	a.wantSynced(t, a.work)
+	a.wantSynced(t, a.personal)
+
+	a.clearSpecs(t)
+	syncAccounts(t)
+	wantTree(t, treeBytes(t, a.mcp(a.work), a.mcp(a.personal)), before)
+}
+
 func TestSyncUserClaudeFolders_CleansAFolderThatLeavesTheList(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -321,6 +339,43 @@ func TestSyncUserClaudeFolders_SyncsSurfacesSharedThroughALinkOnce(t *testing.T)
 				wantTree(t, treeBytes(t, a.work, a.personal, a.mcp(a.work)), before)
 			})
 		}
+	}
+}
+
+func TestSyncUserClaudeFolders_KeepsTheEmptyServerMapOfALinkedFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need a privilege on Windows")
+	}
+	for _, name := range []string{".claude.json", "settings.json"} {
+		t.Run(name, func(t *testing.T) {
+			a := newClaudeAccounts(t)
+			writeFile(t, a.mcp(a.work), "{ \"account\": \"work\",\n\"mcpServers\": { } }\n")
+			target := a.mcp(a.work)
+			if name == "settings.json" {
+				target = filepath.Join(a.work, name)
+				writeFile(t, target, "{ \"theme\": \"dark\" }\n")
+				writeFile(t, a.mcp(a.personal), "{ \"account\": \"personal\" }\n")
+			}
+			if err := os.MkdirAll(a.personal, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, filepath.Join(a.personal, name)); err != nil {
+				t.Fatal(err)
+			}
+			before := treeBytes(t, a.work, a.personal, a.mcp(a.work))
+			// The folder that only links to the file syncs first, so its
+			// record passes to the folder that holds the file.
+			a.list(t, "~/.claude-personal")
+			syncAccounts(t)
+			a.list(t, "~/.claude", "~/.claude-personal")
+			syncAccounts(t)
+			a.wantSynced(t, a.work)
+			a.wantSynced(t, a.personal)
+
+			a.clearSpecs(t)
+			syncAccounts(t)
+			wantTree(t, treeBytes(t, a.work, a.personal, a.mcp(a.work)), before)
+		})
 	}
 }
 
