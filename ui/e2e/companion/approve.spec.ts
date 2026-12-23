@@ -29,6 +29,22 @@ test('a screen reader finds Approve and Deny as buttons inside the row, and the 
   await expect(page.locator('#list [role="option"]')).toHaveCount(0)
 })
 
+test('a screen reader reads the held request with each button, also when Tab skips the text above it', async ({ page }) => {
+  await openPanel(page)
+  const command = 'In /Users/you/Code/shop Run rm -rf dist && npm run build -- --mode production Options Time limit 600 s'
+  const held = row(page, 'Clean the build folder')
+  for (const name of ['Approve', 'Deny']) {
+    const button = held.getByRole('button', { name, exact: true })
+    await expect(button).toHaveAccessibleName(name)
+    await expect(button).toHaveAccessibleDescription(command)
+  }
+
+  const edit = row(page, 'Webhooks v2 dashboard').getByRole('button', { name: 'Approve', exact: true })
+  await expect(edit).toHaveAccessibleDescription(
+    'In /Users/you/Code/kombo Edit /Users/you/Code/kombo/src/dashboard.tsx Replace const retries = 3 With const retries = 5',
+  )
+})
+
 test('focus on Approve keeps its row a Tab stop under the pointer, and the arrow keys take focus to the next row', async ({ page }) => {
   await openPanel(page)
   const held = row(page, 'Clean the build folder')
