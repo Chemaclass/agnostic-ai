@@ -70,6 +70,43 @@ func TestQuit_EndsTheAppWhileTheServerIsStillStarting(t *testing.T) {
 	}
 }
 
+func TestQuit_AskedAgainWhileTheServerIsStillStartingEndsTheApp(t *testing.T) {
+	s, _, _ := quittingShell(t)
+	s.server.mu.Lock()
+	t.Cleanup(s.server.mu.Unlock)
+	// As in Wails: the main thread puts each start into a queue of one, and ending the app needs the main thread.
+	mainThread := make(chan func())
+	starts := make(chan application.SecondInstanceData, 1)
+	ended := make(chan struct{})
+	s.end = func() { mainThread <- func() { close(ended) } }
+	go func() {
+		for work := range mainThread {
+			work()
+		}
+	}()
+	go func() {
+		for start := range starts {
+			s.takeSecondStart(start)
+		}
+	}()
+
+	for ask := range 5 {
+		select {
+		case mainThread <- func() {
+			starts <- application.SecondInstanceData{Args: []string{"companion", askQuit}}
+		}:
+		case <-time.After(quitRestWait + time.Second):
+			t.Fatalf("ask %d: the main thread no longer answers", ask+1)
+		}
+	}
+
+	select {
+	case <-ended:
+	case <-time.After(quitRestWait + time.Second):
+		t.Fatal("the app never ended")
+	}
+}
+
 func TestQuitRoute_AnswersNoContentAndQuits(t *testing.T) {
 	s, input, ended := quittingShell(t)
 	routes := s.routes(&inbox{}, fstest.MapFS{})
@@ -179,6 +216,52 @@ func TestSecondStart_AskedToQuitEndsWithoutAQuestion(t *testing.T) {
 
 	if *ended != 1 || !input.closed {
 		t.Errorf("ended %d, server stopped %v; want ended once without asking", *ended, input.closed)
+	}
+}
+
+// heldAutostart reports each change, and turns start at login off only once released.
+type heldAutostart struct {
+	fakeAutostart
+	steps   chan string
+	release chan struct{}
+}
+
+func (h *heldAutostart) Enable() error {
+	h.steps <- "login on"
+	return h.fakeAutostart.Enable()
+}
+
+func (h *heldAutostart) Disable() error {
+	<-h.release
+	h.steps <- "login off"
+	return h.fakeAutostart.Disable()
+}
+
+func TestSecondStart_AnswersStartsInTheOrderTheyCame(t *testing.T) {
+	s, _, _ := quittingShell(t)
+	login := &heldAutostart{steps: make(chan string, 3), release: make(chan struct{})}
+	s.login = login
+	s.end = func() { login.steps <- "end" }
+
+	for _, ask := range []string{askLoginOff, askLoginOn, askQuit} {
+		s.takeSecondStart(application.SecondInstanceData{Args: []string{"companion", ask}})
+	}
+
+	select {
+	case step := <-login.steps:
+		t.Fatalf("%q did not wait for the start before it", step)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(login.release)
+	for _, want := range []string{"login off", "login on", "end"} {
+		select {
+		case step := <-login.steps:
+			if step != want {
+				t.Fatalf("next answer = %q; want %q", step, want)
+			}
+		case <-time.After(quitRestWait + time.Second):
+			t.Fatalf("no answer; want %q", want)
+		}
 	}
 }
 

@@ -157,6 +157,8 @@ type shell struct {
 	dashboardOpener func(view *exec.Cmd, target string) error
 	end             func()
 	endOnce         sync.Once
+	// lastStart closes once the latest second start is answered. mu guards it.
+	lastStart chan struct{}
 	// placing keeps presence changes and opening the list from
 	// interleaving their window changes. It guards hiddenAt and
 	// waitingSeen. Take it before mu, never while holding mu.
@@ -340,6 +342,24 @@ func (s *shell) quit() {
 // comeBack puts a hidden or faded companion back at full color.
 func (s *shell) comeBack() {
 	s.setPresence(shown)
+}
+
+// takeSecondStart answers starts in the order they came, away from the
+// queue that brings them. It holds one, and on macOS and Windows the main
+// thread fills it, so an answer that waits for that thread must not hold it up.
+func (s *shell) takeSecondStart(second application.SecondInstanceData) {
+	answered := make(chan struct{})
+	s.mu.Lock()
+	earlier := s.lastStart
+	s.lastStart = answered
+	s.mu.Unlock()
+	go func() {
+		defer close(answered)
+		if earlier != nil {
+			<-earlier
+		}
+		s.secondStart(second)
+	}()
 }
 
 // secondStart answers a companion started while this one runs, which
@@ -952,7 +972,7 @@ func main() {
 		// that runs and opens its list, instead of a second circle.
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               instanceID,
-			OnSecondInstanceLaunch: s.secondStart,
+			OnSecondInstanceLaunch: s.takeSecondStart,
 		},
 	})
 	s.end = s.app.Quit
