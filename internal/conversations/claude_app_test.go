@@ -49,7 +49,9 @@ func writeClaudeApp(t *testing.T, stores Stores, queries ...any) {
 	t.Helper()
 	dir := filepath.Join(stores.ClaudeAppDir, "IndexedDB", "https_claude.ai_0.indexeddb.leveldb")
 	cache := obj{"timestamp": 1.0, "buster": "", "clientState": obj{"mutations": []any{}, "queries": queries}}
-	chromeidbtest.WriteRecord(t, dir, "keyval-store", "keyval", "react-query-cache", cache)
+	dateLater(t, filepath.Join(dir, "000003.log"), func() {
+		chromeidbtest.WriteRecord(t, dir, "keyval-store", "keyval", "react-query-cache", cache)
+	})
 }
 
 func appRows(view View) map[string]Conversation {

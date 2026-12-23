@@ -109,7 +109,7 @@ func claudeSessionOf(stores Stores, process ProcessInfo) (string, bool) {
 	if json.Unmarshal(data, &entry) != nil || entry.PID != process.PID || !sessionIDPattern.MatchString(entry.SessionID) {
 		return "", false
 	}
-	if strings.Join(strings.Fields(entry.ProcStart), " ") != strings.Join(strings.Fields(process.Started), " ") {
+	if !process.startedAs(entry.ProcStart) {
 		return "", false
 	}
 	return entry.SessionID, true

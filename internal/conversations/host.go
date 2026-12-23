@@ -29,6 +29,13 @@ type ProcessInfo struct {
 	Command string
 }
 
+// startedAs reports whether p is the process that started at procStart:
+// Started's text or, from Claude Code on Linux, clock ticks since boot.
+func (p ProcessInfo) startedAs(procStart string) bool {
+	start := strings.Join(strings.Fields(procStart), " ")
+	return start == strings.Join(strings.Fields(p.Started), " ") || startedAtTick(p.PID, start)
+}
+
 // lstartLayout reads ps lstart in the C locale.
 const lstartLayout = "Mon Jan _2 15:04:05 2006"
 

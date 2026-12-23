@@ -364,7 +364,7 @@ func (s *Scanner) stillClosed(c Conversation, measured fs.FileInfo, changed stri
 	}
 	for _, entry := range entries {
 		process, runs := started[entry.PID]
-		if entry.SessionID == c.ID && runs && (entry.ProcStart == "" || hidesClaudeStart(process) || process.Started == strings.TrimSpace(entry.ProcStart)) {
+		if entry.SessionID == c.ID && runs && (entry.ProcStart == "" || hidesClaudeStart(process) || process.startedAs(entry.ProcStart)) {
 			live = true
 		}
 	}
