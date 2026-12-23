@@ -297,6 +297,14 @@ Separately, a filtered cloud task listing with Codex 0.172.0 reported no cloud e
 
 These runs came before the wrapper that stops at the questions. Not measured: its printed command in a signed-in terminal, and a signed-in launch on macOS with this version. [Run results in #4452](https://github.com/Chemaclass/agnostic-ai/issues/4452#issuecomment-8000004318)
 
+**Follow-up, 2026-12-23, sessions started from an upload:** The agent cannot know before the launch whether the session starts from GitHub. Every Claude Code prompt therefore tells a session without an `origin` remote not to push and to return its full diff. The trust question comes first and stops the agent, so the user meets the upload question alone. That is why the agent explains it in the reply to the first question. Measured with Claude Code 2.1.357 on Debian 13.8 arm64, with a synthetic repository whose `origin` is a folder on the same machine:
+
+- **Printed command:** run unchanged in a signed-in terminal, it asked the trust question, then the upload question.
+- **Upload answered No:** nothing was uploaded and no session started. The folder and the trust answer stayed, so the same command could run again.
+- **Upload answered Yes:** the session did not push, and its final message held the full diff. That diff applied to the pushed branch, and the test in it passed.
+
+Not measured: a session that commits before it writes the diff, this run from a GitHub repository without the app, and the same command starting from GitHub once the app has access. [#5402](https://github.com/Chemaclass/agnostic-ai/issues/5402)
+
 ## 022: In Claude Code a permission hook's allow skips ask rules, and the prompt shows while the hook runs
 
 **Date:** 2026-11-19

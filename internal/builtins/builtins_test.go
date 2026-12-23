@@ -580,6 +580,8 @@ func TestMaterialize_LoadsCloudHandoffAsOneSkill(t *testing.T) {
 		"If a required reviewer, skill or restriction is unavailable, stop before that step and report the gap.",
 		"exact check command, its working directory and the expected result",
 		"any pull request targets this branch, not the default branch",
+		"If this checkout has no `origin` remote, work from the commit checked out at the start, do not push, and put the full diff of your changes against that starting commit in your final message.\" Leave it out for Codex and Copilot.",
+		"If this checkout has no `origin` remote, work from the commit checked out at\nthe start, do not push, and put the full diff of your changes against that\nstarting commit in your final message.\n",
 		// launch table and its exact lines from decision 021
 		"## Launch", "| Tool | Launch | Needs |",
 		"script -q /dev/null claude --cloud \"$CLOUD_PROMPT\"",
@@ -588,6 +590,8 @@ func TestMaterialize_LoadsCloudHandoffAsOneSkill(t *testing.T) {
 		"View: ", "kill", "requires an interactive terminal",
 		"Cloud sessions need a claude.ai sign-in", "Not signed in.",
 		"Never answer the question yourself", "do not change Claude Code's config file", "keep the temporary snapshot directory", "Never put the removal in the launch command", "Use the exact path from the `Snapshot folder:` line",
+		// a session started from an upload
+		"https://github.com/apps/claude", "Offer two ways, in this order: give the Claude GitHub App", "or accept the upload and take the diff from the session's final message. Then give the printed command exactly as printed", "cannot push, and `--teleport` returns the conversation but not the commit", "When the user says they accepted the upload question", "which the user can delete after the `View: ` line",
 		"no cloud environments are available for this workspace", "not found; run `codex cloud`",
 		"chatgpt.com/codex/settings/environments",
 		// saved Codex environment id
