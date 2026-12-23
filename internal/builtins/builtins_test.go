@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -585,6 +587,7 @@ func TestMaterialize_LoadsCloudHandoffAsOneSkill(t *testing.T) {
 		"codex cloud exec --env \"<id>\" --branch \"$CLOUD_BRANCH\" -",
 		"View: ", "kill", "requires an interactive terminal",
 		"Cloud sessions need a claude.ai sign-in", "Not signed in.",
+		"Never answer the question yourself", "do not change Claude Code's config file", "keep the temporary snapshot directory", "Never put the removal in the launch command", "Use the exact path from the `Snapshot folder:` line",
 		"no cloud environments are available for this workspace", "not found; run `codex cloud`",
 		"chatgpt.com/codex/settings/environments",
 		// saved Codex environment id
@@ -878,8 +881,12 @@ fail() { echo "Error: $1"; exit 9; }
 [ "$(cat task.txt)" = pushed ] || fail changed-file
 if git cat-file -e "$PRIVATE_COMMIT^{commit}" 2>/dev/null; then fail private-history; fi
 if git cat-file -e "$BASE_COMMIT^{commit}" 2>/dev/null; then fail parent-history; fi
+if [ -n "${CLAUDE_QUESTION:-}" ]; then printf '%b' "$CLAUDE_QUESTION"; exec sleep "$CLAUDE_HOLD"; fi
 printf '%s' "$2" >"$PROMPT_OUT"
+printf '%s' "${CLAUDE_CONFIG_DIR:-}" >"$PROMPT_OUT.profile"
+echo 'Created cloud session: Trust this folder? Upload this repository to Anthropic? Choose the text style'
 echo 'View: https://claude.ai/code/session_test'
+[ -z "${CLAUDE_EXITS:-}" ] || exit 0
 exec sleep 30
 `)
 	scratch := t.TempDir()
@@ -949,6 +956,14 @@ exec "$REAL_GIT" "$@"
 			"SOURCE_CHECKOUT="+physicalSource, "GIT_DIR="+filepath.Join(source, ".git"), "GIT_WORK_TREE="+source)
 	}
 
+	// Claude Code moves the cursor between words instead of printing spaces.
+	questions := []struct{ name, screen string }{
+		{"trust", `\033[2GTrust\033[8Gthis\033[13Gfolder?\r\r\n`},
+		{"upload", `\033[3GUpload\033[10Gthis\033[15Grepository\033[26Gto\033[29GAnthropic?\r\r\n`},
+		{"first-start", `\033[2GChoose\033[9Gthe\033[13Gtext\033[18Gstyle\033[24Gthat\033[29Glooks\033[35Gbest\r\r\n`},
+	}
+	polls := filepath.Join(stubs, "polls")
+
 	run := 0
 	for _, shell := range []string{"/bin/bash", "/bin/sh", "zsh"} {
 		path, err := exec.LookPath(shell)
@@ -965,6 +980,7 @@ exec "$REAL_GIT" "$@"
 			// A sleep length unique to this run lets the test find its own
 			// leftover input process, even beside a parallel run.
 			input := fmt.Sprintf("sleep %d", 1000+(os.Getpid()%5000)*10+run)
+			hold := strconv.Itoa(100000 + (os.Getpid()%5000)*10 + run)
 			launch := strings.ReplaceAll(forms[form], "sleep 150", input)
 			t.Run(filepath.Base(shell)+"/"+form, func(t *testing.T) {
 				_ = os.Remove(got)
@@ -987,6 +1003,14 @@ exec "$REAL_GIT" "$@"
 				if !strings.Contains(string(out), "View: https://claude.ai/code/session_test") {
 					t.Errorf("snippet output lacks the View line:\n%s", out)
 				}
+				_, folder, _ := strings.Cut(string(out), "Snapshot folder: ")
+				folder, _, _ = strings.Cut(folder, "\n")
+				if info, err := os.Stat(filepath.Join(folder, "repo")); folder == "" || err != nil || !info.IsDir() {
+					t.Errorf("snippet output does not name the snapshot folder: %q, %v", folder, err)
+				}
+				if strings.Contains(string(out), "No cloud session started") {
+					t.Errorf("a started session was reported as blocked:\n%s", out)
+				}
 				sent, err := os.ReadFile(got)
 				if err != nil {
 					t.Fatalf("the stand-in claude never ran: %v\n%s", err, out)
@@ -1007,6 +1031,64 @@ exec "$REAL_GIT" "$@"
 				}
 				if _, err := os.Stat(ranClaude); !os.IsNotExist(err) {
 					t.Errorf("Claude ran for a mismatched commit: %v", err)
+				}
+			})
+			// Each shell and form meets one question, so all three are covered twice.
+			question := questions[run%len(questions)]
+			t.Run(filepath.Base(shell)+"/"+form+"/question-"+question.name, func(t *testing.T) {
+				_ = os.Remove(got)
+				_ = os.Remove(polls)
+				asked := launch
+				for from, to := range map[string]string{
+					"seq 60)":       "seq 600)",
+					"sleep 2; done": "sleep 0.2; echo poll >>\"$POLLS\"; done",
+				} {
+					if strings.Count(asked, from) != 1 {
+						t.Fatalf("launch must hold %q once", from)
+					}
+					asked = strings.Replace(asked, from, to, 1)
+				}
+				profile := ""
+				if form == "linux" {
+					profile = filepath.Join(fixture, "other profile")
+				}
+				cmd := exec.Command(path, "-c", setPrompt+prepare+asked)
+				cmd.Dir = source
+				cmd.Env = append(environment(pushed), "CLAUDE_QUESTION="+question.screen, "CLAUDE_HOLD="+hold,
+					"CLAUDE_CONFIG_DIR="+profile, "POLLS="+polls)
+				var buf bytes.Buffer
+				cmd.Stdout, cmd.Stderr = &buf, &buf
+				cmd.WaitDelay = 5 * time.Second
+				err := cmd.Run()
+				if left := leftRunning(input, "sleep "+hold); left != "" {
+					t.Errorf("%q is still running after the snippet", left)
+				}
+				if err != nil {
+					t.Fatalf("snippet failed: %v\n%s", err, buf.Bytes())
+				}
+				if body, _ := os.ReadFile(polls); bytes.Count(body, []byte("poll")) == 600 {
+					t.Error("the snippet waited to the end at a question nobody can answer")
+				}
+				_, handover, found := strings.Cut(buf.String(), "No cloud session started")
+				_, command, hasCommand := strings.Cut(handover, "\ncd ")
+				command, _, _ = strings.Cut(command, "\n")
+				if !found || !hasCommand {
+					t.Fatalf("snippet gives the user no command:\n%s", buf.Bytes())
+				}
+				user := exec.Command(path, "-c", "cd "+command)
+				user.Dir = fixture
+				user.Env = append(environment(pushed), "CLAUDE_EXITS=1", "CLAUDE_CONFIG_DIR=")
+				user.Env = slices.DeleteFunc(user.Env, func(entry string) bool {
+					return strings.HasPrefix(entry, "GIT_DIR=") || strings.HasPrefix(entry, "GIT_WORK_TREE=")
+				})
+				if out, err := user.CombinedOutput(); err != nil {
+					t.Fatalf("the user's command %q failed: %v\n%s", command, err, out)
+				}
+				if sent, err := os.ReadFile(got); err != nil || string(sent) != prompt {
+					t.Errorf("the user's command sends\n%q, %v\nwant\n%q", sent, err, prompt)
+				}
+				if used, err := os.ReadFile(got + ".profile"); err != nil || string(used) != profile {
+					t.Errorf("the user's command runs with profile %q, %v, want %q", used, err, profile)
 				}
 			})
 		}
@@ -1051,6 +1133,23 @@ exec "$REAL_GIT" "$@"
 			})
 		}
 	}
+}
+
+// leftRunning stops and names the first command that still runs once its shell had time to end it.
+func leftRunning(commands ...string) string {
+	for _, command := range commands {
+		for try := 0; ; try++ {
+			if out, _ := exec.Command("pgrep", "-f", "^"+command+"$").Output(); len(out) == 0 {
+				break
+			}
+			if try == 50 {
+				_ = exec.Command("pkill", "-f", "^"+command+"$").Run()
+				return command
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	return ""
 }
 
 func bashBlocks(body string) []string {

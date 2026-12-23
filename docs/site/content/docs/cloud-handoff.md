@@ -30,7 +30,7 @@ Say "send this to a remote agent", "run it in the cloud", or "I'm closing my lap
 1. Checks that the folder is a Git checkout with an `origin` remote and that the tool supports the branch-specific launch.
 2. Commits the task's files and pushes them to a branch.
 3. Writes the cloud prompt: the goal on its first line, then what is done, the next step, the agent and its limits, the pushed commit, and the exact check to run. It asks the cloud session to aim any pull request at that branch, not the default branch.
-4. Starts the cloud session and replies with its link, such as `Sent to the cloud: https://claude.ai/code/session_...`.
+4. Starts the cloud session and replies with its link, such as `Sent to the cloud: https://claude.ai/code/session_...`. Claude Code usually [asks a question first](#limits). Then the agent replies with one command for you to run instead.
 
 It never runs on its own. Without the phrase, the session stays local.
 
@@ -62,14 +62,14 @@ For Claude Code, the agent starts the launch in a temporary clone of the pushed 
 | GitHub Copilot | `gh agent-task create -F - --base "<branch>"` | `gh` 2.80 or newer, signed in (`gh auth login`), and Copilot coding agent enabled for the repository |
 | Other tools | none | The agent says so and offers a local [handoff](@/docs/handoff.md) note |
 
-- `claude --cloud` only starts from a terminal. The agent runs it inside `script`, reads the link and stops the local process. The cloud session keeps running. On Windows, where `script` is missing, the agent gives you the command to run from the verified temporary clone.
+- `claude --cloud` only starts from a terminal. The agent runs it inside `script`, reads the link or the question, and stops the local process. The cloud session keeps running. On Windows, where `script` is missing, the agent gives you the command to run from the verified temporary clone.
 - Codex 0.175.0 removed the legacy Cloud commands. Its replacement, `codex exec --cloud --env`, has no branch option. The skill checks the installed CLI before it asks for an environment id or makes any Git changes. When the check fails, it offers a [local handoff](@/docs/handoff.md). [Codex 0.175.0 release notes](https://github.com/openai/codex/releases/tag/rust-v0.175.0).
 - On a Codex CLI that passes the check, the agent reads `git config --get agnostic-ai.codex-cloud-env`. If that is empty, it asks you for the id and stops. A valid id uses letters, digits, `_` and `-`. Find it in [Codex environment settings](https://chatgpt.com/codex/settings/environments). After a successful launch with an id you gave, the agent offers to save it for this checkout and saves it only if you agree. If Codex reports a stale saved id, clear it with `git config --local --unset agnostic-ai.codex-cloud-env`.
 - The agent uses the GitHub Copilot row when it runs in Copilot, such as VS Code or Copilot CLI, or when you name Copilot. `gh` sends the task to the repository it picks for this checkout; with more than one remote, the agent checks `gh repo set-default --view` names the repository `origin` points to.
 
 ## Where the session shows up
 
-- The agent's last reply starts with the session link, so the local chat shows where the work went.
+- When the agent starts the session, its last reply starts with the link, so the local chat shows where the work went. When you run the command yourself, the link is in your terminal.
 - The session shows as a Cloud row in the [companion](@/docs/cli-reference/companion.md#claude-code-cloud-sessions) within about a minute, and in the user web interface when it runs with `agnostic-ai serve --scope user --cloud-sessions`, after a reload. It opens in the browser for Claude Code and in the Codex app for Codex. A project web interface lists no cloud sessions.
 - For Claude Code, **Copy resume command** in the companion or web Conversations gives you `claude --teleport <session-id>` to run in a terminal.
 - For an existing Codex task, open its saved link to review the changes. If `codex cloud diff --help` and `codex cloud apply --help` still succeed on your CLI, use `codex cloud diff <url>` to inspect its diff and `codex cloud apply <url>` to bring the changes back.
@@ -77,6 +77,7 @@ For Claude Code, the agent starts the launch in a temporary clone of the pushed 
 
 ## Limits
 
+- Claude Code asks "Trust this folder?" about the temporary clone on each handoff, because the folder is new each time. It can also ask to upload the repository when it cannot start from GitHub. The agent does not answer for you. It stops, says that no session started, and gives you one command. Run it in your own terminal, answer, and wait for the `View:` line before you close the laptop. You can delete the temporary folder it names after that.
 - Claude Code cloud sessions are listed on macOS, Linux and Windows. The companion reads the claude.ai sign-in from the macOS keychain, or from Claude Code's `.credentials.json` (not yet tried with a real Linux or Windows sign-in).
 - Claude Code names the session itself. The prompt's first line can shape that title, but does not set it.
 - A Codex task runs on the repository its environment names, not on this checkout's remote. Pick an environment for this repository.
