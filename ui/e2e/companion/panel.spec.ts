@@ -318,20 +318,27 @@ test('a new reading updates the tokens of a row and the total', async ({ page })
   await expect(total).toContainText('17.1M tokens today')
   await expect(total).toHaveAttribute('title', /15,810,000 read from cache/)
 
+  // Each time the rows are drawn they get new click handlers, so the same handler says they were not drawn again.
+  const first = page.locator('.row').first()
+  const press = await first.evaluateHandle((node) => node.onclick)
+
   // Only the total changes: the line follows and the rows stay as drawn.
   reading.extra = 5_000_000
-  const before = await page.locator('.row').first().elementHandle()
   expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
   await expect(total).toContainText('20.1M tokens today')
   await expect(total).toHaveAttribute('title', /18,810,000 read from cache/)
   await expect(tokens).toContainText(' · 2.4M tokens')
-  expect(await page.locator('.row').first().evaluate((node, earlier) => node === earlier, before)).toBe(true)
+  expect(await first.evaluate((node, earlier) => node.onclick === earlier, press)).toBe(true)
 
-  // The same reading again draws nothing new.
-  const drawn = await page.locator('.row').first().elementHandle()
+  // The same reading again draws nothing new. The answer after it changes the total, which says that both were handled.
+  const read = page.waitForResponse('**/api/inbox')
   expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await (await read).finished()
+  reading.extra = 6_000_000
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(total).toContainText('21.1M tokens today')
   await expect(tokens).toContainText(' · 2.4M tokens')
-  expect(await page.locator('.row').first().evaluate((node, before) => node === before, drawn)).toBe(true)
+  expect(await first.evaluate((node, earlier) => node.onclick === earlier, press)).toBe(true)
 })
 
 test('the footer names the installed Companion version before a check and after reopening', async ({ page }) => {
@@ -5062,6 +5069,8 @@ test('a double click sends once, and Escape while the chip flies takes the send 
   await expect(pickBanner(page)).toBeHidden()
   await page.waitForTimeout(600)
   expect(await calledPaths(page)).not.toContain('/api/send')
+  // The row got no text, so its mark does not pulse.
+  await expect(page.locator('.row.is-receiving')).toHaveCount(0)
 })
 
 test('a send that only switched to the conversation comes back to say to paste', async ({ page }) => {

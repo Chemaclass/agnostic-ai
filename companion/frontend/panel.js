@@ -13,6 +13,7 @@ import { openDocs } from '/api.js'
 import { confirmPanel } from '/panel-confirm.js'
 import { menuPanel } from '/panel-menu.js'
 import { listStepOf } from '/model.js'
+import { redraw } from '/panel-redraw.js'
 
 const card = document.getElementById('card')
 const queryInput = document.getElementById('query')
@@ -140,7 +141,7 @@ for (const line of document.querySelectorAll('[data-claim-help]')) line.textCont
 const prompts = promptPanel({ element, rows: () => state.view?.conversations ?? [] })
 const mailbox = mailboxPanel({
   rows: () => state.view?.conversations ?? [],
-  shownRows: () => list.querySelectorAll('.row[data-key]'),
+  shownRows: (root = list) => root.querySelectorAll('.row[data-key]'),
   focusRows: () => queryInput.focus(),
   afterChange,
   say,
@@ -240,13 +241,14 @@ function actionButton(iconName, label, press) {
   button.dataset.control = iconName
   button.setAttribute('aria-label', label)
   button.append(icon(iconName, '0 0 16 16'))
-  button.addEventListener('click', (event) => {
+  button.onclick = (event) => {
+    const pressed = event.currentTarget
     // A pointer click on a row's buttons while they still fade in was aimed at the row under them.
-    const showing = button.closest('.actions')
+    const showing = pressed.closest('.actions')
     if (showing && event.detail > 0 && Number(getComputedStyle(showing).opacity) < 1) return
     event.stopPropagation()
-    press(button)
-  })
+    press(pressed)
+  }
   return button
 }
 
@@ -315,10 +317,10 @@ function conflictLine(conversation, text) {
   const line = element('button', 'needs-reason is-conflict', text)
   line.dataset.control = 'conflict'
   line.type = 'button'
-  line.addEventListener('click', (event) => {
+  line.onclick = (event) => {
     event.stopPropagation()
     mailbox.openClaims(conversation)
-  })
+  }
   return line
 }
 
@@ -328,10 +330,10 @@ function claimChip(conversation, text) {
   chip.dataset.control = 'claims'
   chip.type = 'button'
   chip.setAttribute('aria-label', `${text} by ${titleOf(conversation)}`)
-  chip.addEventListener('click', (event) => {
+  chip.onclick = (event) => {
     event.stopPropagation()
     mailbox.openClaims(conversation)
-  })
+  }
   return chip
 }
 
@@ -483,14 +485,14 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
   shells.forEach((shell, index) => text.append(shellLine(conversation, shell, labels[index], now, shells.length > 1)))
   const listed = new Set(shells.map(shellKeyOf))
   for (const [shell, stop] of state.shellStops) {
-    if (stop.key === key && stop.text && !listed.has(shell)) text.append(shellStoppedLine(stop))
+    if (stop.key === key && stop.text && !listed.has(shell)) text.append(shellStoppedLine(shell, stop))
   }
   const approved = approvedLine(conversation, key, now)
   if (approved) text.append(approved)
 
   const actions = element('div', 'actions')
   if (rowActionOf(conversation) === 'archive') {
-    actions.append(actionButton('complete', 'Mark complete, until something new is written or it starts working', (button) => completeRow(conversation, row, button)))
+    actions.append(actionButton('complete', 'Mark complete, until something new is written or it starts working', (button) => completeRow(conversation, button)))
   }
   const page = cloudPageOf(conversation)
   if (page) actions.prepend(actionButton('web', CLOUD_PAGE_LABEL, () => openRow(page)))
@@ -504,19 +506,14 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
   // The buttons sit on the title line, where the name field would be under them.
   if (actions.childElementCount > 0 && !renaming) text.append(actions)
   row.append(stateMark(conversation, workerCount), text)
-  row.addEventListener('click', () => chooseRow(conversation))
-  row.addEventListener('mousemove', () => {
-    // A focused row or control keeps the selection, so it stays a Tab stop.
-    if (!document.activeElement.closest('#list .group-rows')) setActive(key)
-  })
-  row.addEventListener('focusin', () => setActive(key))
-  row.addEventListener('contextmenu', (event) => {
+  row.onclick = () => chooseRow(conversation)
+  row.oncontextmenu = (event) => {
     // Right-clicking only offers the menu: the chat stays closed and unread.
     event.preventDefault()
     if (mailbox.draftBlocksAction()) return
     setActive(key)
     openRowMenu(conversation, event)
-  })
+  }
   return row
 }
 
@@ -529,10 +526,10 @@ function shellButton(shell, label, accessibleName, press) {
   button.dataset.control = shellKeyOf(shell) + ':' + label
   button.type = 'button'
   button.setAttribute('aria-label', accessibleName)
-  button.addEventListener('click', (event) => {
+  button.onclick = (event) => {
     event.stopPropagation()
     press()
-  })
+  }
   return button
 }
 
@@ -544,8 +541,9 @@ function shellButton(shell, label, accessibleName, press) {
  */
 function shellLine(conversation, shell, label, now, stacked) {
   const line = element('div', 'shell-warning')
+  line.dataset.part = shellKeyOf(shell)
   const stop = state.shellStops.get(shellKeyOf(shell))
-  if (stop?.text) return shellStoppedLine(stop)
+  if (stop?.text) return shellStoppedLine(shellKeyOf(shell), stop)
   if (stop?.stopping) {
     line.classList.add('is-stopping')
     line.append(element('span', 'shell-text', 'Stopping the shell…'))
@@ -579,8 +577,9 @@ function shellLine(conversation, shell, label, now, stacked) {
   return line
 }
 
-function shellStoppedLine(stop) {
+function shellStoppedLine(shell, stop) {
   const line = element('div', 'shell-warning is-stopped')
+  line.dataset.part = shell
   line.classList.toggle('is-problem', stop.problem)
   const words = element('span', 'shell-text', stop.text)
   words.dataset.tooltip = stop.text
@@ -654,6 +653,7 @@ const settling = new Map()
  */
 function heldRequest(held, key) {
   const box = element('div', 'held-request')
+  box.dataset.part = held.id + ':' + held.digest
   const request = element('div')
   request.id = heldId(key)
   for (const block of held.blocks) {
@@ -671,16 +671,16 @@ function heldRequest(held, key) {
     // Tab goes past the request, so a screen reader reads it with the button.
     button.setAttribute('aria-describedby', request.id)
     button.disabled = off
-    button.addEventListener('click', (event) => {
+    button.onclick = (event) => {
       event.stopPropagation()
       answerHeld(held, key, decision)
-    })
+    }
     line.append(button)
   }
   if (held.more > 0) line.append(element('span', 'held-more', `+${held.more} more`))
   box.append(line)
   // A click in the block must not open the chat: the text is there to read and select.
-  box.addEventListener('click', (event) => event.stopPropagation())
+  box.onclick = (event) => event.stopPropagation()
   return box
 }
 
@@ -734,13 +734,13 @@ function helpersToggle(conversation, key) {
   toggle.type = 'button'
   toggle.setAttribute('aria-expanded', String(open))
   toggle.setAttribute('aria-controls', helpersId(key))
-  toggle.addEventListener('click', (event) => {
+  toggle.onclick = (event) => {
     // The toggle sits inside the row, which opens on a click.
     event.stopPropagation()
     if (open) state.helpersOpen.delete(key)
     else state.helpersOpen.add(key)
     draw({ force: true })
-  })
+  }
   return toggle
 }
 
@@ -753,13 +753,13 @@ function approvedLine(conversation, key, now) {
   toggle.type = 'button'
   toggle.setAttribute('aria-expanded', String(open))
   toggle.setAttribute('aria-controls', approvedId(key))
-  toggle.addEventListener('click', (event) => {
+  toggle.onclick = (event) => {
     // The toggle sits inside the row, which opens on a click.
     event.stopPropagation()
     if (open) state.approvedOpen.delete(key)
     else state.approvedOpen.add(key)
     draw({ force: true })
-  })
+  }
   const line = element('div', 'approved')
   line.append(toggle)
   // The list folds out inside the row, so it reads as part of it.
@@ -773,9 +773,10 @@ function approvedList(conversation, key, now) {
   box.id = approvedId(key)
   box.setAttribute('aria-label', 'Approved for you')
   // The list only tells; a click on it does not open the chat.
-  box.addEventListener('click', (event) => event.stopPropagation())
+  box.onclick = (event) => event.stopPropagation()
   for (const call of approvedCallsOf(conversation)) {
     const item = element('li', 'approved-call', call.text)
+    item.dataset.part = call.time
     item.title = `${call.text}, ${ago(call.time, now)}`
     box.append(item)
   }
@@ -819,10 +820,10 @@ function helperList(conversation, key, now) {
     const button = element('button', 'helpers-more', `+${more} more`)
     button.dataset.control = 'more'
     button.type = 'button'
-    button.addEventListener('click', () => {
+    button.onclick = () => {
       state.helpersAll.add(key)
       draw({ force: true })
-    })
+    }
     box.append(button)
   }
   return box
@@ -831,6 +832,7 @@ function helperList(conversation, key, now) {
 /** A subagent's row and, under a toggle that folds them, the subagents it started, one step further in. */
 function helperNode(conversation, key, node, now) {
   const item = element('div', 'helper-node')
+  item.dataset.part = node.helper.id
   item.append(helperRow(conversation, node.helper, now))
   if (node.children.length === 0) return item
   const nodeKey = key + '|' + node.helper.id
@@ -839,12 +841,12 @@ function helperNode(conversation, key, node, now) {
   toggle.type = 'button'
   toggle.setAttribute('aria-expanded', String(open))
   toggle.setAttribute('aria-controls', helpersId(nodeKey))
-  toggle.addEventListener('click', (event) => {
+  toggle.onclick = (event) => {
     event.stopPropagation()
     if (open) state.helpersShut.add(nodeKey)
     else state.helpersShut.delete(nodeKey)
     draw({ force: true })
-  })
+  }
   item.append(toggle)
   if (open) {
     const nested = element('div', 'helpers is-nested')
@@ -870,12 +872,12 @@ function helperRow(conversation, helper, now) {
   if (state.pick) row.title = 'Paste the copied text into the chat it runs in'
   else row.title = helperTooltipOf(helper)
   row.append(helperMark(helper), text)
-  row.addEventListener('click', () => {
+  row.onclick = () => {
     if (!mailbox.composing) {
       if (state.pick) chooseRow(conversation)
       else openRow(helperOpenOf(conversation, helper))
     }
-  })
+  }
   return row
 }
 
@@ -885,11 +887,11 @@ const RENAME_TIP = 'Click to rename, or press F2'
 function renamableTitle(conversation, rowTip) {
   const title = element('div', 'title', titleOf(conversation))
   title.dataset.tooltip = rowTip + '\n' + RENAME_TIP
-  title.addEventListener('click', (event) => {
+  title.onclick = (event) => {
     if (state.pick || mailbox.composing) return
     event.stopPropagation()
     startRename(conversation)
-  })
+  }
   return title
 }
 
@@ -902,11 +904,9 @@ function renameField(conversation, renaming) {
   input.autocomplete = 'off'
   input.setAttribute('aria-label', 'New name')
   // The row opens on a click; typing a name must not.
-  for (const kind of ['click', 'contextmenu']) {
-    input.addEventListener(kind, (event) => event.stopPropagation())
-  }
-  input.addEventListener('input', () => { renaming.draft = input.value })
-  input.addEventListener('keydown', (event) => {
+  input.onclick = input.oncontextmenu = (event) => event.stopPropagation()
+  input.oninput = (event) => { renaming.draft = event.currentTarget.value }
+  input.onkeydown = (event) => {
     event.stopPropagation()
     if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault()
@@ -920,14 +920,14 @@ function renameField(conversation, renaming) {
       event.preventDefault()
       escapeRename()
     }
-  })
-  input.addEventListener('blur', () => {
-    // Chrome sends blur while a redraw is still removing the field, so wait until the redraw is over:
+  }
+  input.onblur = ({ currentTarget: field }) => {
+    // Chrome sends blur while a redraw is still moving or removing the field, so wait until the redraw is over:
     // only a person leaving a field that is still on the page cancels.
     setTimeout(() => {
-      if (input.isConnected) cancelRename()
+      if (field.isConnected && !field.matches(':focus')) cancelRename()
     })
-  })
+  }
   return input
 }
 
@@ -950,10 +950,10 @@ function groupHead(group, toRead) {
   const unread = unreadLabelOf(group.rows)
   if (unread && (group.id !== 'pinned' || folded)) title.append(element('span', 'unread-count', unread))
   title.dataset.group = group.id
-  title.addEventListener('click', () => {
+  title.onclick = () => {
     state.folded.set(group.id, !folded)
     draw({ force: true })
-  })
+  }
   const head = element('div', 'group-head')
   head.id = 'group-' + group.id
   title.dataset.control = 'fold'
@@ -965,7 +965,7 @@ function groupHead(group, toRead) {
     all.dataset.control = 'read'
     all.type = 'button'
     all.title = 'Mark each shown chat that needs you as read without opening it. A chat that waits on a permission or a path conflict still needs you.'
-    all.addEventListener('click', () => markAll(toRead, 'seen', (conversation) => stillWaits(state.view, conversation)))
+    all.onclick = () => markAll(toRead, 'seen', (conversation) => stillWaits(state.view, conversation))
     head.append(all)
   }
   if (group.id === 'active') {
@@ -973,7 +973,7 @@ function groupHead(group, toRead) {
     all.dataset.control = 'complete'
     all.type = 'button'
     all.title = 'Mark every active conversation complete, until something new is written in it or it starts working'
-    all.addEventListener('click', () => markAll(group.rows, 'completed', (conversation) => stillActive(state.view, conversation)))
+    all.onclick = () => markAll(group.rows, 'completed', (conversation) => stillActive(state.view, conversation))
     head.append(all)
   }
   return head
@@ -1135,9 +1135,10 @@ function draw({ force } = { force: false }) {
 
   const groups = grouped(view.conversations)
   const scroll = list.scrollTop
-  list.replaceChildren()
+  const next = document.createDocumentFragment()
   if (groups.length === 0) {
-    list.append(emptyMessage(), ...asidesOf(view))
+    next.append(emptyMessage(), ...asidesOf(view))
+    redraw(list, next)
     if (focus) restoreListFocus(focus)
     markActive()
     return
@@ -1148,10 +1149,11 @@ function draw({ force } = { force: false }) {
   const toRead = [...(waiting?.rows ?? []), ...(pinned?.rows.filter(needsPersonOf) ?? [])]
   let order = 0
   for (const group of groups) {
-    list.append(groupHead(group, group === (waiting ?? pinned) ? toRead : undefined))
+    next.append(groupHead(group, group === (waiting ?? pinned) ? toRead : undefined))
     if (isFolded(group)) continue
     // The heads stay children of the list box, so each sticks over every group below it.
     const items = element('div', 'group-rows')
+    items.dataset.part = group.id
     items.setAttribute('role', 'list')
     items.setAttribute('aria-label', group.title)
     for (const conversation of group.rows) {
@@ -1172,15 +1174,17 @@ function draw({ force } = { force: false }) {
         items.append(helpers)
       }
     }
-    list.append(items)
+    next.append(items)
   }
-  list.append(...asidesOf(view))
+  next.append(...asidesOf(view))
+  // Marked before the list takes them over, so a kept row does not lose its marks and get them back.
+  mailbox.markRows(next)
+  markActive(next)
+  redraw(list, next)
   list.scrollTop = scroll
   if (focus) restoreListFocus(focus)
-  mailbox.markRows()
   dropMetaStubs(list)
   holdWorkPhase(list)
-  markActive()
   tipAfterRedraw()
 }
 
@@ -1458,17 +1462,28 @@ function setActive(key) {
   markActive()
 }
 
+list.addEventListener('mousemove', ({ target }) => {
+  const row = target.closest('.row')
+  // A focused row or control keeps the selection, so it stays a Tab stop.
+  if (row && !document.activeElement.closest('#list .group-rows')) setActive(row.dataset.key)
+})
+list.addEventListener('focusin', ({ target }) => {
+  const row = target.closest('.row')
+  if (row) setActive(row.dataset.key)
+})
+
 const ROW_CONTROLS = 'button, input, select, textarea, a[href]'
 
 /**
  * Only the selected row and its own controls are Tab stops; the arrow keys reach the other rows.
  * A row's mailbox threads and subagents sit beside it and follow it.
  */
-function markActive() {
-  const active = state.activeKey === undefined ? null : document.getElementById(rowId(state.activeKey))
-  const current = active ?? list.querySelector('.row')
-  for (const item of list.querySelectorAll('.group-rows > *')) {
-    const owner = item.matches('.row') ? item : document.getElementById(item.dataset.row)
+function markActive(root = list) {
+  const rowWith = (id) => root.querySelector('#' + id)
+  const active = state.activeKey === undefined ? null : rowWith(rowId(state.activeKey))
+  const current = active ?? root.querySelector('.row')
+  for (const item of root.querySelectorAll('.group-rows > *')) {
+    const owner = item.matches('.row') ? item : rowWith(item.dataset.row)
     const reachable = owner === current
     if (item === owner) {
       item.tabIndex = reachable ? 0 : -1
@@ -1886,10 +1901,11 @@ function togglePick() {
 async function flyChip(conversation) {
   const row = list.querySelector(`.row[data-key="${CSS.escape(keyOf(conversation))}"]`)
   if (!row || !moves()) return
+  const clip = state.pick
   const from = pickPreview.getBoundingClientRect()
   const to = row.querySelector('.state').getBoundingClientRect()
   const bounds = card.getBoundingClientRect()
-  const chip = element('span', 'pick-chip', chipTextOf(state.pick))
+  const chip = element('span', 'pick-chip', chipTextOf(clip))
   chip.setAttribute('aria-hidden', 'true')
   chip.style.left = from.left - bounds.left + 'px'
   chip.style.top = from.top - bounds.top + 'px'
@@ -1909,6 +1925,7 @@ async function flyChip(conversation) {
     // A cancelled flight lands at once.
   }
   chip.remove()
+  if (state.pick !== clip) return
   row.classList.add('is-receiving')
   await new Promise((resolve) => setTimeout(resolve, PULSE_MS))
 }
@@ -2135,8 +2152,9 @@ function finishPinFocus(move, retained, version) {
  * Marks one row complete. Its tick turns green and stays for DONE_MS, then
  * the list read after the mark moves the row to Archived. A refused mark gives the tick back.
  */
-async function completeRow(conversation, row, button) {
+async function completeRow(conversation, button) {
   const key = keyOf(conversation)
+  const row = button.closest('.row')
   // A second press while the tick shows would mark the same chat twice.
   if (state.completing.has(key)) return
   state.completing.add(key)
@@ -2373,7 +2391,7 @@ menuItems.complete.addEventListener('click', () => {
   // The row's own tick shows the mark, as if it was pressed.
   const row = list.querySelector(`.row[data-key="${CSS.escape(keyOf(conversation))}"]`)
   const tick = row?.querySelector('.action[aria-label^="Mark complete"]')
-  if (row && tick) completeRow(conversation, row, tick)
+  if (tick) completeRow(conversation, tick)
   else markRow(conversation, 'completed')
 })
 for (const [item, mark] of [['reopen', 'open'], ['hide', 'hidden']]) {
