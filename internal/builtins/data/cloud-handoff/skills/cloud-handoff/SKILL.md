@@ -63,7 +63,7 @@ The prompt is all the cloud session knows. Write it like this:
 - **Next step**: the first thing to do, then what remains.
 - **Agent and limits**: when the next step calls for a named agent or skill, describe its job in ordinary words. Include any required independence, tool and path restrictions, and approval requirements. Name the relevant project instructions or skill paths if they exist at the pushed commit. Keep personal paths, chat history and secrets out of the prompt.
 - Tell the receiver to check its available agents, skills and tool permissions after setup. A different agent name is fine if its role and enforced restrictions match. If delegation is optional, the receiver can do the step itself under the same restrictions. If a required reviewer, skill or restriction is unavailable, stop before that step and report the gap. A prompt cannot enforce a tool restriction.
-- **Branch**: the pushed branch, that the work is committed on it, and that any pull request targets this branch, not the default branch.
+- **Branch**: the pushed branch, that the work is committed on it, and that any pull request targets this branch, not the default branch. For Claude Code, always add this line, because you cannot know before the launch whether the session starts from GitHub: "If this checkout has no `origin` remote, work from the commit checked out at the start, do not push, and put the full diff of your changes against that starting commit in your final message." Leave it out for Codex and Copilot.
 - **Verify**: give the exact check command, its working directory and the expected result. Ask for the diff or commit and the check result, or the first blocker.
 - Keep it under 60 lines. Never write secrets, tokens, or `.env` values.
 - Write it to a file through a quoted heredoc, so the shell expands nothing in it, then read the file into a variable. Keep the heredoc outside `$( )`: an older bash, such as macOS `/bin/bash` and `/bin/sh`, breaks on quotes and parentheses there. Set it and launch in one shell command: a variable does not survive to the next tool call, and the launch refuses an empty prompt. The file stays in the temp folder, which the system clears.
@@ -85,6 +85,9 @@ If no such reviewer is available, report that the review is pending.
 
 ## Branch
 The work is committed on cloud/parser-errors at <recorded commit>.
+If this checkout has no `origin` remote, work from the commit checked out at
+the start, do not push, and put the full diff of your changes against that
+starting commit in your final message.
 
 ## Verify
 From the repo root, run `go test ./parser` if permitted. Return its result
@@ -219,6 +222,7 @@ This section is for a launch that started a session. After a question, an error 
 - Start your last reply with one line that holds the session URL or id from the output, such as "Sent to the cloud: <url>". The user finds the cloud session from this line.
 - Say that the cloud session starts from the pushed branch. A Claude Code session puts its work on a new branch of its own, so the user's branch stays theirs; a Codex task returns its work as a diff to apply; a Copilot task returns its work as a pull request against the pushed branch.
 - For Claude Code, give `claude --teleport session_<id>` to bring the work back.
+- When the user says they accepted the upload question, say this in place of the two lines above: the session started from a copy of the branch's files, it cannot push, and `--teleport` returns the conversation but not the commit. The diff is in the session's final message.
 - For Codex, tell the user to open the saved task URL and review the returned changes. If `codex cloud diff --help` and `codex cloud apply --help` still succeed on their CLI, give `codex cloud diff <url>` and `codex cloud apply <url>` as terminal options.
 - For Copilot, `gh agent-task list` finds the task and `gh agent-task view <session-id or pull-request-url>` follows it. The work arrives by reviewing and merging that pull request.
 - For Claude Code and Codex, say the session shows under Cloud in the companion within about a minute, when the companion lists cloud sessions. A Copilot task shows as a pull request and in `gh agent-task list`.
@@ -226,7 +230,7 @@ This section is for a launch that started a session. After a question, an error 
 ## When it refuses
 
 - Show the tool's message. Do not work around it: no other launch method, no retry with other flags.
-- `No cloud session started: Claude Code asked a question.`: start the reply with that, name the question, and give the printed command exactly as printed. The user runs it in their own terminal, answers there and waits for the `View: ` line. Never answer the question yourself, do not change Claude Code's config file, such as `~/.claude.json`, and do not launch again. Never offer a launch from the original checkout. Name the `Snapshot folder:` path, which the user can delete after the launch.
+- `No cloud session started: Claude Code asked a question.`: start the reply with that and name the question. Next explain `Upload this repository to Anthropic?`, whether Claude Code has asked it or may ask it next: it means that the session cannot start from GitHub. A session started from an upload cannot push, and `--teleport` returns the conversation but not the commit. Offer two ways, in this order: give the Claude GitHub App (https://github.com/apps/claude) access to this repository before running the command, and if the question still shows, answer no, fix the access and run the same command again; or accept the upload and take the diff from the session's final message. Then give the printed command exactly as printed. The user runs it in their own terminal, answers there and waits for the `View: ` line. Never answer the question yourself, do not change Claude Code's config file, such as `~/.claude.json`, and do not launch again. Never offer a launch from the original checkout. Name the `Snapshot folder:` path, which the user can delete after the `View: ` line.
 - `Cloud sessions need a claude.ai sign-in.` or `Not signed in.`: the user signs in (`claude auth login` or `codex login`) and asks again.
 - `no cloud environments are available for this workspace`: the user has no Codex environment yet; point to chatgpt.com/codex/settings/environments.
 - ``environment '<id>' not found; run `codex cloud` to list available environments``: the id is wrong. If it came from `agnostic-ai.codex-cloud-env`, say the saved id is stale and show how to clear it: `git config --local --unset agnostic-ai.codex-cloud-env` (`--global` in place of `--local` if it was saved there). Do not clear it yourself. Ask the user for a new id and stop.

@@ -49,7 +49,7 @@ For another provider, check which project instructions and skills it loads, how 
 - Never the default branch. On the default branch or a detached HEAD, it creates a new branch and names it.
 - No force-push. A failing commit hook or push stops the handoff with its message.
 
-The cloud session starts from the pushed branch. A Claude Code session puts its own work on a new `claude/...` branch, unless it [starts from an upload](#limits). A Codex task returns a diff. A GitHub Copilot task opens a pull request against the pushed branch.
+The cloud session starts from the pushed branch, or from a copy of its files after an [upload](#limits). A Claude Code session that starts from GitHub puts its own work on a new `claude/...` branch. A Codex task returns a diff. A GitHub Copilot task opens a pull request against the pushed branch.
 
 For Claude Code, the agent starts the launch in a temporary clone of the pushed branch, with one commit, one branch and no tags. It checks that the clone is clean and matches the commit it pushed. This keeps other branches, older local commits and uncommitted files out of the upload when Claude Code uses a [local repository bundle](https://code.claude.com/docs/en/claude-code-on-the-web#send-local-repositories-without-github). If the clone or either check fails, the handoff stops.
 
@@ -57,7 +57,7 @@ For Claude Code, the agent starts the launch in a temporary clone of the pushed 
 
 | Tool | Command it runs | You need |
 |---|---|---|
-| Claude Code | `claude --cloud "<prompt>"`, inside `script` | A claude.ai sign-in (`claude auth login`), and `script`, which macOS and Linux have |
+| Claude Code | `claude --cloud "<prompt>"`, inside `script` | A claude.ai sign-in (`claude auth login`), `script`, which macOS and Linux have, and the [Claude GitHub App](https://github.com/apps/claude) on the repository. Without the app, the session [cannot push its work](#limits) |
 | Codex (legacy CLI) | `codex cloud exec --env "<id>" --branch "<branch>" -` | Both flags in local command help, a ChatGPT sign-in, and a cloud environment id for this repository |
 | GitHub Copilot | `gh agent-task create -F - --base "<branch>"` | `gh` 2.80 or newer, signed in (`gh auth login`), and Copilot coding agent enabled for the repository |
 | Other tools | none | The agent says so and offers a local [handoff](@/docs/handoff.md) note |
@@ -78,7 +78,7 @@ For Claude Code, the agent starts the launch in a temporary clone of the pushed 
 ## Limits
 
 - Claude Code asks "Trust this folder?" about the temporary clone on each handoff, because the folder is new each time. The agent does not answer for you. It stops, says that no session started, and gives you one command. Run it in your own terminal, answer, and wait for the `View:` line before you close the laptop. You can delete the temporary folder it names after that.
-- Without the [Claude GitHub App](https://github.com/apps/claude) on the repository, Claude Code asks to upload it. The agent does not answer that question either. If you accept, the session gets a copy of the pushed files with no link to GitHub. It cannot push, and `claude --teleport` brings back the conversation but not its commits. Give the app access to the repository before you hand off.
+- Without the [Claude GitHub App](https://github.com/apps/claude) on the repository, Claude Code asks to upload it. The agent does not answer that question either. To avoid it, give the app access before you hand off. If the question still shows, answer no, fix the access and run the command again. If you accept, the session gets a copy of the pushed files with no link to GitHub. It cannot push, and `claude --teleport` brings back the conversation but not its commits. The prompt asks it to put the full diff in its last message, so take the work from there.
 - Claude Code cloud sessions are listed on macOS, Linux and Windows. The companion reads the claude.ai sign-in from the macOS keychain, or from Claude Code's `.credentials.json` (not yet tried with a real Linux or Windows sign-in).
 - Claude Code names the session itself. The prompt's first line can shape that title, but does not set it.
 - A Codex task runs on the repository its environment names, not on this checkout's remote. Pick an environment for this repository.
