@@ -56,7 +56,8 @@ type Processes interface {
 }
 
 // ProcessRef names a process by its pid and, when known, by when it
-// started, as ps lstart writes it in UTC and the C locale.
+// started, as ps lstart writes it in UTC and the C locale or as Claude
+// Code on Linux does, in clock ticks since boot.
 type ProcessRef struct {
 	PID       int    `json:"pid"`
 	ProcStart string `json:"procStart"`
@@ -71,8 +72,8 @@ func ps(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), psTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ps", args...)
-	// procStart in Claude Code's session files is ps lstart in UTC and
-	// the C locale.
+	// procStart in Claude Code's session files on a Mac is ps lstart in
+	// UTC and the C locale.
 	cmd.Env = append(os.Environ(), "TZ=UTC", "LC_ALL=C")
 	out, err := cmd.Output()
 	// The output stays with an error: procps ps exits 1 when one of
@@ -102,7 +103,7 @@ func (s SystemProcesses) Alive(pid int, procStart string) bool {
 		return true
 	}
 	started, err := ps("-o", "lstart=", "-p", strconv.Itoa(pid))
-	return err == nil && started == strings.TrimSpace(procStart)
+	return err == nil && ProcessInfo{PID: pid, Started: started}.startedAs(procStart)
 }
 
 // AliveAmong runs ps once for every pid. ps prints a line for each pid
@@ -120,7 +121,7 @@ func (SystemProcesses) AliveAmong(processes []ProcessRef) (map[int]bool, error) 
 		}
 		for _, process := range processes {
 			listed, runs := started[process.PID]
-			if runs && process.PID > 0 && (process.ProcStart == "" || hidesClaudeStart(listed) || listed.Started == strings.TrimSpace(process.ProcStart)) {
+			if runs && process.PID > 0 && (process.ProcStart == "" || hidesClaudeStart(listed) || listed.startedAs(process.ProcStart)) {
 				alive[process.PID] = true
 			}
 		}
@@ -146,7 +147,7 @@ func (SystemProcesses) AliveAmong(processes []ProcessRef) (map[int]bool, error) 
 	started := psStartTimes(out)
 	for _, process := range processes {
 		start, runs := started[process.PID]
-		if runs && (process.ProcStart == "" || start == strings.TrimSpace(process.ProcStart)) {
+		if runs && (process.ProcStart == "" || ProcessInfo{PID: process.PID, Started: start}.startedAs(process.ProcStart)) {
 			alive[process.PID] = true
 		}
 	}

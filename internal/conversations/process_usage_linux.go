@@ -233,22 +233,30 @@ func linuxBootFromClock() time.Time {
 	return at.Add(-elapsed)
 }
 
-func parseLinuxProcessUsage(stat string, ticksPerSecond uint32) (ProcessUsageReading, bool) {
-	// The command name may itself contain spaces and closing parentheses.
+// linuxStatStartTime is where splitLinuxStat's fields hold the start.
+const linuxStatStartTime = 19
+
+// splitLinuxStat parts /proc/<pid>/stat into the command name, which may
+// itself contain spaces and closing parentheses, and the fields after it.
+func splitLinuxStat(stat string) (command string, fields []string) {
 	commandEnd := strings.LastIndex(stat, ") ")
 	if commandEnd < 0 {
-		return ProcessUsageReading{}, false
+		return "", nil
 	}
-	fields := strings.Fields(stat[commandEnd+2:])
+	_, command, _ = strings.Cut(stat[:commandEnd], " (")
+	return command, strings.Fields(stat[commandEnd+2:])
+}
+
+func parseLinuxProcessUsage(stat string, ticksPerSecond uint32) (ProcessUsageReading, bool) {
+	command, fields := splitLinuxStat(stat)
 	const (
 		parentPID       = 1
 		userTime        = 11
 		systemTime      = 12
 		childUserTime   = 13
 		childSystemTime = 14
-		startTime       = 19
 	)
-	if len(fields) <= startTime || fields[0] == "X" || fields[0] == "x" {
+	if len(fields) <= linuxStatStartTime || fields[0] == "X" || fields[0] == "x" {
 		return ProcessUsageReading{}, false
 	}
 	parent, parentErr := strconv.Atoi(fields[parentPID])
@@ -256,14 +264,13 @@ func parseLinuxProcessUsage(stat string, ticksPerSecond uint32) (ProcessUsageRea
 	ownKernel, ownKernelErr := strconv.ParseUint(fields[systemTime], 10, 64)
 	reapedUser, reapedUserErr := strconv.ParseUint(fields[childUserTime], 10, 64)
 	reapedKernel, reapedKernelErr := strconv.ParseUint(fields[childSystemTime], 10, 64)
-	started, startErr := strconv.ParseUint(fields[startTime], 10, 64)
+	started, startErr := strconv.ParseUint(fields[linuxStatStartTime], 10, 64)
 	if parentErr != nil || parent < 0 || ownUserErr != nil || ownKernelErr != nil || reapedUserErr != nil || reapedKernelErr != nil || startErr != nil {
 		return ProcessUsageReading{}, false
 	}
 	own, ownOK := processTickDuration(ownUser, ownKernel, ticksPerSecond)
 	reaped, reapedOK := processTickDuration(reapedUser, reapedKernel, ticksPerSecond)
-	_, command, found := strings.Cut(stat[:commandEnd], " (")
-	return ProcessUsageReading{Parent: parent, Started: started, Own: own, Reaped: reaped, codex: found && command == "codex"}, ownOK && reapedOK
+	return ProcessUsageReading{Parent: parent, Started: started, Own: own, Reaped: reaped, codex: command == "codex"}, ownOK && reapedOK
 }
 
 func processTickDuration(user, kernel uint64, ticksPerSecond uint32) (time.Duration, bool) {

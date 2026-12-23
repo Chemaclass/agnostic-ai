@@ -136,7 +136,28 @@ func write(t *testing.T, path, content string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	dateLater(t, path, func() {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// dateLater runs rewrite and gives path a new date. Linux dates files in
+// steps of some milliseconds, so a quick second write can keep the date.
+func dateLater(t *testing.T, path string, rewrite func()) {
+	t.Helper()
+	before, missing := os.Stat(path)
+	rewrite()
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing != nil || !after.ModTime().Equal(before.ModTime()) {
+		return
+	}
+	later := after.ModTime().Add(time.Millisecond)
+	if err := os.Chtimes(path, later, later); err != nil {
 		t.Fatal(err)
 	}
 }

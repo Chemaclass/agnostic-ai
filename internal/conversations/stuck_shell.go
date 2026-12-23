@@ -198,7 +198,7 @@ func (s *Scanner) showStuckShells(rows []Conversation, after time.Duration, read
 }
 
 func sameShellSession(parent ProcessInfo, expected liveProcess) bool {
-	return !processIsZombie(parent) && parent.PID == expected.PID && parent.Started != "" && parent.Started == strings.TrimSpace(expected.ProcStart)
+	return !processIsZombie(parent) && parent.PID == expected.PID && parent.Started != "" && parent.startedAs(expected.ProcStart)
 }
 
 func (s *Scanner) showShellGroups(c *Conversation, parent ProcessInfo, children []ProcessInfo, args map[int]string, counts map[int]int, cutoff time.Time) {
