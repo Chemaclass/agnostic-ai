@@ -893,7 +893,9 @@ exec sleep 30
 	writeStub("mktemp", `#!/bin/sh
 exec /usr/bin/mktemp "$@" "$CLOUD_TEST_TMP/tmp.XXXXXX"
 `)
-	writeStub("script", "#!/bin/sh\n[ \"$1\" = -q ] || exit 9\nif [ \"$2\" = -c ]; then exec sh -c \"$3\"; fi\nshift 2\nexec \"$@\"\n")
+	// The real script takes its command down with it. dash runs a -c command as
+	// a child, so without the inner exec a kill would end only the shell.
+	writeStub("script", "#!/bin/sh\n[ \"$1\" = -q ] || exit 9\nif [ \"$2\" = -c ]; then exec sh -c \"exec $3\"; fi\nshift 2\nexec \"$@\"\n")
 	writeStub("git", `#!/bin/sh
 if [ "$1" = clone ]; then
   : >"$CLONE_RAN"
