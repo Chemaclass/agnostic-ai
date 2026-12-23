@@ -139,6 +139,7 @@ case "$CLOUD_ORIGIN" in
 esac
 [ "$cloud_url_credentials" = no ] || { echo 'Origin URL can carry credentials. Use a credential helper or an SSH remote, then ask again.' >&2; exit 1; }
 CLOUD_SCRATCH=$(mktemp -d) || exit 1
+echo "Snapshot folder: $CLOUD_SCRATCH"
 git rev-parse --local-env-vars >"$CLOUD_SCRATCH/git-env" || exit 1
 while IFS= read -r cloud_git_name; do unset "$cloud_git_name"; done <"$CLOUD_SCRATCH/git-env"
 cd "$CLOUD_SOURCE" || exit 1
@@ -149,26 +150,35 @@ cloud_status=$(git status --porcelain=v1 --untracked-files=all --ignored) || exi
 [ -z "$cloud_status" ] || { echo 'The snapshot has local files or changes.' >&2; exit 1; }
 ```
 
-`claude --cloud` refuses to run without a terminal (`Error: --cloud requires an interactive terminal.`), and a shell tool has none. Give it one with `script`, write its output to a file, wait for the `View: ` line, then kill it: after printing that line it keeps running. Feed it from `sleep`, so its input stays open and sends nothing; `</dev/null` would send it an end of input at once.
+`claude --cloud` refuses to run without a terminal (`Error: --cloud requires an interactive terminal.`), and a shell tool has none. Give it one with `script`, write its output to a file, wait for the `View: ` line, an error or a question, then kill it: after printing that line it keeps running. Feed it from `sleep`, so its input stays open and sends nothing; `</dev/null` would send it an end of input at once.
 
 On macOS, after the prompt and snapshot preparation above:
 
 ```bash
 log=$(mktemp)
+cloud_question='Trust.*this.*folder.*\?|Upload.*this.*repository.*to.*Anthropic|Choose.*the.*text.*style'
 sleep 150 | script -q /dev/null claude --cloud "$CLOUD_PROMPT" >"$log" 2>&1 &
 pid=$!
-for _ in $(seq 60); do grep -qE 'View: |Error' "$log" && break; sleep 2; done
+for _ in $(seq 60); do grep -qE "View: |Error|$cloud_question" "$log" && break; sleep 2; done
 sleep 2; kill "$pid" 2>/dev/null; pkill -P $$ -f '^sleep 150$'
 cat "$log"
+if grep -qE "$cloud_question" "$log" && ! grep -q 'View: ' "$log"; then
+  printf '%s' "$CLOUD_PROMPT" >"$CLOUD_SCRATCH/prompt.md"
+  cloud_profile=
+  [ -z "${CLAUDE_CONFIG_DIR:-}" ] || cloud_profile="CLAUDE_CONFIG_DIR=\"$CLAUDE_CONFIG_DIR\" "
+  printf '\nNo cloud session started: Claude Code asked a question. The user runs this in their own terminal:\ncd "%s/repo" && %sclaude --cloud "$(cat ../prompt.md)"\n' "$CLOUD_SCRATCH" "$cloud_profile"
+fi
 ```
 
-Run these lines at the top level of the shell command, not inside `( )`: the last line stops the input `sleep` through this shell's process id.
+Run these lines at the top level of the shell command, not inside `( )`: the `pkill` line stops the input `sleep` through this shell's process id.
 
 On Linux, start it with `sleep 150 | script -q -c 'claude --cloud "$CLOUD_PROMPT"' /dev/null >"$log" 2>&1 &` instead; the rest is the same. It reads the exported variable.
 
 On success the output holds three lines: `Created cloud session: <title>`, `View: https://claude.ai/code/session_<id>?...`, and `Resume with: claude --teleport session_<id>`. The output may also hold terminal escape codes; read past them.
 
-Once the wrapper has stopped, remove only the exact temporary snapshot directory recorded in `CLOUD_SCRATCH`, including its `git-env` file. First print its resolved absolute path and confirm it is the directory this preparation created. A failed preparation may also leave that directory behind. Never remove the original checkout.
+Claude Code asks before it starts in a folder it has not seen, and the snapshot is a new folder each time. Expect `Trust this folder?`, then `Upload this repository to Anthropic?` when it cannot start from GitHub. An unfinished first start shows the text style screen. Nobody can answer here, so the lines above stop, save the prompt beside the snapshot and print one command for the user. Keep the `.*` in the pattern: Claude Code moves the cursor between these words and prints no spaces.
+
+When the launch printed a command for the user, keep the temporary snapshot directory: the command runs from it. Otherwise, read the output first, then remove only that directory, including its `git-env` file, in a separate command. Never put the removal in the launch command. Use the exact path from the `Snapshot folder:` line, never `CLOUD_SCRATCH`, which is empty in a new command. First print its resolved absolute path and confirm it is the directory this preparation created. A failed preparation may also leave that directory behind. Never remove the original checkout.
 
 Without `script`, such as on Windows, do not launch. Show the user the prompt and the recorded branch and commit. Before any clone, have them inspect the origin URL without displaying it. Refuse HTTP(S) userinfo, any URI username with a password, and URLs with a query or fragment. Apply URL checks only to origins with a URI scheme followed by `://`; literal local filenames may contain `?` or `#`. Ordinary username-only SSH URLs and `git@host:path` remotes are allowed. On refusal, stop and ask them to use a credential helper or an SSH remote.
 
@@ -204,6 +214,8 @@ What it prints on success was not verified. Show gh's output. Take the task or p
 
 ## After
 
+This section is for a launch that started a session. After a question, an error or a refusal there is no link, no `--teleport` command and no Cloud row: follow "When it refuses".
+
 - Start your last reply with one line that holds the session URL or id from the output, such as "Sent to the cloud: <url>". The user finds the cloud session from this line.
 - Say that the cloud session starts from the pushed branch. A Claude Code session puts its work on a new branch of its own, so the user's branch stays theirs; a Codex task returns its work as a diff to apply; a Copilot task returns its work as a pull request against the pushed branch.
 - For Claude Code, give `claude --teleport session_<id>` to bring the work back.
@@ -214,6 +226,7 @@ What it prints on success was not verified. Show gh's output. Take the task or p
 ## When it refuses
 
 - Show the tool's message. Do not work around it: no other launch method, no retry with other flags.
+- `No cloud session started: Claude Code asked a question.`: start the reply with that, name the question, and give the printed command exactly as printed. The user runs it in their own terminal, answers there and waits for the `View: ` line. Never answer the question yourself, do not change Claude Code's config file, such as `~/.claude.json`, and do not launch again. Never offer a launch from the original checkout. Name the `Snapshot folder:` path, which the user can delete after the launch.
 - `Cloud sessions need a claude.ai sign-in.` or `Not signed in.`: the user signs in (`claude auth login` or `codex login`) and asks again.
 - `no cloud environments are available for this workspace`: the user has no Codex environment yet; point to chatgpt.com/codex/settings/environments.
 - ``environment '<id>' not found; run `codex cloud` to list available environments``: the id is wrong. If it came from `agnostic-ai.codex-cloud-env`, say the saved id is stale and show how to clear it: `git config --local --unset agnostic-ai.codex-cloud-env` (`--global` in place of `--local` if it was saved there). Do not clear it yourself. Ask the user for a new id and stop.
