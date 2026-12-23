@@ -2510,7 +2510,8 @@ function clearSearch() {
 queryInput.addEventListener('input', searchSoon)
 queryInput.addEventListener('pointerdown', () => { tabToConversation = true })
 clearButton.addEventListener('click', clearSearch)
-const isMac = System.IsMac()
+// Asked each time: Wails tells the page its platform only after the page has loaded, and answers no until then.
+const isMac = () => System.IsMac()
 const settingsPanel = menuPanel({
   element,
   icon,
@@ -2588,7 +2589,7 @@ document.addEventListener('keydown', (event) => {
   if (event.target.closest('.mailbox-card') || event.target.closest('.mailbox-threads')) return
   // Menus and confirmations handle Enter and Space on their own controls.
   if (!rowMenu.hidden || confirmations.open || settingsPanel.updateConfirmOpen || state.renaming) return
-  if (togglesPick(event, isMac) && !settingsPanel.recording) {
+  if (togglesPick(event, isMac()) && !settingsPanel.recording) {
     event.preventDefault()
     togglePick()
     return

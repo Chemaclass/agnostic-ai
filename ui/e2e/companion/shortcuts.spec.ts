@@ -235,6 +235,32 @@ test('an initial preferences read keeps a newer live event', async ({ page }) =>
   await expect(firstRow(page)).toBeFocused()
 })
 
+test('the list knows it runs on a Mac when Wails says so only after the page has loaded', async ({ page }) => {
+  await page.route('**/wails/runtime.js', async (route) => {
+    const response = await route.fetch()
+    const shim = await response.text()
+    expect(shim).toContain('IsMac: () => true')
+    await route.fulfill({ response, body: shim.replace('IsMac: () => true', "IsMac: () => window._wails?.environment?.OS === 'darwin'") })
+  })
+  await openPanel(page)
+  await page.evaluate(() => { Object.assign(window, { _wails: { environment: { OS: 'darwin' } } }) })
+
+  await openFromMenu(page)
+  await expect(sheet(page).locator('#shortcut-help-panel')).toContainText('⌘⇧V')
+  await expect(sheet(page).locator('#shortcut-help-global')).toContainText('⌃⌥')
+  await page.keyboard.press('Escape')
+
+  const shortcut = page.locator('#menu').getByRole('button', { name: 'Open from anywhere' })
+  await expect(shortcut).toHaveText('⌃⌥Space')
+  await shortcut.click()
+  await page.keyboard.press('Meta+C')
+  await expect(page.locator('#menu')).toContainText('Cmd+C is a shortcut every app uses; choose other keys')
+  await page.keyboard.press('Escape')
+
+  await page.locator('#query').focus()
+  await page.keyboard.press('Meta+Shift+V')
+  await expect(page.locator('#pick')).toBeVisible()
+})
 
 test('a short window scrolls the help rows and keeps Close visible', async ({ page }) => {
   await page.setViewportSize({ width: 432, height: 520 })
