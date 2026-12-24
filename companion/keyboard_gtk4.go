@@ -111,6 +111,21 @@ static void ignoreHeldKeys(GtkWidget *list) {
 }
 #endif
 
+// repeatAfter is how many ms a held key takes until it repeats, and 0 for a
+// native Wayland app. XWayland takes the times from the desktop's settings.
+static unsigned int repeatAfter(void) {
+	unsigned int first = 0, next = 0;
+#ifdef GDK_WINDOWING_X11
+	GdkDisplay *display = gdk_display_get_default();
+	if (GDK_IS_X11_DISPLAY(display)) {
+		G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+		XkbGetAutoRepeatRate(gdk_x11_display_get_xdisplay(display), XkbUseCoreKbd, &first, &next);
+		G_GNUC_END_IGNORE_DEPRECATIONS
+	}
+#endif
+	return MAX(first, next);
+}
+
 static void claimKeys(GtkWidget *list, gboolean onWayland) {
 #ifdef GDK_WINDOWING_X11
 	if (aboutToShow(list, TRUE) == NULL) {
@@ -142,10 +157,17 @@ import "C"
 
 import (
 	"os"
+	"time"
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
+
+func init() {
+	keyRepeat = func() time.Duration {
+		return application.InvokeSyncWithResult(func() time.Duration { return time.Duration(C.repeatAfter()) * time.Millisecond })
+	}
+}
 
 // claimKeys lets the list take the keys as it shows. Under X11, Plasma refuses
 // them to a window used before the one that has them, and neither the shortcut

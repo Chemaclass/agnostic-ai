@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -15,13 +16,16 @@ func (s *shell) systemShortcuts() shortcuts {
 		return pressedOnce{libraryShortcuts{s.app.GlobalShortcut}, waitForRelease, &s.shortcutsHeld}
 	}
 	desktop := newDesktopShortcuts(func() (sessionBus, error) { return dbus.ConnectSessionBus() }, s.shortcutAnswered)
-	desktop.onRelease = windowsOnX11
+	desktop.onRelease, desktop.keyRepeat = windowsOnX11, keyRepeat
 	return desktop
 }
 
 // windowsOnX11 reports whether the windows are X11 windows, which they can be
 // on Wayland too.
 var windowsOnX11 = func() bool { return false }
+
+// keyRepeat is how long a held key takes until it repeats, 0 when unknown.
+var keyRepeat = func() time.Duration { return 0 }
 
 func onWayland(getenv func(string) string) bool {
 	switch strings.ToLower(getenv("XDG_SESSION_TYPE")) {

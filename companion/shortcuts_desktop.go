@@ -37,8 +37,11 @@ const (
 	// The desktop takes a moment to see a new app entry or drop an old one.
 	desktopTries = 15
 	desktopPause = 200 * time.Millisecond
-	// desktopRepeat is the longest time between two signals of held keys.
+	// desktopRepeat is the longest time between two signals of held keys,
+	// when the keyboard's own delay is not known.
 	desktopRepeat = 2 * time.Second
+	// desktopLate is how much later than the key a signal may come.
+	desktopLate = 250 * time.Millisecond
 	// desktopRelease is how long a press waits for its keys to come up. GNOME
 	// reports no release when Ctrl or Alt comes up first.
 	desktopRelease = 300 * time.Millisecond
@@ -75,6 +78,8 @@ type desktopShortcuts struct {
 	// that release from XWayland: a window that has the keys by then would
 	// miss the next press of the same key.
 	onRelease func() bool
+	// keyRepeat is how long a held key takes until it repeats, 0 when unknown.
+	keyRepeat func() time.Duration
 
 	mu sync.Mutex
 	// wanted holds one shortcut per action.
@@ -109,7 +114,8 @@ type portalShortcut struct {
 
 func newDesktopShortcuts(connect func() (sessionBus, error), answered func(keys string, problem error)) *desktopShortcuts {
 	return &desktopShortcuts{
-		connect: connect, answered: answered, onRelease: func() bool { return false },
+		connect: connect, answered: answered,
+		onRelease: func() bool { return false }, keyRepeat: func() time.Duration { return 0 },
 		waiting: map[dbus.ObjectPath]chan portalAnswer{},
 	}
 }
@@ -368,7 +374,7 @@ func (d *desktopShortcuts) request(ctx context.Context, bus sessionBus, method s
 
 func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
 	ran := false
-	down := map[string]time.Time{}
+	down := map[string]heldKeys{}
 	released := map[string]func(){}
 	for signal := range signals {
 		switch signal.Name {
@@ -399,16 +405,18 @@ func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
 				continue
 			}
 			// GNOME sends a held press again and again.
-			repeated := time.Since(down[name]) < desktopRepeat
-			down[name] = time.Now()
-			if repeated {
+			if keys := down[name]; time.Since(keys.seen) < keys.repeat {
+				down[name] = heldKeys{seen: time.Now(), repeat: keys.repeat}
 				continue
 			}
+			repeat, atRelease := d.longestRepeat(), d.onRelease()
+			// Signals wait while a busy main thread answers these two.
+			down[name] = heldKeys{seen: time.Now(), repeat: repeat}
 			for _, one := range d.heldIn(session) {
 				if one.name() != name {
 					continue
 				}
-				if d.onRelease() {
+				if atRelease {
 					released[name] = sync.OnceFunc(one.pressed)
 					time.AfterFunc(desktopRelease, released[name])
 				} else {
@@ -440,6 +448,20 @@ func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
 			}
 		}
 	}
+}
+
+// heldKeys are keys that nothing says are up again. A signal within repeat of
+// the last one comes from the same press.
+type heldKeys struct {
+	seen   time.Time
+	repeat time.Duration
+}
+
+func (d *desktopShortcuts) longestRepeat() time.Duration {
+	if delay := d.keyRepeat(); delay > 0 {
+		return delay + desktopLate
+	}
+	return desktopRepeat
 }
 
 // heldIn returns the shortcuts of session, none once a newer one took its place.
