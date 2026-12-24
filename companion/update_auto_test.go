@@ -201,6 +201,49 @@ func useSeparateCommand(t *testing.T, path string) {
 	separateCommands = func() iter.Seq[string] { return slices.Values([]string{path}) }
 }
 
+func TestInstallCommand_LeavesTheOneFromHomebrewAlone(t *testing.T) {
+	s, calls := bundledScript(t, "")
+	var said string
+	s.appCommands.inform = func(_, message string) { said = message }
+	homebrew := t.TempDir()
+	other := fakeSeparateCommand(t, filepath.Join(homebrew, binaryName), "0.96.0")
+	separateCommands = standaloneCandidates
+	previousFolders := usualSystemFolders
+	t.Cleanup(func() { usualSystemFolders = previousFolders })
+	usualSystemFolders = []string{homebrew}
+	// What an app opened from Finder gets.
+	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	s.appCommands.installCommand()
+
+	if want := "agnostic-ai is already installed at " + other + ". Keep updating it the way you installed it."; said != want {
+		t.Errorf("said %q; want %q", said, want)
+	}
+	if raw, _ := os.ReadFile(calls); len(raw) != 0 {
+		t.Errorf("the app linked its own command beside it: %q", raw)
+	}
+}
+
+func TestInstallCommand_LinksWhenOnlyAnAppSuppliesTheCommand(t *testing.T) {
+	s, calls := bundledScript(t, "Installed the command")
+	var said string
+	s.appCommands.inform = func(_, message string) { said = message }
+	link := filepath.Join(t.TempDir(), binaryName)
+	if err := os.Symlink(s.appCommands.command, link); err != nil {
+		t.Fatal(err)
+	}
+	useSeparateCommand(t, link)
+
+	s.appCommands.installCommand()
+
+	raw, _ := os.ReadFile(calls)
+	if want := "companion install-command --app " + s.appCommands.app + "\n"; string(raw) != want || said != "Installed the command" {
+		t.Errorf("ran %q and said %q; want %q and its answer", raw, said, want)
+	}
+}
+
 func TestOlderCLI_FindsStandaloneCommandBehindTheAppLink(t *testing.T) {
 	withVersion(t, "0.97.0")
 	dir := t.TempDir()
