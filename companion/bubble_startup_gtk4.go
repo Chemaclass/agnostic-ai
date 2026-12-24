@@ -47,6 +47,7 @@ func (s *shell) prepareStartupBubble(saved *point) {
 	// The webview starts loading after Wails creates its native window.
 	s.bubble.OnWindowEvent(events.Linux.WindowLoadStarted, func(*application.WindowEvent) {
 		start.Do(func() {
+			s.startPressesAfresh()
 			s.placing.Lock()
 			defer s.placing.Unlock()
 			var placed *point
