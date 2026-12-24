@@ -647,6 +647,22 @@ test('spells a key press as a shortcut once it has a modifier and a key', () => 
   assert.equal(shortcutOf(press('Comma', { ctrlKey: true }), true), undefined, 'a key Wails cannot name')
 })
 
+test('records the letter a key types on this keyboard, not the one a US keyboard has there', () => {
+  const press = (code, keyCode, key) => ({ code, keyCode, key, ctrlKey: true, altKey: true, metaKey: false, shiftKey: false })
+  // With Option held, a Mac's `key` is the sign the key then types.
+  for (const [keyboard, code, keyCode, key, want] of [
+    ['German Z', 'KeyY', 90, 'Ω', 'Ctrl+Alt+Z'],
+    ['German Y', 'KeyZ', 89, '¥', 'Ctrl+Alt+Y'],
+    ['French A', 'KeyQ', 65, 'æ', 'Ctrl+Alt+A'],
+    ['French M', 'Semicolon', 77, 'µ', 'Ctrl+Alt+M'],
+    ['US K', 'KeyK', 75, '˚', 'Ctrl+Alt+K'],
+    ['an input method', 'KeyK', 229, 'Process', 'Ctrl+Alt+K'],
+    ['French 1', 'Digit1', 49, '&', 'Ctrl+Alt+1'],
+  ]) {
+    assert.equal(shortcutOf(press(code, keyCode, key), true), want, keyboard)
+  }
+})
+
 test('refuses the keys every app uses to edit, quit or switch, and takes the rest', () => {
   for (const [shortcut, isMac] of [['Cmd+Q', true], ['Cmd+C', true], ['Cmd+V', true], ['Cmd+Shift+Z', true], ['Cmd+Space', true], ['Cmd+Tab', true], ['Ctrl+Tab', true], ['Ctrl+C', true], ['Ctrl+C', false], ['Ctrl+Shift+Tab', false], ['Alt+Tab', false], ['Alt+F4', false], ['Ctrl+Alt+Backspace', false], ['Ctrl+Alt+Delete', false]]) {
     assert.equal(refusedShortcutOf(shortcut, isMac), `${shortcut} is a shortcut every app uses; choose other keys`, shortcut)
