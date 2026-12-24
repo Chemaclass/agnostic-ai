@@ -41,6 +41,8 @@ Tab to a long message history or shell command, then scroll with Page Up or Page
 
 A refresh preserves focus. If an action disappears, focus returns to its chat or group, or to search if both are gone.
 
+A screen reader says when a chat starts to wait for you, also while the list is closed, and when your answer to a request arrived. VoiceOver says this only for apps that started after it: if you turn it on later, quit the companion and open it again.
+
 {% </details> %}
 
 ## Open a chat {#open-a-chat}

@@ -465,6 +465,8 @@ What you see is never older than this:
 - `preferences.go`: the two shortcuts and the start-at-login setting.
 - `appearance.go`: the animation and dim settings, and the companion's state.
 - `presence.go`: the three states, and what counts as a new conversation waiting.
+- `speech.go`: the sentences a screen reader hears. On macOS `speech_darwin.go` hands them to VoiceOver, which reads
+  little of an app that is not in front; elsewhere the page in front holds them as an alert (`frontend/spoken.js`).
 - `menu.go`: the circle's right-click menu, built from `frontend/menu.json`.
 - `hover_darwin.go`: tells the circle on macOS when the pointer is over it, even while another app is in front.
 - `dashboard.go`: opens the full web interface.

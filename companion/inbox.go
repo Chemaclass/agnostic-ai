@@ -79,6 +79,9 @@ type inbox struct {
 	// beside the text; empty when none is or the system cannot say.
 	readClipboardHTML func() string
 	writeClipboard    func(context.Context, string) bool
+	// answered is told each answer to a held request that arrived; nil
+	// tells nobody.
+	answered func(body []byte)
 
 	// reading lets one read at a time run, from naming the held tag to
 	// telling changed, so an older answer never replaces a newer one.
@@ -398,6 +401,9 @@ func (in *inbox) pass(path string) http.HandlerFunc {
 		case answer.status >= 300:
 		case path == serverMailboxStagePath && !mailboxDidStage(answer.body):
 		default:
+			if path == serverApprovalsDecidePath && in.answered != nil {
+				in.answered(body)
+			}
 			in.noteListChange(w, r)
 		}
 		in.answer(w, answer, err)

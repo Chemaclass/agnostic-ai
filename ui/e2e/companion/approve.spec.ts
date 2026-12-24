@@ -45,6 +45,24 @@ test('a screen reader reads the held request with each button, also when Tab ski
   )
 })
 
+test('a screen reader hears a sentence for the list from an unseen line, again when it is the same, and nothing meant for the circle', async ({ page }) => {
+  await page.clock.install()
+  await openPanel(page)
+  const say = (sentence: string, where: string) => page.request.post('/dev/say', { data: { sentence, page: where } })
+  const region = page.locator('#spoken')
+  const lines = region.getByRole('alert')
+
+  await say('For the circle', 'circle')
+  await say('Clean the build folder waits for you', 'list')
+  await expect(lines).toHaveText(['Clean the build folder waits for you'])
+  await say('Clean the build folder waits for you', 'list')
+  await expect(lines).toHaveCount(2)
+  const box = (await region.boundingBox())!
+  expect(box.width * box.height).toBeLessThanOrEqual(1)
+  await page.clock.fastForward(10_000)
+  await expect(lines).toHaveCount(0)
+})
+
 test('focus on Approve keeps its row a Tab stop under the pointer, and the arrow keys take focus to the next row', async ({ page }) => {
   await openPanel(page)
   const held = row(page, 'Clean the build folder')

@@ -838,6 +838,11 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
       state.copiedMarkdown = Boolean(copied.markdown)
       noContent(response)
     },
+    'POST /dev/say': async (request, response) => {
+      const { sentence, page } = await bodyOf(request)
+      noContent(response)
+      emit('spoken', { sentence, page })
+    },
     'POST /dev/arrive': (request, response) => {
       state.conversations = [arrival(timeOf()), ...state.conversations.filter((row) => row.id !== 'arrived-1')]
       noContent(response)

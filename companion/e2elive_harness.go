@@ -331,6 +331,7 @@ func runLiveHarness() {
 	})
 	s.tell = func(looks appearance) { events.emit(eventAppearance, looks) }
 	in := s.inbox
+	in.answered = s.sayAnswered
 	installLiveClipboard(in)
 	stop := make(chan struct{})
 	var stopOnce sync.Once

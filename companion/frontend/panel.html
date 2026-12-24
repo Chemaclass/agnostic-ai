@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/panel.css">
   <script type="module" src="/motion.js"></script>
   <script type="module" src="/panel.js"></script>
+  <script type="module" src="/spoken.js"></script>
 </head>
 <body>
   <main class="card" id="card" data-from="bottom-right">
@@ -223,6 +224,7 @@
     </dialog>
     <div class="list" id="list" role="region" aria-label="Conversations" tabindex="-1"><p class="loading-conversations" role="status">Loading conversations…</p></div>
     <span class="unseen" id="list-selection" aria-live="polite"></span>
+    <div class="unseen" id="spoken" data-page="list"></div>
     <p class="tokens-total" id="tokens-total" hidden></p>
     <footer class="foot">
       <div class="places" id="places" role="group" aria-label="Where the conversations run"></div>

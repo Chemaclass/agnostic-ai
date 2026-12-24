@@ -232,8 +232,7 @@ body {
   display: block;
 }
 
-/* Accessible text that stays out of the visual layout. */
-.unseen,
+/* Read aloud, but out of the visual layout, as .unseen in tokens.css. */
 .meta .is-dropped {
   position: absolute;
   width: 1px;
