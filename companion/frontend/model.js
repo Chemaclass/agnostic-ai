@@ -1575,7 +1575,7 @@ export function isDrag(pressed, pointer) {
   return Math.hypot(pointer.x - pressed.x, pointer.y - pressed.y) >= DRAG_DISTANCE
 }
 
-/** The key names Wails takes in a shortcut, by the browser's name for the physical key. Letters and digits are handled apart. */
+/** The key names Wails takes in a shortcut, by the browser's name for the key's place. Letters and digits are handled apart. */
 const SHORTCUT_KEYS = {
   Space: 'Space',
   Enter: 'Enter',
@@ -1592,7 +1592,12 @@ const SHORTCUT_KEYS = {
   F7: 'F7', F8: 'F8', F9: 'F9', F10: 'F10', F11: 'F11', F12: 'F12',
 }
 
-function shortcutKey(code) {
+/**
+ * The key Wails looks up in the keyboard in use. `code` names a letter after its place on a US keyboard, and
+ * with Option held `key` is a sign, so a letter comes from the old `keyCode`, which follows the keyboard.
+ */
+function shortcutKey({ code, keyCode }) {
+  if (keyCode >= 65 && keyCode <= 90) return String.fromCharCode(keyCode)
   const letter = /^Key([A-Z])$/.exec(code)
   if (letter) return letter[1]
   const digit = /^Digit([0-9])$/.exec(code)
@@ -1606,7 +1611,7 @@ function shortcutKey(code) {
  * Wails can name. On a Mac the Command key is "Cmd"; elsewhere the Windows or Super key is "Super".
  */
 export function shortcutOf(press, isMac) {
-  const key = shortcutKey(press.code)
+  const key = shortcutKey(press)
   if (key === undefined) return undefined
   const parts = []
   if (press.ctrlKey) parts.push('Ctrl')
