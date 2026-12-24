@@ -16,5 +16,6 @@ func TestMain(m *testing.M) {
 		os.Exit(7)
 	}
 	shellSystem = "darwin"
+	macOSVersion = func() string { return "" }
 	os.Exit(m.Run())
 }

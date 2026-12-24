@@ -148,6 +148,7 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | `internal/ledger/` | reads and replaces the sync state file, checks its paths, and compares file sums |
 | `internal/localhttp/` | JSON replies and browser-origin checks for the local HTTP servers |
 | `internal/lsp/` | a minimal language server for spec files |
+| `internal/macos/` | reads which macOS this Mac runs |
 | `internal/mailbox/` | stores and stages messages between local conversations |
 | `internal/markdown/` | scans code fences, reads and shifts headings, and turns copied HTML into Markdown |
 | `internal/mcpprobe/` | asks an MCP server which tools it offers |

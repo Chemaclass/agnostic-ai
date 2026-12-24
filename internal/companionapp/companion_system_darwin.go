@@ -6,14 +6,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func macOSVersion() string {
-	version, err := unix.Sysctl("kern.osproductversion")
-	if err != nil {
-		return ""
-	}
-	return version
-}
-
 // machineArch is the Mac's own processor. An Intel agnostic-ai under
 // Rosetta still installs the Apple silicon companion.
 func machineArch() string {

@@ -309,6 +309,33 @@ func TestSend_TypesOnlyIntoALiveSessionInATabApp(t *testing.T) {
 	}
 }
 
+func TestSend_NamesTheAccessPageOfThisMacOS(t *testing.T) {
+	inTerminal := terminalHost{App: "Terminal", TTY: "/dev/ttys018"}
+	c := Conversation{Tool: ToolClaude, Activity: ActivityIdle, Open: Route{Kind: RouteFocus}, process: &liveProcess{PID: 42}, placed: &placement{process: liveProcess{PID: 42}, host: inTerminal}}
+	inFront := fakeProcesses{alive: map[int]bool{42: true}, table: []ProcessInfo{{PID: 42, Stat: "S+", TTY: inTerminal.TTY}}}
+	for version, page := range map[string]string{
+		"13.0":    "Accessibility",
+		"26.6.1":  "Accessibility",
+		"27.0":    "Device Control and Data Access",
+		"27":      "Device Control and Data Access",
+		"27.2.1":  "Device Control and Data Access",
+		"27.3":    "System & App Protection Override",
+		"27.10.2": "System & App Protection Override",
+		"28.0":    "System & App Protection Override",
+		"":        "Accessibility",
+		"unknown": "Accessibility",
+	} {
+		t.Run(version, func(t *testing.T) {
+			defer func(saved func() string) { macOSVersion = saved }(macOSVersion)
+			macOSVersion = func() string { return version }
+			reply := Send(context.Background(), c, "hello", inFront, &fakeLauncher{err: errAccessibilityDenied})
+			if want := " in System Settings › Privacy & Security › " + page + ", then send again."; !strings.Contains(reply.Message, want) {
+				t.Errorf("message = %q, want it to hold %q", reply.Message, want)
+			}
+		})
+	}
+}
+
 func TestSend_NeverTypesWhereNoTabCanBeNamed(t *testing.T) {
 	alive := fakeProcesses{alive: map[int]bool{42: true}, table: []ProcessInfo{{PID: 42, Stat: "S+", TTY: "/dev/ttys004"}}}
 	for name, c := range map[string]Conversation{

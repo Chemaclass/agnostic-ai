@@ -25,7 +25,7 @@ Types `text` into a conversation's input, never pressing Enter, and returns `{se
 - Every tab app but Terminal takes the text as one paste, so several lines never submit one by one. Terminal pastes the clipboard with Cmd+V. Only Markdown is put there first, and `message` says so; plain text that cleaning would change, such as a trailing newline, is not pasted.
 - Never typed into: a Cursor session, which does not say when it waits; a working Codex session, which may drop the text; a session waiting for your answer, or in a state it does not report; a Codex thread shown by a client, which may have switched thread. Working Claude Code keeps the text.
 - Anywhere else the server switches to the conversation as `POST /api/conversations/open` does, and `message` says to paste with Cmd+V, such as for editor terminals.
-- macOS asks once for Automation access to each app. Terminal also needs Accessibility access.
+- macOS asks once for Automation access to each app. Terminal also needs [a permission to paste](@/docs/cli-reference/companion-list.md#send-copied-text).
 
 | Status | Meaning |
 |--------|---------|
