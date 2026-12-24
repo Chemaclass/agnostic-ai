@@ -1044,6 +1044,8 @@ func (s *shell) createWindows(saved settings) {
 		// The page handles Escape: it first closes its menu or a rename.
 	})))
 
+	keepTabInPage(s.bubble)
+	keepTabInPage(s.panel)
 	s.bubblePressed = func() bool { return mousePressedOver(s.bubble.NativeWindow()) }
 	s.claimKeys = func() { claimKeys(s.panel.NativeWindow()) }
 	s.showQuietly = func() bool { return showQuietly(s.bubble.NativeWindow()) }
