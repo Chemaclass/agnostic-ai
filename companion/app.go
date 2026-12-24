@@ -451,6 +451,13 @@ func (c *appCommands) installCommand() {
 		return
 	}
 	defer c.busy.Unlock()
+	// An app opened from Finder gets a short PATH, where install-command does not find another one.
+	for path := range separateCommands() {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil && !suppliedByApp(resolved) {
+			c.inform("Command line tool", "agnostic-ai is already installed at "+path+". Keep updating it the way you installed it.")
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, c.command, "companion", "install-command", "--app", c.app).CombinedOutput()
@@ -503,7 +510,7 @@ func findOlderCLI(ctx context.Context) *olderCLI {
 		}
 		seen[resolved] = true
 		// A bundled command refuses upgrade and points to its app's menu.
-		if strings.HasSuffix(filepath.Dir(resolved), filepath.Join(".app", "Contents", "Resources")) {
+		if suppliedByApp(resolved) {
 			continue
 		}
 		ask := exec.CommandContext(ctx, path, "--version")
@@ -522,6 +529,11 @@ func findOlderCLI(ctx context.Context) *olderCLI {
 		return &olderCLI{Path: path, Version: named, Command: shellQuote(path) + " upgrade"}
 	}
 	return nil
+}
+
+// suppliedByApp says a command, its links followed, is the one inside a disk image app.
+func suppliedByApp(resolved string) bool {
+	return strings.HasSuffix(filepath.Dir(resolved), filepath.Join(".app", "Contents", "Resources"))
 }
 
 // shellQuote writes path as one word for a POSIX shell.
