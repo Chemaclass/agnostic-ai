@@ -936,7 +936,7 @@ func main() {
 		return
 	case askLoginStatus:
 		app := application.New(application.Options{Name: appName})
-		enabled, err := app.Autostart.IsEnabled()
+		enabled, err := systemAutostart(app.Autostart).IsEnabled()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -1015,9 +1015,10 @@ func main() {
 	case askQuit:
 		os.Exit(notRunningExit)
 	case askLoginOff, askLoginOn:
-		change := s.app.Autostart.Disable
+		login := systemAutostart(s.app.Autostart)
+		change := login.Disable
 		if ask == askLoginOn {
-			change = s.app.Autostart.Enable
+			change = login.Enable
 		}
 		if err := change(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -1034,7 +1035,7 @@ func main() {
 
 	s.screens = s.app.Screen.GetAll
 	s.shortcuts = s.app.GlobalShortcut
-	s.login = s.app.Autostart
+	s.login = systemAutostart(s.app.Autostart)
 	s.tellPreferences = func(prefs preferences) {
 		s.app.Event.Emit(eventPreferences, prefs)
 	}
