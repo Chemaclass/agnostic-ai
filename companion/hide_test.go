@@ -775,6 +775,24 @@ func TestShowRoute_LeavesAHiddenOrFadedCompanionAlone(t *testing.T) {
 	}
 }
 
+func TestShowPanel_ClaimsTheKeysFirstUnlessItLeavesThem(t *testing.T) {
+	s, _ := placedShell(t)
+	claims, claimsAtShow := 0, 0
+	s.claimKeys = func() { claims++ }
+	s.panel.(*fakeWindow).onShow = func(point) { claimsAtShow = claims }
+
+	s.togglePanel()
+
+	if claimsAtShow != 1 {
+		t.Errorf("the list showed after %d claims of the keys, want 1", claimsAtShow)
+	}
+	s.hidePanel()
+	s.showPanelFocused(eventPanelShown, false)
+	if claims != 1 {
+		t.Error("a list that leaves the keys where they are claimed them")
+	}
+}
+
 func TestPeekRoute_ShowsTheListWithoutTakingTheKeys(t *testing.T) {
 	quiet := peeksQuietly
 	peeksQuietly = true
@@ -1083,6 +1101,27 @@ func TestPanelLostFocus_KeepsTheListOnlyWhileUsingTheCompanion(t *testing.T) {
 			if s.hiddenByFocusAt.IsZero() != tc.visible {
 				t.Errorf("focus dismissal recorded at %v, want dismissal %v", s.hiddenByFocusAt, !tc.visible)
 			}
+		})
+	}
+}
+
+func TestPanelLostFocus_WaitsForTheKeysOfAListThatJustOpened(t *testing.T) {
+	for name, late := range map[string]bool{"where they can come later": true, "not where they come at once": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, _ := placedShell(t)
+				windowsSettleLate(t, late)
+				s.togglePanel()
+				panel := s.panel.(*fakeWindow)
+				panel.focused = false
+				time.AfterFunc(keysGuard/2, panel.Focus)
+
+				s.panelLostFocus()
+
+				if panel.IsVisible() != late {
+					t.Errorf("the list is open %v, want %v", panel.IsVisible(), late)
+				}
+			})
 		})
 	}
 }
