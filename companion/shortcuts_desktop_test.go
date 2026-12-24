@@ -121,6 +121,10 @@ func (f *fakeDesktop) press(session, name string) {
 	f.signal("Activated", session, name, uint64(1), map[string]dbus.Variant{})
 }
 
+func (f *fakeDesktop) release(session, name string) {
+	f.signal("Deactivated", session, name, uint64(2), map[string]dbus.Variant{})
+}
+
 // holding lists the shortcuts of names as the portal does, with keys for each.
 func holding(keys string, names ...string) []portalShortcut {
 	var shortcuts []portalShortcut
@@ -408,6 +412,31 @@ func TestDesktopShortcuts_APressRunsItsShortcut(t *testing.T) {
 		desktop.press("/session/7", "open-list-ctrl-alt-space")
 
 		ran.takes(t, "ran", "send", "open")
+	})
+}
+
+func TestDesktopShortcuts_CountsHeldKeysAsOnePress(t *testing.T) {
+	desktop := &fakeDesktop{}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, _ *heardLines) {
+		var ran heardLines
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", func() { ran.add("open") }))
+		passes(time.Minute)
+		press := func() { desktop.press("/session/1", "open-list-ctrl-alt-space") }
+
+		press()
+		for range 20 {
+			passes(500 * time.Millisecond)
+			press()
+		}
+		ran.takes(t, "held keys ran", "open")
+
+		desktop.release("/session/1", "open-list-ctrl-alt-space")
+		press()
+		ran.takes(t, "the next press ran", "open")
+
+		passes(time.Minute)
+		press()
+		ran.takes(t, "a press after a release the desktop left out ran", "open")
 	})
 }
 

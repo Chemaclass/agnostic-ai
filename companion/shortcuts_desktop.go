@@ -37,6 +37,8 @@ const (
 	// The desktop knows a new app entry only after a moment.
 	desktopNameTries = 15
 	desktopNamePause = 200 * time.Millisecond
+	// desktopRepeat is the longest time between two signals of held keys.
+	desktopRepeat = 2 * time.Second
 )
 
 var (
@@ -268,6 +270,7 @@ func (d *desktopShortcuts) connected() (sessionBus, error) {
 	for _, signal := range [][]dbus.MatchOption{
 		{dbus.WithMatchInterface(portalRequest), dbus.WithMatchMember("Response")},
 		{dbus.WithMatchInterface(portalShortcuts), dbus.WithMatchMember("Activated")},
+		{dbus.WithMatchInterface(portalShortcuts), dbus.WithMatchMember("Deactivated")},
 		{dbus.WithMatchInterface(portalShortcuts), dbus.WithMatchMember("ShortcutsChanged")},
 		{dbus.WithMatchInterface(busName), dbus.WithMatchMember("NameOwnerChanged"), dbus.WithMatchArg(0, portalName)},
 	} {
@@ -355,6 +358,7 @@ func (d *desktopShortcuts) request(ctx context.Context, bus sessionBus, method s
 
 func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
 	ran := false
+	down := map[string]time.Time{}
 	for signal := range signals {
 		switch signal.Name {
 		case portalRequest + ".Response":
@@ -369,10 +373,20 @@ func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
 			if answer != nil {
 				answer <- got
 			}
-		case portalShortcuts + ".Activated":
+		case portalShortcuts + ".Activated", portalShortcuts + ".Deactivated":
 			var session dbus.ObjectPath
 			var name string
 			if len(signal.Body) < 2 || dbus.Store(signal.Body[:2], &session, &name) != nil {
+				continue
+			}
+			if signal.Name == portalShortcuts+".Deactivated" {
+				delete(down, name)
+				continue
+			}
+			// GNOME sends a held press again and again.
+			repeated := time.Since(down[name]) < desktopRepeat
+			down[name] = time.Now()
+			if repeated {
 				continue
 			}
 			for _, one := range d.heldIn(session) {
