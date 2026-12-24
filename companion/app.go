@@ -111,11 +111,13 @@ type updateStatus struct {
 	Version string `json:"version,omitempty"`
 	// Current is the version that runs.
 	Current string `json:"current,omitempty"`
-	Step    string `json:"step,omitempty"`
-	Result  string `json:"result,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	Log     string `json:"log,omitempty"`
-	Manual  bool   `json:"manual,omitempty"`
+	// DevBuild names the running build when it is no published release.
+	DevBuild string `json:"devBuild,omitempty"`
+	Step     string `json:"step,omitempty"`
+	Result   string `json:"result,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Log      string `json:"log,omitempty"`
+	Manual   bool   `json:"manual,omitempty"`
 	// Command is the terminal fallback for a manual update or a failed automatic update.
 	Command      string `json:"command,omitempty"`
 	CommandShell string `json:"commandShell,omitempty"`
@@ -303,7 +305,7 @@ func (s *shell) updateStatus() updateStatus {
 	if s.appCommands != nil {
 		status = s.appCommands.status()
 	}
-	status.Current = version
+	status.Current, status.DevBuild = version, devBuild
 	return status
 }
 
@@ -423,7 +425,7 @@ func (c *appCommands) status() updateStatus {
 // setStatus keeps status and tells the pages. What a check found is told
 // once and not kept, so a later read does not say it again.
 func (c *appCommands) setStatus(status updateStatus) {
-	status.Current = version
+	status.Current, status.DevBuild = version, devBuild
 	status.Terminal = c.app == ""
 	c.mu.Lock()
 	status.OlderCLI = c.olderCLI

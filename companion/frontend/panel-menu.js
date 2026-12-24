@@ -557,6 +557,7 @@ export function menuPanel({ element, icon, isMac, packaged, queryInput, list, af
     const installed = installedVersionOf(update)
     companionVersionText.textContent = installed.text
     companionVersionSpoken.textContent = installed.spoken
+    companionVersion.title = installed.title ?? ''
     companionVersion.hidden = false
     if (JSON.stringify(update) !== updateDismissed) updateDismissed = undefined
     drawUpdateStatus()

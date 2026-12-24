@@ -202,10 +202,10 @@ test('links agnostic-ai and the project repository on GitHub', async ({ page }) 
 
 test('shows a checkout build without a release link', async ({ page }) => {
   await page.route('**/api/views/overview', (route) => route.fulfill({ json: fixture }))
-  await page.route('**/api/health', (route) => route.fulfill({ json: { ok: true, root: '/tmp/agnostic-ai', global: false, ui: true, version: 'main@b434c92e1a2b' } }))
+  await page.route('**/api/health', (route) => route.fulfill({ json: { ok: true, root: '/tmp/agnostic-ai', global: false, ui: true, version: '0.106.0', devBuild: 'dev-4804ee2' } }))
   await page.goto('/?view=context')
-  await expect(page.locator('.release-badge')).toContainText('main@b434c92e1a2b Development build')
-  await expect(page.locator('.release-badge')).toHaveAttribute('title', 'main@b434c92e1a2b development build · by Chemaclass')
+  await expect(page.locator('.release-badge')).toContainText('v0.106.0 dev Development build')
+  await expect(page.locator('.release-badge')).toHaveAttribute('title', 'v0.106.0 development build dev-4804ee2, not a published release · by Chemaclass')
   await expect(page.locator('.sidenav').getByRole('link', { name: /Release notes/ })).toHaveCount(0)
 })
 

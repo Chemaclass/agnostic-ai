@@ -3,13 +3,15 @@
 /** Each published release has its notes on its GitHub release page. */
 const RELEASE_NOTES_URL = 'https://github.com/Chemaclass/agnostic-ai/releases/tag/'
 
-/** A published release as `--version` prints it, such as 0.91.0 or 0.92.0-rc.1. A checkout build prints `<branch>@<sha>` instead. */
+/** A published release as `--version` prints it, such as 0.91.0 or 0.92.0-rc.1. */
 const RELEASE_VERSION = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/
 
-export function servingRelease(version: string): { kind: 'release'; label: string; notesUrl: string } | { kind: 'build'; label: string } {
+/** `devBuild` names a build past that release, such as dev-4804ee2, which still prints the release's version. */
+export function servingRelease(version: string, devBuild?: string): { kind: 'release'; label: string; notesUrl: string } | { kind: 'build'; label: string; title: string } {
   const release = RELEASE_VERSION.exec(version)
-  if (!release) return { kind: 'build', label: version }
+  if (!release) return { kind: 'build', label: version, title: `${version} development build` }
   const tag = `v${release[1]}`
+  if (devBuild) return { kind: 'build', label: `${tag} dev`, title: `${tag} development build ${devBuild}, not a published release` }
   return { kind: 'release', label: tag, notesUrl: RELEASE_NOTES_URL + tag }
 }
 

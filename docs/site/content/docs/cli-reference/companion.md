@@ -81,7 +81,7 @@ To remove a disk-image install, turn off **App > Start at login**, quit the app,
 
 ## Upgrade the companion {#upgrade-the-companion}
 
-The footer next to **All**, **Local** and **Cloud** shows the running Companion version. Builds without a release version show **dev**.
+The footer next to **All**, **Local** and **Cloud** shows the running Companion version. A build that is not a published release adds **dev**, such as `v0.106.0 dev`, and names its commit on hover. Builds without a release version show only **dev**.
 
 In either menu, choose **App > Updates > Check for updates**. Automatic checks run at startup and once a day while the app runs. You can check manually with automatic checks off.
 

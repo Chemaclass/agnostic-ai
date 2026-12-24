@@ -25,6 +25,8 @@ type companionBuild struct {
 	goos string
 	// version is this agnostic-ai's release, which the companion is built for.
 	version string
+	// devBuild names a build that is no release; empty for a release.
+	devBuild string
 	// source is a checkout's companion folder to build from; empty builds
 	// the commit this agnostic-ai came from, fetched by Go.
 	source string
@@ -40,6 +42,9 @@ type companionBuild struct {
 // folder to run it in.
 func (b companionBuild) goArgs() (args []string, dir string) {
 	linker := "-s -w -X main.version=" + b.version
+	if b.devBuild != "" {
+		linker += " -X main.devBuild=" + b.devBuild
+	}
 	if b.goos == "windows" {
 		// A windowed program: Windows opens no console for it.
 		linker += " -H windowsgui"

@@ -1787,6 +1787,9 @@ export function updateConfirmOf(update) {
 export function installedVersionOf(update) {
   const version = runningVersionOf(update)
   if (!version) return { text: 'dev', spoken: 'agnostic-ai Companion development build' }
+  if (update.devBuild) {
+    return { text: `v${version} dev`, spoken: `agnostic-ai Companion version ${version}, development build`, title: `Development build ${update.devBuild}, not a published release` }
+  }
   return { text: `v${version}`, spoken: `agnostic-ai Companion version ${version}` }
 }
 

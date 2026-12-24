@@ -682,6 +682,7 @@ export const FIXTURES = {
   },
 
   mixed: { label: 'Mixed waiting and working', conversations: mixed },
+  'version-main': { label: 'Build of main after a release', conversations: mixed, update: { state: 'unavailable', current: '0.106.0', devBuild: 'dev-4804ee2' } },
   'version-dev': { label: 'Development build', conversations: mixed, update: { state: 'unavailable' } },
   'update-available': { label: 'A newer release for the disk image app', conversations: mixed, update: { state: 'available', version: '0.97.0', current: '0.96.0' } },
   'update-copy': {

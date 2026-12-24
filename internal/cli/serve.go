@@ -24,6 +24,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/authority"
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/localhttp"
@@ -161,7 +162,7 @@ func (o *serveCommandOptions) run(cmd *cobra.Command, browser func(string) error
 		}
 	}
 	peer := switchPeerFor(".", o.userLevel)
-	opts := authority.HandlerOptions{Root: src.root, UIDir: o.uiDir, ConfigFiles: src.configFiles, UserLevel: o.userLevel, Version: cmd.Root().Version, AllowedOrigins: o.allowedOrigins}
+	opts := authority.HandlerOptions{Root: src.root, UIDir: o.uiDir, ConfigFiles: src.configFiles, UserLevel: o.userLevel, Version: cmd.Root().Version, DevBuild: companionapp.DevBuild(), AllowedOrigins: o.allowedOrigins}
 	if o.userLevel && peer != nil {
 		opts.ProjectRoot = peer.root
 	}

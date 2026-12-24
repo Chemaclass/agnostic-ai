@@ -29,6 +29,10 @@ import (
 // by `agnostic-ai companion install`; empty in a build made by hand.
 var version string
 
+// devBuild names a build that is no published release, such as
+// dev-4804ee2, set by `agnostic-ai companion install`.
+var devBuild string
+
 // What `agnostic-ai companion` and its subcommands start the companion
 // with, as its first argument.
 const (

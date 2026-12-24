@@ -7,9 +7,9 @@ describe('serving release', () => {
     expect(servingRelease('v0.92.0-rc.1')).toEqual({ kind: 'release', label: 'v0.92.0-rc.1', notesUrl: 'https://github.com/Chemaclass/agnostic-ai/releases/tag/v0.92.0-rc.1' })
   })
 
-  it('shows a checkout build as it is, with no release to link', () => {
-    expect(servingRelease('main@b434c92e1a2b')).toEqual({ kind: 'build', label: 'main@b434c92e1a2b' })
-    expect(servingRelease('(devel)')).toEqual({ kind: 'build', label: '(devel)' })
+  it('marks a build past a release as dev, with no release to link', () => {
+    expect(servingRelease('0.106.0', 'dev-4804ee2')).toEqual({ kind: 'build', label: 'v0.106.0 dev', title: 'v0.106.0 development build dev-4804ee2, not a published release' })
+    expect(servingRelease('(devel)')).toEqual({ kind: 'build', label: '(devel)', title: '(devel) development build' })
   })
 })
 

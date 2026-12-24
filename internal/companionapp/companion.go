@@ -402,13 +402,14 @@ func newCompanionInstallCmd(tools companionTools) *cobra.Command {
 			return checkCompanionSource(abs)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			build := companionBuild{goos: runtime.GOOS, version: cmd.Root().Version, revision: buildRevision(), module: buildModuleVersion()}
+			build := companionBuild{goos: runtime.GOOS, version: cmd.Root().Version, devBuild: DevBuild(), revision: buildRevision(), module: buildModuleVersion()}
 			if source != "" {
 				abs, err := filepath.Abs(source)
 				if err != nil {
 					return fmt.Errorf("--source: %w", err)
 				}
 				build.source = abs
+				build.devBuild = devBuildFrom(abs)
 			}
 			dir, err := Dir()
 			if err != nil {

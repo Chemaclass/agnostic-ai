@@ -375,17 +375,24 @@ func TestHandler_HealthNamesTheProjectAUserServerStartedIn(t *testing.T) {
 
 func TestHandler_HealthNamesTheServingVersion(t *testing.T) {
 	var health struct {
-		Version string `json:"version"`
+		Version  string `json:"version"`
+		DevBuild string `json:"devBuild"`
 	}
-	getJSON(t, demoServer(t, HandlerOptions{Version: "0.91.0"}).URL+"/api/health", &health)
+	getJSON(t, demoServer(t, HandlerOptions{Version: "0.91.0", DevBuild: "dev-4804ee2"}).URL+"/api/health", &health)
 	if health.Version != "0.91.0" {
 		t.Errorf("health version = %q, want 0.91.0", health.Version)
+	}
+	if health.DevBuild != "dev-4804ee2" {
+		t.Errorf("health devBuild = %q, want dev-4804ee2", health.DevBuild)
 	}
 
 	var bare map[string]any
 	getJSON(t, demoServer(t, HandlerOptions{}).URL+"/api/health", &bare)
 	if _, ok := bare["version"]; ok {
 		t.Errorf("health without a version = %v", bare)
+	}
+	if _, ok := bare["devBuild"]; ok {
+		t.Errorf("health of a release names a development build = %v", bare)
 	}
 }
 
