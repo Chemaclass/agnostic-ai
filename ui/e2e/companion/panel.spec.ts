@@ -764,6 +764,8 @@ test.describe('with motion on', () => {
     await openPanel(page)
     await page.mouse.move(0, 0)
     const target = row(page, 'Plan the sync dry run')
+    // The fade takes 120 ms, and a busy machine clicks later than that.
+    await target.locator('.actions').evaluate((actions) => { actions.style.transitionDuration = '60s' })
     const box = (await completeButton(target).boundingBox())!
     const opened = page.waitForRequest((request) => request.url().endsWith('/api/open'))
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)

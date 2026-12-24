@@ -212,11 +212,18 @@ func TestOpenUpdateLog_RefusesWhileAnEarlierUpdaterRuns(t *testing.T) {
 	}
 
 	end()
-	file, err := openUpdateLog(path)
-	if err != nil {
-		t.Fatalf("after the earlier updater ended: %v", err)
-	}
-	_ = file.Close()
+	// macOS lets go of an ended process's lock a moment after it reports the end.
+	waitFor(t, "the log to be free after the earlier updater ended", func() bool {
+		file, err := openUpdateLog(path)
+		if errors.Is(err, errUpdateRunning) {
+			return false
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = file.Close()
+		return true
+	})
 }
 
 func TestStartUpdate_LeavesAnUpdateThatStillRunsAlone(t *testing.T) {
