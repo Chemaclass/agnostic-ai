@@ -46,6 +46,14 @@ var apps = [...]app{
 			"end tell",
 		},
 		typeIn: []string{
+			// macOS holds the first event to System Events until the person allows it, and delivers it even when this
+			// script has ended. A late Cmd+V would paste into the app then in front, so a harmless event goes first.
+			"try",
+			`tell application "System Events" to count processes`,
+			// macOS translates the app's name in its error, so the script says which app was refused.
+			"on error number -1743",
+			`return "refused"`,
+			"end try",
 			`tell application "Terminal"`,
 			"repeat with w in windows",
 			"repeat with t in tabs of w",
@@ -72,12 +80,7 @@ var apps = [...]app{
 			`if copied is not (item 2 of argv) then return "changed"`,
 			"end considering",
 			"end if",
-			// macOS translates the app's name in its error, so the script says which app was refused.
-			"try",
 			`tell application "System Events" to keystroke "v" using command down`,
-			"on error number -1743",
-			`return "refused"`,
-			"end try",
 			`return "ok"`,
 			"end if",
 			"end repeat",

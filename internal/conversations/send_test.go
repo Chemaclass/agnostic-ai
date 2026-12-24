@@ -422,11 +422,11 @@ func TestSendMarkdown_SaysTheMarkdownWentInAndWhereTheClipboardHoldsIt(t *testin
 			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › Accessibility, then send again. The clipboard now holds the Markdown: paste it with Cmd+V."},
 			calls:        "type and set the clipboard Terminal /dev/ttys018 # Notes\n\n- one",
 		},
-		"System Events refused after the clipboard was set": {
+		"System Events refused leaves the clipboard": {
 			conversation: at("Terminal", "/dev/ttys018"),
 			processes:    holding("/dev/ttys018"),
 			launcher:     fakeLauncher{err: errSystemEventsDenied},
-			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, to control System Events in System Settings › Privacy & Security › Automation, then send again. The clipboard now holds the Markdown: paste it with Cmd+V."},
+			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, to control System Events in System Settings › Privacy & Security › Automation, then send again. The text is on the clipboard: paste it with Cmd+V."},
 			calls:        "type and set the clipboard Terminal /dev/ttys018 # Notes\n\n- one",
 		},
 		"Automation refused, maybe after the clipboard was set": {
@@ -488,16 +488,21 @@ func TestSendComposed_OffersCopyWithoutOpeningOrResumingAConversation(t *testing
 	}
 }
 
-func TestSendComposed_ClipboardFailureLeavesCopyAvailable(t *testing.T) {
+func TestSendComposed_AFailedPasteLeavesCopyAvailable(t *testing.T) {
 	const tty = "/dev/ttys018"
 	c := Conversation{
 		Tool: ToolClaude, Activity: ActivityIdle, Open: Route{Kind: RouteFocus},
 		process: &liveProcess{PID: 42}, placed: &placement{process: liveProcess{PID: 42}, host: terminalHost{App: "Terminal", TTY: tty}},
 	}
 	processes := fakeProcesses{alive: map[int]bool{42: true}, table: []ProcessInfo{{PID: 42, Stat: "S+", TTY: tty}}}
-	launcher := fakeLauncher{err: errors.New("clipboard refused")}
-	reply := SendComposed(context.Background(), c, "Message", processes, &launcher)
-	if reply.Sent || !strings.Contains(reply.Message, "clipboard refused") || !strings.Contains(reply.Message, "Use Copy message") {
-		t.Errorf("reply = %+v", reply)
+	for says, err := range map[string]error{
+		"clipboard refused":         errors.New("clipboard refused"),
+		"to control System Events ": errSystemEventsDenied,
+	} {
+		launcher := fakeLauncher{err: err}
+		reply := SendComposed(context.Background(), c, "Message", processes, &launcher)
+		if reply.Sent || !strings.Contains(reply.Message, says) || !strings.Contains(reply.Message, "Use Copy message") {
+			t.Errorf("%v: reply = %+v", err, reply)
+		}
 	}
 }
