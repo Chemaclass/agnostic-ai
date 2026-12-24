@@ -50,7 +50,13 @@ On macOS, the CLI downloads and verifies the build for your Mac when the release
 
 The circle appears at startup. Click it or use the global shortcut to open the conversation list. On X11, the circle keeps its position between launches, including moves made with your window manager, shows on every workspace and has no entry in the task bar.
 
-Tested in virtual X11 and Wayland sessions. Under Wayland, the desktop controls where the circle appears and whether it stays above other windows. [Native desktop verification](https://github.com/Chemaclass/agnostic-ai/issues/3222) is open.
+Tested with GNOME 48 and KDE Plasma 6.3 on X11 and Wayland, in a virtual machine. [Verification on a physical desktop](https://github.com/Chemaclass/agnostic-ai/issues/3222) is open.
+
+Under Wayland, the desktop places the circle and decides which app gets the keyboard. On GNOME and Plasma:
+
+- The circle shows in the middle of the screen, also each time it comes back after **Hide**. Drag it where you want it.
+- Other windows can cover it. To keep it in front until you hide it, choose **Always on Top** in GNOME's window menu (hold `Super` and right-click the circle), or right-click its entry in Plasma's task bar and choose **More > Keep Above Others**.
+- It takes the keyboard when it shows, also when a hidden circle comes back because a chat started to wait.
 
 Under Wayland, the desktop also decides about the companion's [shortcuts](#menus):
 
