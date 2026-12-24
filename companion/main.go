@@ -197,6 +197,8 @@ type shell struct {
 	save       *time.Timer
 	// quitting is set once the companion quits: no place save starts then.
 	quitting bool
+	// startPlace is where the start put the bubble, until the person moves it.
+	startPlace *point
 	// presence is how the companion sits on the screen; the zero value is shown.
 	presence presence
 	// resized is where the last size change put the circle and the
@@ -566,10 +568,34 @@ func (s *shell) workAreas() []rect {
 // placeBubble puts the bubble where the person left it, when a screen
 // still shows that place, otherwise at the lower right of the first
 // screen. With no screen listed it leaves the bubble where the system
-// opened it.
+// opened it. It follows the bubble's moves from then on, not earlier:
+// Wails centers each new window and reports that as a move too.
 func (s *shell) placeBubble(saved *point) {
 	if position := s.startupBubblePosition(saved); position != nil {
 		s.bubble.SetPosition(position.X, position.Y)
+	}
+	// Read back: a scaled screen can round the place.
+	x, y := s.bubble.Position()
+	s.mu.Lock()
+	s.startPlace = &point{X: x, Y: y}
+	s.mu.Unlock()
+	s.bubble.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) { s.bubbleMoved() })
+}
+
+// showStartupBubble places a bubble that started hidden, then shows it
+// unless the person hid the companion meanwhile. It then comes back at
+// that place, not where it was before the start placed it.
+func (s *shell) showStartupBubble(saved *point) {
+	s.placing.Lock()
+	defer s.placing.Unlock()
+	s.placeBubble(saved)
+	if s.presenceNow() == hidden {
+		x, y := s.bubble.Position()
+		s.hiddenAt = point{X: x, Y: y}
+		return
+	}
+	if !s.bubble.IsVisible() {
+		s.bubble.Show()
 	}
 }
 
@@ -645,7 +671,8 @@ func (s *shell) panelHalves(bubble, work rect) halves {
 }
 
 // bubbleMoved keeps an open panel beside the bubble without reopening it or
-// moving keyboard focus, and saves the bubble's new place once it rests.
+// moving keyboard focus, and saves the bubble's new place once it rests,
+// unless the start put it there.
 func (s *shell) bubbleMoved() {
 	if s.panel.IsVisible() {
 		if work, ok := s.workArea(); ok {
@@ -664,13 +691,17 @@ func (s *shell) bubbleMoved() {
 	}
 	s.save = time.AfterFunc(savePause, func() {
 		x, y := s.bubble.Position()
+		place := point{X: x, Y: y}
 		s.mu.Lock()
-		quitting := s.quitting
+		keep := s.quitting || s.startPlace != nil && *s.startPlace == place
+		if !keep {
+			s.startPlace = nil
+		}
 		s.mu.Unlock()
-		if quitting {
+		if keep {
 			return
 		}
-		if err := s.changeSettings(func(saved *settings) { saved.Bubble = &point{X: x, Y: y} }); err != nil {
+		if err := s.changeSettings(func(saved *settings) { saved.Bubble = &place }); err != nil {
 			log.Print(err)
 		}
 	})
@@ -889,7 +920,6 @@ func (s *shell) createWindows(saved settings) {
 
 	s.bubblePressed = func() bool { return mousePressedOver(s.bubble.NativeWindow()) }
 
-	s.bubble.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) { s.bubbleMoved() })
 	s.bubble.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
 	s.panel.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
 
