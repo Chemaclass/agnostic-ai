@@ -56,6 +56,7 @@ type fakeWindow struct {
 	// reports, when set, is the place the window reports while its window
 	// manager is still moving it.
 	reports *point
+	onTop   bool
 }
 
 func newFakeWindow() *fakeWindow {
@@ -83,6 +84,11 @@ func (w *fakeWindow) Show() application.Window {
 		w.x, w.y = w.showsAt.X, w.showsAt.Y
 		w.reportedMoves++
 	}
+	return w
+}
+
+func (w *fakeWindow) SetAlwaysOnTop(on bool) application.Window {
+	w.onTop = on
 	return w
 }
 
@@ -380,6 +386,34 @@ func TestHidden_ANewWaitingConversationBringsTheCircleBackFadedWithoutTheList(t 
 	}
 	if last := (*told)[len(*told)-1]; last.Presence != fadedBack {
 		t.Errorf("the pages were last told %+v; want faded", last)
+	}
+}
+
+func TestHidden_ACircleThatComesBackLeavesTheKeysWhereItCan(t *testing.T) {
+	for name, can := range map[string]bool{"X11": true, "Wayland": false} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := placedShell(t)
+			bubble := s.bubble.(*fakeWindow)
+			quietly := 0
+			s.showQuietly = func() bool {
+				if can {
+					quietly++
+					bubble.visible = true
+				}
+				return can
+			}
+			s.listRead(listWaiting(0))
+			s.setPresence(hidden)
+
+			s.listRead(listWaiting(1, "new"))
+
+			if !bubble.IsVisible() || (quietly == 1) != can || (bubble.shows == 0) != can {
+				t.Errorf("circle visible %v, shown %d times quietly and %d times as any window", bubble.IsVisible(), quietly, bubble.shows)
+			}
+			if can && !bubble.onTop {
+				t.Error("the circle no longer stays on top")
+			}
+		})
 	}
 }
 
