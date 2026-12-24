@@ -127,8 +127,8 @@ func (d *desktopShortcuts) want(replaced func(globalShortcut) bool, shortcut ...
 	d.askLocked()
 }
 
-// askAgain asks a portal that started again and forgot the companion, on
-// a new connection.
+// askAgain asks a portal that started and has not heard of the companion,
+// on a new connection.
 func (d *desktopShortcuts) askAgain(bus sessionBus) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -136,6 +136,18 @@ func (d *desktopShortcuts) askAgain(bus sessionBus) {
 	_ = bus.Close()
 	d.session, d.held = "", nil
 	d.askLocked()
+}
+
+// asking reports whether a question is open.
+func (d *desktopShortcuts) asking() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	select {
+	case <-d.ended:
+		return false
+	default:
+		return true
+	}
 }
 
 // askLocked asks for all that is wanted in one question, in place of the
@@ -366,7 +378,7 @@ func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
 			for _, one := range d.heldIn(session) {
 				if one.name() == name {
 					go one.pressed()
-					go d.answered(one.keys, nil)
+					d.answered(one.keys, nil)
 				}
 			}
 		case portalShortcuts + ".ShortcutsChanged":
@@ -386,7 +398,8 @@ func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
 				continue
 			}
 			ran = ran || before != ""
-			if ran && now != "" {
+			// The question that is open can be what starts the service.
+			if now != "" && (ran || !d.asking()) {
 				d.askAgain(bus)
 				return
 			}

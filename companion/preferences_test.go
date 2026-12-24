@@ -305,6 +305,8 @@ func TestChangeShortcut_KeepsTheOldKeysWhenTheSettingsCannotBeSaved(t *testing.T
 
 	// A desktop that still asks about the old keys has to be asked again:
 	// asking for the new ones took that question back.
+	var told preferences
+	s.tellPreferences = func(prefs preferences) { told = prefs }
 	s.shortcutAnswered(defaultShortcut, errors.New("your desktop is asking you to allow it"))
 	delete(keys.held, defaultShortcut)
 
@@ -313,5 +315,8 @@ func TestChangeShortcut_KeepsTheOldKeysWhenTheSettingsCannotBeSaved(t *testing.T
 	}
 	if keys.held["Cmd+Shift+K"] || !keys.held[defaultShortcut] || s.shortcutProblem != "" {
 		t.Errorf("held = %v, problem %q; want the old keys asked for again", keys.held, s.shortcutProblem)
+	}
+	if told.ShortcutProblem != "" {
+		t.Errorf("the menus still say %q", told.ShortcutProblem)
 	}
 }

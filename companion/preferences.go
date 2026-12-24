@@ -280,6 +280,7 @@ func (s *shell) changeShortcut(slot, other shortcutSlot, keys string) error {
 			first = nil
 		}
 		s.registerShortcut(slot, first)
+		s.preferencesChanged()
 		return err
 	}
 	s.mu.Lock()

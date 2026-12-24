@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -41,9 +40,10 @@ func (l *heardLines) takes(t *testing.T, what string, want ...string) {
 
 // fakeDesktop stands in for the services of the session bus.
 type fakeDesktop struct {
-	signals   chan<- *dbus.Signal
-	connected atomic.Bool
-	heard     heardLines
+	// connection guards signals, which is nil without a connection.
+	connection sync.Mutex
+	signals    chan<- *dbus.Signal
+	heard      heardLines
 	// nameless is how often the desktop does not know the companion yet.
 	nameless int
 	// old is a portal that cannot be told a name.
@@ -73,18 +73,33 @@ var errNoSuchService = dbus.Error{Name: "org.freedesktop.DBus.Error.ServiceUnkno
 func (f *fakeDesktop) Names() []string { return []string{":1.42"} }
 
 func (f *fakeDesktop) Signal(signals chan<- *dbus.Signal) {
+	f.connection.Lock()
+	defer f.connection.Unlock()
 	f.signals = signals
-	f.connected.Store(true)
 }
 
 func (f *fakeDesktop) AddMatchSignal(...dbus.MatchOption) error { return nil }
 
-func (f *fakeDesktop) Connected() bool { return f.connected.Load() }
+func (f *fakeDesktop) Connected() bool {
+	f.connection.Lock()
+	defer f.connection.Unlock()
+	return f.signals != nil
+}
 
 func (f *fakeDesktop) Close() error {
-	f.connected.Store(false)
+	f.connection.Lock()
+	defer f.connection.Unlock()
 	close(f.signals)
+	f.signals = nil
 	return nil
+}
+
+func (f *fakeDesktop) send(signal *dbus.Signal) {
+	f.connection.Lock()
+	defer f.connection.Unlock()
+	if f.signals != nil {
+		f.signals <- signal
+	}
 }
 
 func (f *fakeDesktop) Object(service string, path dbus.ObjectPath) dbus.BusObject {
@@ -92,13 +107,13 @@ func (f *fakeDesktop) Object(service string, path dbus.ObjectPath) dbus.BusObjec
 }
 
 func (f *fakeDesktop) signal(name string, session string, body ...any) {
-	f.signals <- &dbus.Signal{Name: portalShortcuts + "." + name, Path: portalPath, Body: append([]any{dbus.ObjectPath(session)}, body...)}
+	f.send(&dbus.Signal{Name: portalShortcuts + "." + name, Path: portalPath, Body: append([]any{dbus.ObjectPath(session)}, body...)})
 	synctest.Wait()
 }
 
 // owner says that the desktop's service now runs as another process, or not at all.
 func (f *fakeDesktop) owner(before, now string) {
-	f.signals <- &dbus.Signal{Name: "org.freedesktop.DBus.NameOwnerChanged", Path: "/org/freedesktop/DBus", Body: []any{portalName, before, now}}
+	f.send(&dbus.Signal{Name: "org.freedesktop.DBus.NameOwnerChanged", Path: "/org/freedesktop/DBus", Body: []any{portalName, before, now}})
 	passes(time.Minute)
 }
 
@@ -176,7 +191,7 @@ func (f fakeService) CallWithContext(_ context.Context, method string, flags dbu
 	options := args[len(args)-1].(map[string]dbus.Variant)
 	request := portalPath + "/request/1_42/" + dbus.ObjectPath(options["handle_token"].Value().(string))
 	answer := func(code uint32, results map[string]dbus.Variant) {
-		d.signals <- &dbus.Signal{Name: portalRequest + ".Response", Path: request, Body: []any{code, results}}
+		d.send(&dbus.Signal{Name: portalRequest + ".Response", Path: request, Body: []any{code, results}})
 	}
 	switch name {
 	case "CreateSession":
@@ -410,13 +425,14 @@ func TestDesktopShortcuts_APressShowsThatTheKeysWork(t *testing.T) {
 }
 
 func TestDesktopShortcuts_AsksAgainWhenTheDesktopsServiceStartsAgain(t *testing.T) {
-	desktop := &fakeDesktop{}
+	desktop := &fakeDesktop{thinks: 20 * time.Second}
 	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
 		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
-		passes(time.Minute)
+		passes(desktopSettle)
 		desktop.owner("", ":1.5")
-		desktop.heard.takes(t, "after its first start", "register "+linuxAppID, "/session/1: open-list-ctrl-alt-space = CTRL+ALT+space (Open the list)")
-		told.takes(t, "the companion first heard", "Ctrl+Alt+Space: <nil>")
+		desktop.thinks = 0
+		desktop.heard.takes(t, "after the question started it", "register "+linuxAppID, "/session/1: open-list-ctrl-alt-space = CTRL+ALT+space (Open the list)")
+		told.takes(t, "the companion first heard", "Ctrl+Alt+Space: "+errDesktopAsks.Error(), "Ctrl+Alt+Space: <nil>")
 
 		desktop.owner(":1.5", "")
 		desktop.heard.takes(t, "while it is gone")
@@ -427,6 +443,32 @@ func TestDesktopShortcuts_AsksAgainWhenTheDesktopsServiceStartsAgain(t *testing.
 
 		desktop.owner(":1.9", ":1.12")
 		desktop.heard.takes(t, "after another took its place", "register "+linuxAppID, "/session/3: open-list-ctrl-alt-space = CTRL+ALT+space (Open the list)")
+	})
+}
+
+func TestDesktopShortcuts_AsksAgainWhenAMissingServiceStarts(t *testing.T) {
+	desktop := &fakeDesktop{refusal: errNoSuchService}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+		passes(time.Minute)
+		told.takes(t, "without the service", "Ctrl+Alt+Space: "+errDesktopHasNone.Error())
+		desktop.refusal = nil
+
+		desktop.owner("", ":1.5")
+
+		told.takes(t, "after it started", "Ctrl+Alt+Space: <nil>")
+	})
+}
+
+func TestDesktopShortcuts_AsksAgainWhenTheServiceStartsAgainBeforeTheAnswer(t *testing.T) {
+	desktop := &fakeDesktop{thinks: 20 * time.Second}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+		passes(5 * time.Second)
+
+		desktop.owner(":1.5", ":1.9")
+
+		told.takes(t, "the companion heard", "Ctrl+Alt+Space: "+errDesktopAsks.Error(), "Ctrl+Alt+Space: "+errDesktopAsks.Error(), "Ctrl+Alt+Space: <nil>")
 	})
 }
 
