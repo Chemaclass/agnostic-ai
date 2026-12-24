@@ -105,6 +105,7 @@ Only one chat can take text? It goes straight there. Change the shortcut under *
 - Nothing copied shows "Nothing to send: copy some text first." A clipboard the companion cannot read says so. Neither sends anything.
 - A send waits up to 60 seconds. With no answer by then, the list says the text may have been typed: check the chat before you send again.
 - Pasting into Terminal needs a macOS permission, given once to the companion or to the terminal that runs `agnostic-ai serve`. Its page in System Settings › Privacy & Security is **Accessibility** up to macOS 26, **Device Control and Data Access** on macOS 27.0 to 27.2, and **System & App Protection Override** from macOS 27.3. macOS also asks to allow control of **Terminal** and of **System Events**, which presses Cmd+V. Both are under **Automation**.
+- If the companion is allowed on that page but pasting is still blocked, its signer changed. Remove it from the list with **-** and add it again with **+**. Turning it off and on is not enough. The app of a terminal install is in a hidden folder: press Cmd+Shift+G in the dialog and enter `~/Library/Application Support/agnostic-ai/companion/Agnostic Companion.app`.
 - What the server refuses: [`POST /api/conversations/send`](@/docs/cli-reference/conversations-send-api.md#post-api-conversations-send).
 {% </details> %}
 
