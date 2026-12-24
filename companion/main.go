@@ -91,8 +91,6 @@ const (
 	eventPanelHidden = "panel-hidden"
 	// eventAppearance says how the pages look changed; its data is the new appearance.
 	eventAppearance = "appearance"
-	// eventPointer says the pointer entered or left the bubble window; its data is true while it is over it.
-	eventPointer = "pointer"
 	// eventPreferences says the shortcut or the login setting changed; its data is the new preferences.
 	eventPreferences = "preferences"
 	// eventSettingsShown opens settings, with a refusal reason when a native switch failed.
@@ -599,6 +597,7 @@ func (s *shell) showStartupBubble(saved *point) {
 	s.placing.Lock()
 	defer s.placing.Unlock()
 	s.placeBubble(saved)
+	s.keepPanelBeside()
 	if s.presenceNow() == hidden {
 		x, y := s.bubble.Position()
 		s.hiddenAt = point{X: x, Y: y}
@@ -680,17 +679,23 @@ func (s *shell) panelHalves(bubble, work rect) halves {
 	return halvesOf(bubble, work)
 }
 
-// bubbleMoved keeps an open panel beside the bubble without reopening it or
-// moving keyboard focus, and saves the bubble's new place once it rests,
-// unless the start put it there.
-func (s *shell) bubbleMoved() {
-	if s.panel.IsVisible() {
-		if work, ok := s.workArea(); ok {
-			bubble := windowRect(s.bubble)
-			x, y, _ := placePanelOn(s.panelHalves(bubble, work), bubble, work, panelWidth, panelHeight)
-			s.panel.SetPosition(x, y)
-		}
+// keepPanelBeside moves an open panel beside the bubble without reopening it
+// or moving keyboard focus.
+func (s *shell) keepPanelBeside() {
+	if !s.panel.IsVisible() {
+		return
 	}
+	if work, ok := s.workArea(); ok {
+		bubble := windowRect(s.bubble)
+		x, y, _ := placePanelOn(s.panelHalves(bubble, work), bubble, work, panelWidth, panelHeight)
+		s.panel.SetPosition(x, y)
+	}
+}
+
+// bubbleMoved keeps an open panel beside the bubble, and saves the bubble's
+// new place once it rests, unless the start put it there.
+func (s *shell) bubbleMoved() {
+	s.keepPanelBeside()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.save != nil {
@@ -1065,10 +1070,6 @@ func main() {
 		if !bubbleStartsHidden {
 			s.placeBubble(saved.Bubble)
 		}
-		leaveKeyboard(s.bubble.NativeWindow())
-		watchPointer(s.bubble.NativeWindow(), func(over bool) {
-			s.app.Event.Emit(eventPointer, over)
-		})
 		s.registerShortcuts()
 		in.start()
 		s.armKeptWake()

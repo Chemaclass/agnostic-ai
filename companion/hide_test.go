@@ -887,6 +887,18 @@ func TestShowStartupBubble_PlacesTheCircleBeforeItShows(t *testing.T) {
 	}
 }
 
+func TestShowStartupBubble_TakesAlongAListOpenedBeforeIt(t *testing.T) {
+	s, _ := placedShell(t)
+	s.bubble.(*fakeWindow).visible = false
+	s.togglePanel()
+
+	s.showStartupBubble(&point{X: 200, Y: 100})
+
+	if x, y := s.panel.Position(); x != 296 || y != 100 {
+		t.Errorf("list at (%d, %d), want (296, 100) beside the circle", x, y)
+	}
+}
+
 func TestPlaceBubble_SavesOnlyWhereThePersonPutsTheCircle(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, _ := placedShell(t)
