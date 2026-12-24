@@ -610,14 +610,20 @@ func TestAppReopened_BringsAHiddenCompanionBackInsteadOfTheSystem(t *testing.T) 
 	waitFor(t, "the list to open", s.panel.IsVisible)
 }
 
-func TestAppReopened_LeavesAShownCompanionToTheSystem(t *testing.T) {
+func TestAppReopened_OpensTheListOfAShownCompanionBesideTheCircle(t *testing.T) {
 	s, _ := placedShell(t)
+	s.bubble.SetPosition(200, 100)
 	canceled := false
 
 	s.appReopened(func() { canceled = true })
 
-	if canceled {
-		t.Error("a reopen of a shown companion was canceled")
+	if !canceled {
+		t.Error("the system was left to show the list itself")
+	}
+	waitFor(t, "the list to open", s.panel.IsVisible)
+	waitFor(t, "the list to take the keyboard", s.panel.IsFocused)
+	if x, y := s.panel.Position(); x != 296 || y != 100 {
+		t.Errorf("list at (%d, %d), want (296, 100) beside the circle", x, y)
 	}
 }
 
