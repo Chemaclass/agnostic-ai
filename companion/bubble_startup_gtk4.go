@@ -30,6 +30,12 @@ static gboolean showBubbleWithoutFocus(GtkWidget *window) {
 	return FALSE;
 #endif
 }
+
+// Wails names no window without a title bar, so GTK would fall back to the
+// program id. GLib counts the name once per process, so it is set at load.
+static void setCompanionApplicationName(void) {
+	g_set_application_name("Agnostic Companion");
+}
 */
 import "C"
 
@@ -41,6 +47,10 @@ import (
 )
 
 const bubbleStartsHidden = true
+
+func init() {
+	C.setCompanionApplicationName()
+}
 
 func (s *shell) prepareStartupBubble(saved *point) {
 	var start sync.Once
