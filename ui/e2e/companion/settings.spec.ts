@@ -85,6 +85,21 @@ test('Quit asks first, says how to start again, and focuses Cancel', async ({ pa
   expect(quits).toEqual([])
 })
 
+test('the disk image app says to open it again and names no command', async ({ page }) => {
+  await openPanel(page)
+  await page.route('**/api/preferences', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), shortcutProblem: 'Ctrl+Alt+Space is not active: another app holds these keys' } })
+  })
+  await page.goto('/panel.html?packaged')
+  await openSettings(page)
+  await expect(page.getByRole('button', { name: 'Hide Agnostic Companion (open the app again to bring it back)' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Quit Agnostic Companion' }).click()
+
+  await expect(quitQuestion(page)).toContainText('the shortcut will not bring it back. Open the app again to restart it. The shortcut works only after Hide.', { useInnerText: true })
+})
+
 test('Quit in the question asks the shell to end the companion', async ({ page }) => {
   await openPanel(page)
   await askQuit(page)

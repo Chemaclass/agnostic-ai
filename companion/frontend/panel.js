@@ -2530,10 +2530,14 @@ queryInput.addEventListener('pointerdown', () => { tabToConversation = true })
 clearButton.addEventListener('click', clearSearch)
 // Asked each time: Wails tells the page its platform only after the page has loaded, and answers no until then.
 const isMac = () => System.IsMac()
+/** The disk image app: `agnostic-ai companion` does not start it, so its texts do not name that command. */
+const packaged = new URLSearchParams(location.search).has('packaged')
+document.getElementById('quit-command').hidden = packaged
 const settingsPanel = menuPanel({
   element,
   icon,
   isMac,
+  packaged,
   queryInput,
   list,
   afterChange,
@@ -2796,7 +2800,7 @@ Events.On('send-settings-shown', (event) => {
   settingsPanel.open('sendShortcut')
 })
 async function showFirstAppPanel() {
-  if (!new URLSearchParams(location.search).has('packaged')) return
+  if (!packaged) return
   const key = 'packaged-panel-shown'
   try {
     if (localStorage.getItem(key)) return

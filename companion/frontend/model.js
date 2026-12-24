@@ -1662,10 +1662,11 @@ const MENU_KINDS = new Set(['switch', 'shortcut', 'action', 'choice'])
 
 /**
  * The Hide item's label: plain while the shortcut works, which the item above already shows,
- * otherwise with the command that brings the companion back. The shell's hideLabel says the same.
+ * otherwise with the way back. The shell's hideLabel says the same.
  */
-export function hideLabelOf(label, preferences) {
-  return preferences.shortcutProblem ? `${label} (agnostic-ai companion brings it back)` : label
+export function hideLabelOf(label, preferences, packaged) {
+  if (!preferences.shortcutProblem) return label
+  return `${label} (${packaged ? 'open the app again to bring it back' : 'agnostic-ai companion brings it back'})`
 }
 
 /** The update entry's label in its state; the shell's updateLabel says the same. */
@@ -1717,7 +1718,9 @@ export function updateMessageOf(update) {
   if (update.result === 'release-changed') return { text: update.reason, log: update.log }
   if (update.result === 'command-missing') {
     return {
-      text: 'The agnostic-ai command that updates this companion could not run. Repair that installation or reopen the companion from it, then check for updates again.',
+      text: update.terminal
+        ? 'The agnostic-ai command that updates this companion could not run. Repair that installation or reopen the companion from it, then check for updates again.'
+        : 'The app was moved or changed while it ran, so it cannot check for updates. Quit it, open the app again, then check for updates.',
       log: update.log,
       releasePage: true,
     }
@@ -1800,7 +1803,7 @@ export function updateBadgeOf(update) {
  * The approvals rows read the server's settings document. A choice's value is one of its choices.
  * Hide's label names the way back. The update entry shows when the companion can check for a release.
  */
-export function menuRowsOf(items, { preferences, appearance, mailbox, approvals, update = { state: 'unavailable' } }, isMac = false) {
+export function menuRowsOf(items, { preferences, appearance, mailbox, approvals, packaged, update = { state: 'unavailable' } }, isMac = false) {
   const values = { ...appearance, ...preferences, ...mailbox, approvalsMode: approvals?.approvals?.mode, approvalsCompanion: approvals?.approvals?.companion }
   const updates = new Set(['update', 'checkForUpdates'])
   return items.filter((item) => !updates.has(item.id) || update.state !== 'unavailable').map((item) => {
@@ -1819,7 +1822,7 @@ export function menuRowsOf(items, { preferences, appearance, mailbox, approvals,
       if (typeof preferences[item.id] !== 'string') throw new Error(`no keys for ${item.id}`)
       value = preferences[item.id]
     }
-    if (item.id === 'hide') return { ...item, label: hideLabelOf(item.label, preferences), value }
+    if (item.id === 'hide') return { ...item, label: hideLabelOf(item.label, preferences, packaged), value }
     if (item.id === 'update') return { ...item, label: updateLabelOf(item.label, update), value, disabled: update.state === 'checking' || update.state === 'updating' }
     return { ...item, value }
   })

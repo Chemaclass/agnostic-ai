@@ -401,17 +401,20 @@ func TestGetPreferences_ShowsALoginChangeMadeElsewhere(t *testing.T) {
 	}
 }
 
-func TestHideLabel_NamesTheCommandOnlyWithoutAWorkingShortcut(t *testing.T) {
+func TestHideLabel_NamesTheWayBackOnlyWithoutAWorkingShortcut(t *testing.T) {
+	refused := preferences{Shortcut: "Ctrl+Alt+Space", ShortcutProblem: "Ctrl+Alt+Space is not active: taken"}
 	cases := []struct {
-		name  string
-		prefs preferences
-		want  string
+		name     string
+		prefs    preferences
+		packaged bool
+		want     string
 	}{
-		{"working shortcut", preferences{Shortcut: "Ctrl+Alt+Space"}, "Hide Agnostic Companion"},
-		{"no working shortcut", preferences{Shortcut: "Ctrl+Alt+Space", ShortcutProblem: "Ctrl+Alt+Space is not active: taken"}, "Hide Agnostic Companion (agnostic-ai companion brings it back)"},
+		{"working shortcut", preferences{Shortcut: "Ctrl+Alt+Space"}, false, "Hide Agnostic Companion"},
+		{"no working shortcut", refused, false, "Hide Agnostic Companion (agnostic-ai companion brings it back)"},
+		{"no working shortcut in the disk image app", refused, true, "Hide Agnostic Companion (open the app again to bring it back)"},
 	}
 	for _, tc := range cases {
-		if got := hideLabel("Hide Agnostic Companion", tc.prefs); got != tc.want {
+		if got := hideLabel("Hide Agnostic Companion", tc.prefs, tc.packaged); got != tc.want {
 			t.Errorf("%s: hideLabel = %q; want %q", tc.name, got, tc.want)
 		}
 	}

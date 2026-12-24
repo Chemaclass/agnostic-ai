@@ -226,6 +226,27 @@ func TestInstallCommand_LeavesTheOneFromHomebrewAlone(t *testing.T) {
 	}
 }
 
+func TestInstallCommand_SaysWhatTheCommandAnswered(t *testing.T) {
+	s, _ := bundledScript(t, "")
+	useSeparateCommand(t, filepath.Join(t.TempDir(), "none"))
+	var said string
+	s.appCommands.inform = func(_, message string) { said = message }
+	for _, tc := range []struct{ script, want string }{
+		{"echo 'Move the app first' >&2; exit 1", "Could not install the command line tool: Move the app first"},
+		{"exit 1", "Could not install the command line tool: exit status 1"},
+	} {
+		if err := os.WriteFile(s.appCommands.command, []byte("#!/bin/sh\n"+tc.script+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		s.appCommands.installCommand()
+
+		if said != tc.want {
+			t.Errorf("said %q; want %q", said, tc.want)
+		}
+	}
+}
+
 func TestInstallCommand_LinksWhenOnlyAnAppSuppliesTheCommand(t *testing.T) {
 	s, calls := bundledScript(t, "Installed the command")
 	var said string
