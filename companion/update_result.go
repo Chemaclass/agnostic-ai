@@ -191,6 +191,7 @@ var updateConfirmationFailures = map[string]string{
 
 var updateFailureReasons = map[string]string{
 	"app-location-unwritable":             "the app is not in a folder that can be updated. Move it to Applications, open it from there, then update",
+	"app-needs-administrator":             "this account cannot change the app in Applications. An administrator has to install the new version from the release page",
 	"download-failed":                     "the release could not be downloaded. Check your connection",
 	"checksum-list-invalid":               "the release's checksum list could not be read",
 	"checksum-mismatch":                   "the download did not match its checksum",
