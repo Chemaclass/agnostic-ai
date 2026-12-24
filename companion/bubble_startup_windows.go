@@ -12,6 +12,7 @@ const bubbleStartsHidden = true
 // prepareStartupBubble waits for the bubble's page: Wails centers a new
 // window as the last step of making it, which undoes a place given earlier.
 func (s *shell) prepareStartupBubble(saved *point) {
+	s.lendKeyboard()
 	var start sync.Once
 	s.bubble.OnWindowEvent(events.Windows.WebViewNavigationCompleted, func(*application.WindowEvent) {
 		start.Do(func() { s.showStartupBubble(saved) })
