@@ -22,6 +22,7 @@ type TerminalTab = terminal.TerminalTab
 var (
 	errNotHere             = terminal.ErrNotHere
 	errAutomationDenied    = terminal.ErrAutomationDenied
+	errSystemEventsDenied  = terminal.ErrSystemEventsDenied
 	errAccessibilityDenied = terminal.ErrAccessibilityDenied
 	errNotInFront          = terminal.ErrNotInFront
 )
@@ -341,8 +342,8 @@ func openCloud(ctx context.Context, c Conversation, launcher Launcher) OpenReply
 	return OpenReply{Opened: true, Message: opening.opened}
 }
 
-func allowControl(verb, app, then string) string {
-	return fmt.Sprintf("macOS blocked %s %s. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, to control %s in System Settings › Privacy & Security › Automation, %s.", verb, app, app, then)
+func allowControl(blocked, app, then string) string {
+	return fmt.Sprintf("macOS blocked %s. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, to control %s in System Settings › Privacy & Security › Automation, %s.", blocked, app, then)
 }
 
 // resumeTerminal resumes an ended session in a new tab of the app it
@@ -388,7 +389,7 @@ func notOpenedInTab(opened tabOpening, command string) OpenReply {
 	case isRefused:
 		return byHand(refused.Error() + " Run this command in a terminal.")
 	case errors.Is(opened.err, errAutomationDenied):
-		return byHand(allowControl("opening", opened.app, "or run this command yourself"))
+		return byHand(allowControl("opening "+opened.app, opened.app, "or run this command yourself"))
 	case opened.window && errors.Is(opened.err, errNotHere):
 		return byHand("This system cannot open a terminal from the page. Run this command in a terminal.")
 	case opened.window:
@@ -579,7 +580,7 @@ func switchToHost(ctx context.Context, folder string, placed placement, processe
 		case ok && errors.Is(err, errNotInFront):
 			return switchThere("Selected " + tab + "." + confirmation + " Bring its window forward if needed.")
 		case errors.Is(err, errAutomationDenied):
-			return switchThere(allowControl("switching to", app, "then click again"))
+			return switchThere(allowControl("switching to "+app, app, "then click again"))
 		case errors.Is(err, context.DeadlineExceeded):
 			return switchThere(waitingForPrompt(app))
 		case err != nil || !ok:

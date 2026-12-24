@@ -219,6 +219,22 @@ func TestSend_TypesOnlyIntoALiveSessionInATabApp(t *testing.T) {
 			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › Accessibility, then send again. The text is on the clipboard: paste it with Cmd+V."},
 			calls:        "type Terminal /dev/ttys018 hello",
 		},
+		"System Events refused": {
+			conversation: at(ToolClaude, terminalHost{App: "Terminal", TTY: "/dev/ttys018"}),
+			text:         "hello",
+			processes:    holding("S+", "/dev/ttys018"),
+			launcher:     fakeLauncher{err: errSystemEventsDenied},
+			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, to control System Events in System Settings › Privacy & Security › Automation, then send again. The text is on the clipboard: paste it with Cmd+V."},
+			calls:        "type Terminal /dev/ttys018 hello",
+		},
+		"Terminal or System Events prompt unanswered": {
+			conversation: at(ToolClaude, terminalHost{App: "Terminal", TTY: "/dev/ttys018"}),
+			text:         "hello",
+			processes:    holding("S+", "/dev/ttys018"),
+			launcher:     fakeLauncher{err: context.DeadlineExceeded},
+			reply:        SendReply{Message: "macOS is waiting for you to allow control of Terminal or System Events. Answer its prompt, then send again."},
+			calls:        "type Terminal /dev/ttys018 hello",
+		},
 		"Terminal stayed behind": {
 			conversation: at(ToolClaude, terminalHost{App: "Terminal", TTY: "/dev/ttys018"}),
 			text:         "hello",
@@ -406,6 +422,13 @@ func TestSendMarkdown_SaysTheMarkdownWentInAndWhereTheClipboardHoldsIt(t *testin
 			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › Accessibility, then send again. The clipboard now holds the Markdown: paste it with Cmd+V."},
 			calls:        "type and set the clipboard Terminal /dev/ttys018 # Notes\n\n- one",
 		},
+		"System Events refused after the clipboard was set": {
+			conversation: at("Terminal", "/dev/ttys018"),
+			processes:    holding("/dev/ttys018"),
+			launcher:     fakeLauncher{err: errSystemEventsDenied},
+			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, to control System Events in System Settings › Privacy & Security › Automation, then send again. The clipboard now holds the Markdown: paste it with Cmd+V."},
+			calls:        "type and set the clipboard Terminal /dev/ttys018 # Notes\n\n- one",
+		},
 		"Automation refused, maybe after the clipboard was set": {
 			conversation: at("Terminal", "/dev/ttys018"),
 			processes:    holding("/dev/ttys018"),
@@ -417,7 +440,7 @@ func TestSendMarkdown_SaysTheMarkdownWentInAndWhereTheClipboardHoldsIt(t *testin
 			conversation: at("Terminal", "/dev/ttys018"),
 			processes:    holding("/dev/ttys018"),
 			launcher:     fakeLauncher{err: context.DeadlineExceeded},
-			reply:        SendReply{Message: "macOS is waiting for you to allow control of Terminal. Answer its prompt, then send again. The clipboard may now hold the Markdown."},
+			reply:        SendReply{Message: "macOS is waiting for you to allow control of Terminal or System Events. Answer its prompt, then send again. The clipboard may now hold the Markdown."},
 			calls:        "type and set the clipboard Terminal /dev/ttys018 # Notes\n\n- one",
 		},
 		"ended session": {
