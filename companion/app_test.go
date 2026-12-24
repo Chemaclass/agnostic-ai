@@ -778,6 +778,77 @@ func TestFailedUpdateAfterRestart_StaysThroughTheAutomaticCheckAtStart(t *testin
 	}
 }
 
+func TestCheckUpdates_OnlyANewerReleaseTakesThePlaceOfAFailedUpdate(t *testing.T) {
+	withVersion(t, "0.96.0")
+	failed := updateStatus{State: updateFailed, Version: "0.97.0", Current: version, Reason: "the release could not be downloaded", Log: "companion-update.log"}
+	for _, tc := range []struct {
+		name, next string
+		err        error
+		want       updateStatus
+	}{
+		{"a newer release", "0.98.0", nil, updateStatus{State: updateAvailable, Version: "0.98.0", Current: version}},
+		{"the failed release", "0.97.0", nil, failed},
+		{"no release", "", nil, failed},
+		{"no answer", "", errors.New("offline"), failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, feed, _ := updateShell(t, tc.next, tc.err)
+			s.appCommands.setStatus(failed)
+
+			s.appCommands.checkUpdates(t.Context())
+
+			if got := s.updateStatus(); got != tc.want {
+				t.Errorf("status = %+v; want %+v", got, tc.want)
+			}
+			for _, told := range feed.all() {
+				if told.State == updateChecking {
+					t.Error("the failure left the screen while the companion looked for a newer release")
+				}
+			}
+		})
+	}
+}
+
+func TestUpdateEntry_AfterAFailedUpdateAsksAboutTheNewestRelease(t *testing.T) {
+	withVersion(t, "0.96.0")
+	failed := updateStatus{State: updateFailed, Version: "0.97.0", Current: version, Reason: "the release could not be downloaded", Log: "companion-update.log"}
+	for _, tc := range []struct {
+		name, next string
+		want       updateStatus
+	}{
+		{"a newer release", "0.98.0", updateStatus{State: updateAvailable, Version: "0.98.0", Current: version}},
+		{"the failed release", "0.97.0", failed},
+		{"no release", "", failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := updateShell(t, tc.next, nil)
+			s.appCommands.setStatus(failed)
+			asked := make(chan updateStatus, 1)
+			s.appCommands.ask = func() { asked <- s.updateStatus() }
+
+			s.menuActions()[updateID](false)
+
+			if got := <-asked; got != tc.want {
+				t.Errorf("asked with status %+v; want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestUpdateEntry_KeepsTheFailureWhenTheCheckGetsNoAnswer(t *testing.T) {
+	withVersion(t, "0.96.0")
+	failed := updateStatus{State: updateFailed, Version: "0.97.0", Current: version, Reason: "the release could not be downloaded", Log: "companion-update.log"}
+	s, feed, _ := updateShell(t, "", errors.New("offline"))
+	s.appCommands.setStatus(failed)
+
+	s.menuActions()[updateID](false)
+
+	waitFor(t, "the check", func() bool { return feed.last().Result == updateUnreachable })
+	if got := s.updateStatus(); got != failed {
+		t.Errorf("status = %+v; want %+v", got, failed)
+	}
+}
+
 func TestTerminalUpdate_DoesNotOfferAReleaseOlderThanTheInstalledCLI(t *testing.T) {
 	withVersion(t, "0.96.0")
 	fakeTerminalCommand(t, `{"installed":"0.98.0","latest":"0.97.0","method":"binary","oneClick":true}`, "")

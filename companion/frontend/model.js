@@ -1722,9 +1722,9 @@ export function updateMessageOf(update) {
       releasePage: true,
     }
   }
-  if (update.result === 'unreachable') {
-    const text = 'Could not check for updates. Check your connection and try again.'
-    return needsCheck ? { text, releasePage: true, log: update.log } : withNote(text)
+  const unreachable = 'Could not check for updates. Check your connection and try again.'
+  if (update.result === 'unreachable' && (update.state !== 'failed' || needsCheck)) {
+    return needsCheck ? { text: unreachable, releasePage: true, log: update.log } : withNote(unreachable)
   }
   if (update.result === 'latest') {
     const current = runningVersionOf(update)
@@ -1735,7 +1735,7 @@ export function updateMessageOf(update) {
   if (update.state === 'failed') {
     const text = `The update did not finish: ${update.reason}.`
     if (needsCheck) return { text: `${text} Check for updates again to see the current options.`, log: update.log, releasePage: true }
-    const failed = { text, retry: true, log: update.log }
+    const failed = { text: update.result === 'unreachable' ? `${text} ${unreachable}` : text, retry: true, log: update.log }
     return update.command ? { ...failed, command: update.command, releasePage: true } : failed
   }
   return note
