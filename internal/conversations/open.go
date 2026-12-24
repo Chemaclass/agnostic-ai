@@ -24,6 +24,7 @@ var (
 	errAutomationDenied    = terminal.ErrAutomationDenied
 	errSystemEventsDenied  = terminal.ErrSystemEventsDenied
 	errAccessibilityDenied = terminal.ErrAccessibilityDenied
+	errPasteDropped        = terminal.ErrPasteDropped
 	errNotInFront          = terminal.ErrNotInFront
 )
 

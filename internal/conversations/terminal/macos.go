@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/chemaclass/agnostic-ai/internal/macos"
 )
 
 // An editor link goes to whichever window is in front, so it waits for
@@ -198,11 +200,11 @@ func (l *macLauncher) TypeInTab(ctx context.Context, app, tty, text string, setC
 	if err != nil {
 		return false, err
 	}
-	return typedIn(out)
+	return typedIn(out, macos.Version())
 }
 
-// typedIn reads the answer of a typeIn script.
-func typedIn(answer string) (bool, error) {
+// typedIn reads the answer of a typeIn script on this version of macOS.
+func typedIn(answer, version string) (bool, error) {
 	switch answer {
 	case "behind":
 		return false, ErrNotInFront
@@ -210,6 +212,11 @@ func typedIn(answer string) (bool, error) {
 		return false, ErrClipboardChanged
 	case "refused":
 		return false, ErrSystemEventsDenied
+	case "unread":
+		if macos.AllowsEachApp(version) {
+			return false, ErrPasteDropped
+		}
+		return true, nil
 	default:
 		return answer == "ok", nil
 	}
