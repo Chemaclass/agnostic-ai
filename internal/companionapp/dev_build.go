@@ -9,18 +9,18 @@ import (
 )
 
 const (
-	devBuildName      = "dev"
-	devCommitLength   = 7
-	sourceCommitLimit = 5 * time.Second
+	devBuildName        = "dev"
+	devCommitLength     = 7
+	sourceCommitTimeout = 5 * time.Second
 )
 
 // pseudoCommitRE matches the commit Go puts at the end of the version of
 // a module fetched at an untagged commit.
 var pseudoCommitRE = regexp.MustCompile(`[-.]\d{14}-([0-9a-f]{12})$`)
 
-// DevBuild names the running agnostic-ai when it is not a published
-// release, such as dev-4804ee2, and is empty for a release. Such a build
-// reports the last release's version, so the version cannot tell.
+// DevBuild names the running agnostic-ai, such as dev-4804ee2, when it is
+// not a published release, and is empty for a release. Any other build
+// still reports the last release's version.
 func DevBuild() string {
 	return devBuildOf(buildModuleVersion(), buildRevision())
 }
@@ -32,8 +32,10 @@ func devBuildOf(module, revision string) string {
 	if ValidReleaseVersion(module) {
 		return ""
 	}
-	if m := pseudoCommitRE.FindStringSubmatch(module); revision == "" && m != nil {
-		revision = m[1]
+	if revision == "" {
+		if m := pseudoCommitRE.FindStringSubmatch(module); m != nil {
+			revision = m[1]
+		}
 	}
 	return devBuildAt(revision)
 }
@@ -45,8 +47,9 @@ func devBuildAt(revision string) string {
 	return devBuildName + "-" + revision[:min(len(revision), devCommitLength)]
 }
 
-// devBuildFrom names a companion built from the checkout folder source.
+// devBuildFrom names a build from the checkout folder source, whose
+// commit can differ from the one of the running agnostic-ai.
 func devBuildFrom(source string) string {
-	revision, _ := gitquery.RunWithin(source, sourceCommitLimit, nil, true, "rev-parse", "HEAD")
+	revision, _ := gitquery.RunWithin(source, sourceCommitTimeout, nil, true, "rev-parse", "HEAD")
 	return devBuildAt(strings.TrimSpace(revision))
 }

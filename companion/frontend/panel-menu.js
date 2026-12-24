@@ -449,6 +449,7 @@ export function menuPanel({ element, icon, isMac, packaged, queryInput, list, af
 
   const companionVersion = document.getElementById('companion-version')
   const companionVersionText = document.getElementById('companion-version-text')
+  const companionVersionMark = document.getElementById('companion-version-mark')
   const companionVersionSpoken = document.getElementById('companion-version-spoken')
   const updateConfirm = document.getElementById('update-confirm')
   const updateCancel = document.getElementById('update-cancel')
@@ -556,6 +557,8 @@ export function menuPanel({ element, icon, isMac, packaged, queryInput, list, af
     settings.update = update
     const installed = installedVersionOf(update)
     companionVersionText.textContent = installed.text
+    companionVersionMark.textContent = installed.mark ?? ''
+    companionVersionMark.hidden = !installed.mark
     companionVersionSpoken.textContent = installed.spoken
     companionVersion.title = installed.title ?? ''
     companionVersion.hidden = false

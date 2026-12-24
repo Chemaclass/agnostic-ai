@@ -1365,7 +1365,20 @@ body {
 }
 
 .companion-version {
+  line-height: 1.1;
   white-space: nowrap;
+}
+
+/* Under the number, not beside it: the summary needs the width. */
+.companion-version-mark {
+  display: block;
+  color: var(--paper);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.companion-version-mark[hidden] {
+  display: none;
 }
 
 .summary {

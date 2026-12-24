@@ -6,4 +6,4 @@
 
 #### Companion
 
-- The footer shows a companion that is not a published release as `v0.106.0 dev`, with its commit on hover.
+- The footer shows **dev** under the version of a companion that is not a published release, with its commit on hover.

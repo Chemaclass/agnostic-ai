@@ -192,7 +192,7 @@ export function Header({
   )
 }
 
-// A published release links its notes; a checkout build shows its label as it is.
+// A published release links its notes; any other build has none and names its commit on hover.
 function ReleaseBadge({ served, version }: { served: ServedConfig; version: string }) {
   const release = servingRelease(version, served.devBuild)
   const required = requiredRelease(served)

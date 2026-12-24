@@ -1,10 +1,11 @@
 package companionapp
 
 import (
-	"path/filepath"
-	"regexp"
+	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestDevBuildOf_NamesOnlyABuildThatIsNoRelease(t *testing.T) {
@@ -30,15 +31,20 @@ func TestDevBuildOf_NamesOnlyABuildThatIsNoRelease(t *testing.T) {
 }
 
 func TestDevBuildFrom_NamesTheCommitOfTheCheckout(t *testing.T) {
-	checkout, err := filepath.Abs(".")
+	testutil.HideUserGitSettings(t)
+	if got := devBuildFrom(t.TempDir()); got != "dev" {
+		t.Errorf("devBuildFrom outside Git = %q, want dev", got)
+	}
+
+	checkout := t.TempDir()
+	testutil.RunGit(t, checkout, "init", "-q")
+	testutil.RunGit(t, checkout, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first")
+	head, err := exec.Command("git", "-C", checkout, "rev-parse", "--short=7", "HEAD").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := devBuildFrom(checkout); !regexp.MustCompile(`^dev-[0-9a-f]{7}$`).MatchString(got) {
-		t.Errorf("devBuildFrom(checkout) = %q", got)
-	}
-	if got := devBuildFrom(t.TempDir()); got != "dev" {
-		t.Errorf("devBuildFrom outside Git = %q, want dev", got)
+	if got, want := devBuildFrom(checkout), "dev-"+strings.TrimSpace(string(head)); got != want {
+		t.Errorf("devBuildFrom(checkout) = %q, want %q", got, want)
 	}
 }
 

@@ -1784,11 +1784,12 @@ export function updateConfirmOf(update) {
   return { title: `Update to v${update.version} and restart?`, body, go: 'Update and restart' }
 }
 
+/** The version in the footer: {text, spoken, mark?, title?}. The last two are set in a build past a release. */
 export function installedVersionOf(update) {
   const version = runningVersionOf(update)
   if (!version) return { text: 'dev', spoken: 'agnostic-ai Companion development build' }
   if (update.devBuild) {
-    return { text: `v${version} dev`, spoken: `agnostic-ai Companion version ${version}, development build`, title: `Development build ${update.devBuild}, not a published release` }
+    return { text: `v${version}`, mark: 'dev', spoken: `agnostic-ai Companion version ${version}, development build`, title: `Development build ${update.devBuild}, not a published release` }
   }
   return { text: `v${version}`, spoken: `agnostic-ai Companion version ${version}` }
 }

@@ -267,7 +267,8 @@ test('the footer names the installed Companion independently of the offered rele
   assert.deepEqual(installedVersionOf(update), { text: 'v0.101.0', spoken: 'agnostic-ai Companion version 0.101.0' })
   assert.deepEqual(installedVersionOf({ state: 'unavailable', current: '0.101.0' }), installedVersionOf(update))
   assert.deepEqual(installedVersionOf({ state: 'unavailable', current: '0.101.0', devBuild: 'dev-4804ee2' }), {
-    text: 'v0.101.0 dev',
+    text: 'v0.101.0',
+    mark: 'dev',
     spoken: 'agnostic-ai Companion version 0.101.0, development build',
     title: 'Development build dev-4804ee2, not a published release',
   })
