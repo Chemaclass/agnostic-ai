@@ -14,8 +14,14 @@ func (s *shell) systemShortcuts() shortcuts {
 	if !onWayland(os.Getenv) {
 		return pressedOnce{libraryShortcuts{s.app.GlobalShortcut}, waitForRelease, &s.shortcutsHeld}
 	}
-	return newDesktopShortcuts(func() (sessionBus, error) { return dbus.ConnectSessionBus() }, s.shortcutAnswered)
+	desktop := newDesktopShortcuts(func() (sessionBus, error) { return dbus.ConnectSessionBus() }, s.shortcutAnswered)
+	desktop.onRelease = windowsOnX11
+	return desktop
 }
+
+// windowsOnX11 reports whether the windows are X11 windows, which they can be
+// on Wayland too.
+var windowsOnX11 = func() bool { return false }
 
 func onWayland(getenv func(string) string) bool {
 	switch strings.ToLower(getenv("XDG_SESSION_TYPE")) {

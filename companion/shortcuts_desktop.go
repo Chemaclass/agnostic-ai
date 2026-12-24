@@ -39,6 +39,9 @@ const (
 	desktopPause = 200 * time.Millisecond
 	// desktopRepeat is the longest time between two signals of held keys.
 	desktopRepeat = 2 * time.Second
+	// desktopRelease is how long a press waits for its keys to come up. GNOME
+	// reports no release when Ctrl or Alt comes up first.
+	desktopRelease = 300 * time.Millisecond
 )
 
 var (
@@ -68,6 +71,10 @@ type desktopShortcuts struct {
 	connect func() (sessionBus, error)
 	// answered hears whether keys work: nil, or why they do not.
 	answered func(keys string, problem error)
+	// onRelease says that a press counts once its keys are up. GNOME hides
+	// that release from XWayland: a window that has the keys by then would
+	// miss the next press of the same key.
+	onRelease func() bool
 
 	mu sync.Mutex
 	// wanted holds one shortcut per action.
@@ -101,7 +108,10 @@ type portalShortcut struct {
 }
 
 func newDesktopShortcuts(connect func() (sessionBus, error), answered func(keys string, problem error)) *desktopShortcuts {
-	return &desktopShortcuts{connect: connect, answered: answered, waiting: map[dbus.ObjectPath]chan portalAnswer{}}
+	return &desktopShortcuts{
+		connect: connect, answered: answered, onRelease: func() bool { return false },
+		waiting: map[dbus.ObjectPath]chan portalAnswer{},
+	}
 }
 
 var _ shortcuts = (*desktopShortcuts)(nil)
@@ -359,6 +369,7 @@ func (d *desktopShortcuts) request(ctx context.Context, bus sessionBus, method s
 func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
 	ran := false
 	down := map[string]time.Time{}
+	released := map[string]func(){}
 	for signal := range signals {
 		switch signal.Name {
 		case portalRequest + ".Response":
@@ -381,6 +392,10 @@ func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
 			}
 			if signal.Name == portalShortcuts+".Deactivated" {
 				delete(down, name)
+				if press := released[name]; press != nil {
+					go press()
+					delete(released, name)
+				}
 				continue
 			}
 			// GNOME sends a held press again and again.
@@ -390,10 +405,16 @@ func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
 				continue
 			}
 			for _, one := range d.heldIn(session) {
-				if one.name() == name {
-					go one.pressed()
-					d.answered(one.keys, nil)
+				if one.name() != name {
+					continue
 				}
+				if d.onRelease() {
+					released[name] = sync.OnceFunc(one.pressed)
+					time.AfterFunc(desktopRelease, released[name])
+				} else {
+					go one.pressed()
+				}
+				d.answered(one.keys, nil)
 			}
 		case portalShortcuts + ".ShortcutsChanged":
 			var session dbus.ObjectPath

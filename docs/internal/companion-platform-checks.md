@@ -8,11 +8,16 @@ These runs record what worked on virtual displays and in virtual machines. Runs 
 
 On 2026-12-24 the checks of [#3222](https://github.com/Chemaclass/agnostic-ai/issues/3222) ran in four desktop sessions: GNOME 48.7 and KDE Plasma 6.3.6, each on X11 and on Wayland. They ran in a virtual machine with Debian 13 (arm64), GTK 4.18.6 and WebKitGTK 2.54.5. A script moved the pointer and typed, and stand-in programs played Claude Code, Codex, Cursor and the cloud list. The issue holds the messages of each run.
 
+Later that day the companion moved to XWayland on both Wayland desktops ([#5481](https://github.com/Chemaclass/agnostic-ai/issues/5481)). The rows on places, windows, the keyboard and copied text ran again there. The other rows of the Wayland column are from the native run before.
+
 | Check | X11 | Wayland |
 |-------|-----|---------|
 | The circle is round with a see-through background, and one click opens the list | Pass | Pass |
-| The list opens beside the circle, and a hidden circle comes back where it was | Pass, also at 200% scaling and on a second monitor | No: the desktop puts both in the middle |
-| The circle stays over a maximized window | Pass | No |
+| The list opens beside the circle, and a hidden circle comes back where it was | Pass, also at 200% scaling and on a second monitor | Pass, also at 150% and 200%, and at 125% on Plasma |
+| The circle stays over a maximized window, and the app in front keeps the keyboard at start and after **Hide** | Pass | Pass |
+| A dragged circle is in its place after a restart | Pass | Pass |
+| Text copied in a terminal shows in the list with `Ctrl+Alt+V` | Pass on Plasma | Pass |
+| Text copied in the list pastes into a terminal | Not run | Pass |
 | The monitor with the circle is unplugged | Pass: the circle is on the remaining one | Pass |
 | `Ctrl+Alt+Space` brings back a hidden companion, and typed text goes to the search | Pass | Pass, on GNOME after you choose **Add** in its question |
 | New shortcut keys work at once and after a restart | Pass | Pass, GNOME asks again first |
@@ -52,9 +57,11 @@ Every run below used containers on an Apple silicon Mac (Docker Desktop, `linux/
 ### Limits and desktop behavior
 
 - Not run: a physical computer and screen; real Claude Code, Codex and Cursor chats and sign-ins; a real cloud session; GNOME 49 or later; Plasma 6.4 or later; Hyprland.
-- On Wayland the desktop places windows, not the program. GNOME, Plasma and Sway show the circle in the middle of the screen at each start, GNOME and Plasma also each time it comes back. Under Sway it was a floating window with a title bar. This Sway rule puts it back in a corner without the title bar: `for_window [app_id="org.wails.agnostic-ai_companion"] border none, sticky enable, move position 1170 690`.
+- On GNOME and Plasma under Wayland the companion runs through XWayland. A live change of the display scale leaves its text blurry until a restart.
+- On GNOME through XWayland, a press of the shortcut opens the list when its keys come up, or after 0.3 seconds. Hold the keys longer and let go of `Space` first, and the first space you then type is lost: GNOME hides that release from XWayland.
+- A native Wayland window, as on Sway, without XWayland or with `GDK_BACKEND=wayland`, is placed by the desktop, not the program. GNOME, Plasma and Sway show the circle in the middle of the screen at each start, GNOME and Plasma also each time it comes back. Under Sway it was a floating window with a title bar. This Sway rule puts it back in a corner without the title bar: `for_window [app_id="org.wails.agnostic-ai_companion"] border none, sticky enable, move position 1170 690`.
 - Wayland has no standard way to keep a window over the others. Under Sway a floating window stays over tiled ones. GNOME's **Always on Top** and Plasma's **Keep Above Others** keep the circle in front until it is hidden.
-- GNOME and Plasma give the keyboard to each Wayland window that shows, so a hidden circle that comes back for a waiting chat takes it from the app in front.
+- GNOME and Plasma give the keyboard to each native Wayland window that shows, so a hidden circle that comes back for a waiting chat takes it from the app in front.
 - On X11, keys that another app or the desktop holds cannot be recorded in the menu. Pressing them closes the open list, as a click on another window does.
 - A running chat's tab is selected in WezTerm, kitty, and `tmux` inside them, on X11 and under Sway (kitty only: WezTerm 20240203 opened no window under headless Sway). Containers with stand-in sessions covered four actions: selecting the tab, naming it, resuming an ended chat in a new tab, and `conversations start`. Other terminals are named, as GNOME Terminal and Alacritty were. agnostic-ai does not bring the window forward on Linux, so the reply says it may be behind.
 
