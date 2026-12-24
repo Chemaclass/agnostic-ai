@@ -654,9 +654,12 @@ const settling = new Map()
  */
 function heldRequest(held, key) {
   const box = element('div', 'held-request')
+  const request = element('div')
+  request.id = heldId(key)
   for (const block of held.blocks) {
-    box.append(element('div', 'held-label', block.label), element('pre', 'held-text', block.text))
+    request.append(element('div', 'held-label', block.label), element('pre', 'held-text', block.text))
   }
+  box.append(request)
   const line = element('div', 'held-actions')
   const off = answering.has(held.id) || (settling.get(key) ?? 0) > Date.now()
   const actions = [['Approve', 'approve'], ['Deny', 'deny']]
@@ -665,6 +668,8 @@ function heldRequest(held, key) {
     const button = element('button', 'held-action is-' + decision, label)
     button.dataset.control = [held.id, held.digest, decision].join(':')
     button.type = 'button'
+    // Tab goes past the request, so a screen reader reads it with the button.
+    button.setAttribute('aria-describedby', request.id)
     button.disabled = off
     button.addEventListener('click', (event) => {
       event.stopPropagation()
@@ -779,6 +784,10 @@ function approvedList(conversation, key, now) {
 
 function approvedId(key) {
   return 'approved-' + key.replace(/[^A-Za-z0-9_-]/g, '-')
+}
+
+function heldId(key) {
+  return 'held-' + key.replace(/[^A-Za-z0-9_-]/g, '-')
 }
 
 function helpersId(key) {
