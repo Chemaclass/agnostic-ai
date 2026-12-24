@@ -77,7 +77,7 @@ func TestChangeShortcut_TriesTheSameKeysAgainAfterTheyWereRefused(t *testing.T) 
 	if s.shortcutProblem != "" || !keys.held[defaultShortcut] {
 		t.Errorf("problem %q, held %v", s.shortcutProblem, keys.held)
 	}
-	if got := strings.Join(keys.calls, "; "); got != "register Ctrl+Alt+Space; register Ctrl+Alt+V; register Ctrl+Alt+Space; register Ctrl+Alt+Space" {
+	if got := strings.Join(keys.calls, "; "); got != "register Ctrl+Alt+Space; register "+defaultSendShortcut+"; register Ctrl+Alt+Space; register Ctrl+Alt+Space" {
 		t.Errorf("calls = %s", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestRegisterShortcuts_TakesTheOpenAndTheSendKeys(t *testing.T) {
 		t.Errorf("held %v; want both defaults", keys.held)
 	}
 	prefs := s.preferences()
-	if prefs.SendShortcut != "Ctrl+Alt+V" || prefs.SendShortcutProblem != "" || prefs.ShortcutProblem != "" {
+	if prefs.SendShortcut != defaultSendShortcut || prefs.SendShortcutProblem != "" || prefs.ShortcutProblem != "" {
 		t.Errorf("preferences = %+v", prefs)
 	}
 }
@@ -159,7 +159,7 @@ func TestRegisterShortcuts_ARefusedSendShortcutSaysWhyAndLeavesTheOpenOne(t *tes
 	s.registerShortcuts()
 
 	prefs := s.preferences()
-	if prefs.SendShortcutProblem != "Ctrl+Alt+V is not active: another app holds these keys" {
+	if prefs.SendShortcutProblem != defaultSendShortcut+" is not active: another app holds these keys" {
 		t.Errorf("send problem = %q", prefs.SendShortcutProblem)
 	}
 	if prefs.ShortcutProblem != "" || !keys.held[defaultShortcut] {
@@ -174,10 +174,10 @@ func TestRegisterShortcuts_KeysSavedForBothStayWithTheOpenShortcut(t *testing.T)
 
 	s.registerShortcuts()
 
-	if got := strings.Join(keys.calls, "; "); got != "register Ctrl+Alt+V" {
+	if got := strings.Join(keys.calls, "; "); got != "register "+defaultSendShortcut {
 		t.Errorf("calls = %s; want the keys taken once", got)
 	}
-	if prefs := s.preferences(); prefs.SendShortcutProblem != "Ctrl+Alt+V is not active: it already opens the list" || prefs.ShortcutProblem != "" {
+	if prefs := s.preferences(); prefs.SendShortcutProblem != defaultSendShortcut+" is not active: it already opens the list" || prefs.ShortcutProblem != "" {
 		t.Errorf("preferences = %+v", prefs)
 	}
 }
@@ -207,7 +207,7 @@ func TestChangeShortcut_RefusesTheKeysOfTheOtherShortcut(t *testing.T) {
 	keys.calls = nil
 
 	err := s.changeOpenShortcut(defaultSendShortcut)
-	if err == nil || err.Error() != "Ctrl+Alt+V already sends the copied text; choose other keys" {
+	if err == nil || err.Error() != defaultSendShortcut+" already sends the copied text; choose other keys" {
 		t.Errorf("open set to the send keys: %v", err)
 	}
 	err = s.changeSendShortcut(defaultShortcut)

@@ -191,7 +191,7 @@ The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log 
   it either way.
 - **[Send one prompt to several chats](https://agnostic-ai.org/docs/cli-reference/companion/#send-one-prompt)** with **Select** beside the ⋯ menu. Choose idle or working chats, write the prompt and check the recipients before sending.
 - **Send copied text** to a chat: copy text anywhere and press the send
-  shortcut, **Ctrl+Alt+V** until you change it in the list's ⋯ menu. With
+  shortcut, **Ctrl+Alt+V** (**Ctrl+Alt+Shift+V** on Windows) until you change it in the list's ⋯ menu. With
   the list open, **Cmd+Shift+V** (Ctrl+Shift+V off a Mac) does the same. A
   banner shows "Click a chat or press Enter to paste these 412 words there"
   with the start of the text. Pick a chat with **↑ ↓** and **Enter**, or a
@@ -218,7 +218,7 @@ The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log 
     leaves the clipboard as you copied it, so text ending in a line break is
     not pasted there: paste it with Cmd+V.
   - **Esc** leaves pick mode. A second **Esc** closes the list.
-  - From any app, press **Ctrl+Alt+V** (⌃⌥V on a Mac) until you change it.
+  - From any app, press **Ctrl+Alt+V** (⌃⌥V on a Mac, Ctrl+Alt+Shift+V on Windows) until you change it.
     The list opens in pick mode on every chat, with the search cleared. When
     exactly one chat can take typed text, the text goes straight there: the
     banner names the chat, the text flies into its row, and the list hides.

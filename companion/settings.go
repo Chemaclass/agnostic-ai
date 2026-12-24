@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/companion/internal/atomicfile"
@@ -22,7 +23,16 @@ const defaultShortcut = "Ctrl+Alt+Space"
 
 // defaultSendShortcut opens the list to send the copied text, beside
 // the system's own paste keys.
-const defaultSendShortcut = "Ctrl+Alt+V"
+var defaultSendShortcut = defaultSendShortcutOn(runtime.GOOS)
+
+// defaultSendShortcutOn adds Shift on Windows, where AltGr is Ctrl+Alt:
+// AltGr+V types "@" on Czech, Hungarian, Croatian and other keyboards.
+func defaultSendShortcutOn(goos string) string {
+	if goos == "windows" {
+		return "Ctrl+Alt+Shift+V"
+	}
+	return "Ctrl+Alt+V"
+}
 
 // settings is what the companion remembers between runs.
 type settings struct {

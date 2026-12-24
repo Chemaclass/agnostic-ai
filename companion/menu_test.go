@@ -143,7 +143,7 @@ func TestBubbleMenu_FollowsTheSharedList(t *testing.T) {
 	}
 	want := []string{"Appearance", "[x] Animate companion", "[x] Dim when idle", "[x] Small companion", "Shortcuts",
 		shortcutLabel("Open from anywhere", "Ctrl+Alt+Space", runtime.GOOS == "darwin"),
-		shortcutLabel("Send copied text", "Ctrl+Alt+V", runtime.GOOS == "darwin"), "App", "[x] Start at login", "Hide Agnostic Companion", "Quit Agnostic Companion"}
+		shortcutLabel("Send copied text", defaultSendShortcut, runtime.GOOS == "darwin"), "App", "[x] Start at login", "Hide Agnostic Companion", "Quit Agnostic Companion"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("menu = %q\nwant %q", got, want)
 	}

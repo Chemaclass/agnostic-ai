@@ -517,6 +517,25 @@ test('keys every app uses are refused and the old shortcut stays', async ({ page
   await expect(settingsMenu(page)).not.toContainText('every app uses')
 })
 
+test('keys that type a sign with AltGr are refused with that sign', async ({ page }) => {
+  await openPanel(page)
+  await openSettings(page)
+  const posts = sent(page, '/api/preferences/send-shortcut')
+  const send = settingsMenu(page).getByRole('button', { name: 'Send copied text' })
+  await send.click()
+
+  // What Windows' web view sends for the AltGr key, then for Ctrl+Alt+V, on a Czech keyboard.
+  await page.evaluate(() => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'AltGraph', code: 'AltRight', keyCode: 18, modifierAltGraph: true, bubbles: true, cancelable: true })))
+  await expect(settingsMenu(page)).toContainText('AltGr types signs on this keyboard; hold Ctrl and Alt instead')
+
+  await send.click()
+  await page.evaluate(() => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: '@', code: 'KeyV', keyCode: 86, modifierAltGraph: true, bubbles: true, cancelable: true })))
+
+  await expect(settingsMenu(page)).toContainText('AltGr+V types @ on this keyboard; choose other keys')
+  await expect(send).toHaveText('⌃⌥V')
+  expect(posts).toEqual([])
+})
+
 test('the send shortcut changes on its own, and the open shortcut\'s keys are refused', async ({ page }) => {
   await openPanel(page)
   await openSettings(page)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HELPERS_SHOWN, configDirTagOf, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf, workingHelperCountOf } from '../frontend/model.js'
+import { HELPERS_SHOWN, configDirTagOf, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedAltGrOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf, workingHelperCountOf } from '../frontend/model.js'
 
 import { missingToolsNoteOf } from '../frontend/model.js'
 
@@ -660,6 +660,23 @@ test('records the letter a key types on this keyboard, not the one a US keyboard
     ['French 1', 'Digit1', 49, '&', 'Ctrl+Alt+1'],
   ]) {
     assert.equal(shortcutOf(press(code, keyCode, key), true), want, keyboard)
+  }
+})
+
+test('refuses the AltGr key, and keys that type a sign on this keyboard', () => {
+  // Windows reports Ctrl+Alt as AltGraph where the keyboard types something with it.
+  const press = (code, keyCode, key, { altGraph = true, shiftKey = false } = {}) => ({ code, keyCode, key, shiftKey, getModifierState: (name) => name === 'AltGraph' && altGraph })
+  for (const [keyboard, pressed, want] of [
+    ['Czech V', press('KeyV', 86, '@'), 'AltGr+V types @ on this keyboard; choose other keys'],
+    ['Czech 2', press('Digit2', 50, 'Dead'), 'AltGr+2 types an accent on this keyboard; choose other keys'],
+    ['Polish L with Shift', press('KeyL', 76, 'Ł', { shiftKey: true }), 'AltGr+Shift+L types Ł on this keyboard; choose other keys'],
+    ['Canadian Space', press('Space', 32, '\u00a0'), 'AltGr+Space types a no-break space on this keyboard; choose other keys'],
+    ['Romanian Space', press('Space', 32, ' '), 'AltGr+Space types a space on this keyboard; choose other keys'],
+    ['the AltGr key', press('AltRight', 18, 'AltGraph'), 'AltGr types signs on this keyboard; hold Ctrl and Alt instead'],
+    ['German K', press('KeyK', 75, 'k', { altGraph: false }), undefined],
+    ['the Alt key', press('AltLeft', 18, 'Alt', { altGraph: false }), undefined],
+  ]) {
+    assert.equal(refusedAltGrOf(pressed), want, keyboard)
   }
 })
 
