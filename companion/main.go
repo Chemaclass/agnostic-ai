@@ -831,6 +831,9 @@ func floating(options application.WebviewWindowOptions) application.WebviewWindo
 		WindowLevel: application.MacWindowLevelFloating,
 		CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces |
 			application.MacWindowCollectionBehaviorFullScreenAuxiliary,
+		// Named for links, but without it Tab skips every button unless
+		// System Settings > Keyboard > Keyboard navigation is on.
+		WebviewPreferences: application.MacWebviewPreferences{TabFocusesLinks: application.Enabled},
 	}
 	options.Windows = application.WindowsWindow{
 		HiddenOnTaskbar:                   true,
