@@ -52,6 +52,17 @@ The circle appears at startup. Click it or use the global shortcut to open the c
 
 Tested in virtual X11 and Wayland sessions. Under Wayland, the desktop controls where the circle appears and whether it stays above other windows. [Native desktop verification](https://github.com/Chemaclass/agnostic-ai/issues/3222) is open.
 
+Under Wayland, the desktop also decides about the companion's [shortcuts](#menus):
+
+| Desktop | What happens |
+|---|---|
+| GNOME 48 or later | It asks whether to add the shortcuts. Choose **Add**. After **Cancel** neither shortcut works, and it asks again when the companion next starts. |
+| KDE Plasma 6 | It adds them. Plasma 6.3 also opens **System Settings > Shortcuts** when it adds one. Since Plasma 6.4 it asks first. |
+| Hyprland | It leaves the keys to you. List the shortcuts with `hyprctl globalshortcuts` and bind them with the `global` dispatcher. After each start, the companion's menu calls a shortcut inactive until you press its keys once. |
+| Sway, or GNOME before 48 (Ubuntu 24.04) | It gives apps no shortcuts. In the desktop's own settings, add one that runs `agnostic-ai companion`: it opens the list. |
+
+On GNOME and Plasma, change the keys in the companion's menu. GNOME accepts keys it uses itself but does not pass them on, so choose others. If you change the keys in the desktop's settings instead, the companion's menu keeps showing the old ones. On GNOME 48, also sign out and in again after a change in **Settings > Apps > Agnostic Companion**: until then the companion's shortcuts do not work.
+
 #### Windows {#windows-runs}
 
 Tested on a Windows Server 2025 CI runner. [Windows 11 desktop verification](https://github.com/Chemaclass/agnostic-ai/issues/3221) is open.
@@ -62,10 +73,10 @@ See the [platform test results](https://github.com/Chemaclass/agnostic-ai/blob/m
 
 | Command | What it does |
 |---|---|
-| `agnostic-ai companion install` | Installs or replaces the terminal-installed app. Use `--source <path>` to build from the `companion` folder of a checkout. |
+| `agnostic-ai companion install` | Installs or replaces the terminal-installed app. On Linux, it also adds the app to your app menu. Use `--source <path>` to build from the `companion` folder of a checkout. |
 | `agnostic-ai companion` | Starts the app or opens the running app's list. |
 | `agnostic-ai companion stop` | Stops a terminal-installed companion and its server. For the disk-image app, choose **Quit Agnostic Companion**. |
-| `agnostic-ai companion uninstall` | Stops and removes a terminal-installed companion, disables start at login, and removes the app settings. Keeps conversation marks. |
+| `agnostic-ai companion uninstall` | Stops and removes a terminal-installed companion and its app menu entry, disables start at login, and removes the app settings. Keeps conversation marks. |
 | `agnostic-ai companion update-status --json` | Prints the installed and latest stable releases, install method, and available upgrade command. Add `--refresh` to check GitHub now. |
 
 {% <details summary="Commands for the macOS disk-image app"> %}

@@ -306,7 +306,8 @@ and **Quit** while permission and mailbox settings load.
   menu, ready to change them. A shortcut takes its keys away from every other
   app, so pick one nothing else uses. Keys another app already holds are
   refused and the old shortcut stays. macOS, Windows and X11 ask for no
-  permission; a Wayland desktop asks you once to approve it.
+  permission. A Wayland desktop decides after the new keys are saved: if it
+  does not give them, the menu says why and the old ones are gone.
 - **Send copied text** shows the send shortcut and changes the same way. The
   two shortcuts cannot share keys: keys the other one uses are refused.
 - **Hide Agnostic Companion** takes the circle and the list off the

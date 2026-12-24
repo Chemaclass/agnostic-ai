@@ -177,6 +177,8 @@ type companionTools struct {
 	// noSessionBus reports whether this shell has no D-Bus session bus,
 	// the only way to reach a running companion on Linux.
 	noSessionBus func() bool
+	// menuEntry is the companion's app entry on Linux; empty elsewhere.
+	menuEntry string
 	// sign signs the app with the certificate kept in folder.
 	sign func(ctx context.Context, folder, app string) error
 	// rename moves a file or folder, as os.Rename does.
@@ -212,10 +214,11 @@ func systemCompanionTools() companionTools {
 				return err == nil
 			})
 		},
-		sign:   signCompanion,
-		rename: os.Rename,
-		macOS:  macos.Version,
-		pause:  time.Sleep,
+		menuEntry: systemCompanionMenuEntry(runtime.GOOS, os.Getenv),
+		sign:      signCompanion,
+		rename:    os.Rename,
+		macOS:     macos.Version,
+		pause:     time.Sleep,
 	}
 }
 
@@ -354,7 +357,9 @@ func newCompanionInstallCmd(tools companionTools) *cobra.Command {
 			"needs Go, and on macOS the Xcode Command Line Tools, on Linux a C compiler with the " +
 			"GTK 4, WebKitGTK 6.0 and X11 development packages; it names what is missing. On " +
 			"macOS it installs an app with the agnostic-ai icon, signed on this machine, and " +
-			"replaces a bare program an earlier release installed. `agnostic-ai upgrade` updates " +
+			"replaces a bare program an earlier release installed. On Linux it adds the companion " +
+			"to your app menu, which a Wayland desktop needs before it lets the companion have " +
+			"shortcuts. `agnostic-ai upgrade` updates " +
 			"an installed companion; run this after external upgrades or to retry a failed update. " +
 			"A companion that runs is stopped for the install and " +
 			"started again after it.",
@@ -431,7 +436,7 @@ func newCompanionUninstallCmd(tools companionTools) *cobra.Command {
 		Use:   "uninstall",
 		Short: "Remove the companion from this machine.",
 		Long: "Ends the companion, turns off start at login, and deletes the built program, its " +
-			"place and its shortcut. The read and archive marks stay, because " +
+			"app menu entry on Linux, its place and its shortcut. The read and archive marks stay, because " +
 			"`agnostic-ai serve` uses them too. `agnostic-ai companion install` builds it again.",
 		Example: `  agnostic-ai companion uninstall`,
 		Args:    cobra.NoArgs,

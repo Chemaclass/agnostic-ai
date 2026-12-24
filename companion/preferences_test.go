@@ -20,7 +20,8 @@ type fakeShortcuts struct {
 	calls []string
 }
 
-func (f *fakeShortcuts) Register(keys string, _ func()) error {
+func (f *fakeShortcuts) Register(shortcut globalShortcut) error {
+	keys := shortcut.keys
 	f.calls = append(f.calls, "register "+keys)
 	if f.refused[keys] {
 		return errors.New("another app holds these keys")
@@ -167,12 +168,33 @@ func TestRegisterShortcuts_ARefusedSendShortcutSaysWhyAndLeavesTheOpenOne(t *tes
 	}
 }
 
+func TestShortcutAnswered_TellsTheMenusAboutTheKeysInUse(t *testing.T) {
+	s := shellWith(t, &fakeShortcuts{})
+	var told preferences
+	s.tellPreferences = func(prefs preferences) { told = prefs }
+	s.registerShortcuts()
+
+	s.shortcutAnswered(defaultSendShortcut, errors.New("your desktop did not allow it"))
+	s.shortcutAnswered("Ctrl+Alt+J", errors.New("too late, for keys no longer chosen"))
+
+	if told.SendShortcutProblem != defaultSendShortcut+" is not active: your desktop did not allow it" || told.ShortcutProblem != "" {
+		t.Errorf("after a refusal the menus show %+v", told)
+	}
+
+	s.shortcutAnswered(defaultSendShortcut, nil)
+
+	if told.SendShortcutProblem != "" {
+		t.Errorf("after an approval the menus still say %q", told.SendShortcutProblem)
+	}
+}
+
 func TestRegisterShortcuts_KeysSavedForBothStayWithTheOpenShortcut(t *testing.T) {
 	keys := &fakeShortcuts{}
 	s := shellWith(t, keys)
 	s.settings.Shortcut = defaultSendShortcut
 
 	s.registerShortcuts()
+	s.shortcutAnswered(defaultSendShortcut, nil)
 
 	if got := strings.Join(keys.calls, "; "); got != "register "+defaultSendShortcut {
 		t.Errorf("calls = %s; want the keys taken once", got)
@@ -279,5 +301,22 @@ func TestChangeShortcut_KeepsTheOldKeysWhenTheSettingsCannotBeSaved(t *testing.T
 	}
 	if keys.held["Cmd+Shift+K"] || !keys.held[defaultShortcut] {
 		t.Errorf("held = %v; want only the old keys", keys.held)
+	}
+
+	// A desktop that still asks about the old keys has to be asked again:
+	// asking for the new ones took that question back.
+	var told preferences
+	s.tellPreferences = func(prefs preferences) { told = prefs }
+	s.shortcutAnswered(defaultShortcut, errors.New("your desktop is asking you to allow it"))
+	delete(keys.held, defaultShortcut)
+
+	if err := s.changeOpenShortcut("Cmd+Shift+K"); err == nil {
+		t.Fatal("a change whose save failed reported success")
+	}
+	if keys.held["Cmd+Shift+K"] || !keys.held[defaultShortcut] || s.shortcutProblem != "" {
+		t.Errorf("held = %v, problem %q; want the old keys asked for again", keys.held, s.shortcutProblem)
+	}
+	if told.ShortcutProblem != "" {
+		t.Errorf("the menus still say %q", told.ShortcutProblem)
 	}
 }

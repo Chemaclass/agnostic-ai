@@ -212,8 +212,8 @@ func liveScreen() *application.Screen {
 // liveShortcuts records the keys instead of taking them from the system.
 type liveShortcuts struct{}
 
-func (liveShortcuts) Register(keys string, _ func()) error {
-	log.Printf("e2elive: shortcut register %s (stub)", keys)
+func (liveShortcuts) Register(shortcut globalShortcut) error {
+	log.Printf("e2elive: shortcut register %s (stub)", shortcut.keys)
 	return nil
 }
 func (liveShortcuts) Unregister(keys string) error {

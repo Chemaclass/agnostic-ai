@@ -240,6 +240,7 @@ func installCompanion(ctx context.Context, out io.Writer, live bool, tools compa
 			return err
 		}
 		_, _ = fmt.Fprintf(out, "✓ Installed %s\n", target)
+		addToAppMenu(out, tools.menuEntry, target)
 		_, _ = fmt.Fprintln(out, "Start it with: agnostic-ai companion")
 		return nil
 	}
@@ -326,6 +327,7 @@ func replaceInstalledCompanion(ctx context.Context, out io.Writer, tools compani
 		if err == nil {
 			err = recordCompanionInstall(dir, build.revision)
 		}
+		addToAppMenu(out, tools.menuEntry, installed)
 	}
 	if !ran {
 		if err == nil {

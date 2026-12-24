@@ -58,6 +58,9 @@ func uninstallCompanion(ctx context.Context, out io.Writer, tools companionTools
 	if loginOff || left {
 		_, _ = fmt.Fprintln(out, "✓ Start at login is off")
 	}
+	if err := removeFromAppMenu(tools.menuEntry); err != nil {
+		return err
+	}
 	if err := removeCompanionFiles(tools, dir, goos, found); err != nil {
 		return err
 	}

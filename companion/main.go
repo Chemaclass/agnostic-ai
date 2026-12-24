@@ -1070,7 +1070,7 @@ func main() {
 			ActivationPolicy: application.ActivationPolicyAccessory,
 		},
 		// Existing Sway rules match this ID.
-		Linux:   application.LinuxOptions{ApplicationID: "org.wails.agnostic-ai_companion"},
+		Linux:   application.LinuxOptions{ApplicationID: linuxAppID},
 		Windows: application.WindowsOptions{WebviewUserDataPath: webviewDataPath(path)},
 		Assets:  application.AssetOptions{Handler: s.routes(in, pages)},
 		// One companion at a time. Starting it again brings back the one
@@ -1106,7 +1106,7 @@ func main() {
 	}
 
 	s.screens = s.app.Screen.GetAll
-	s.shortcuts = s.app.GlobalShortcut
+	s.shortcuts = s.systemShortcuts()
 	s.login = systemAutostart(s.app.Autostart)
 	s.tellPreferences = func(prefs preferences) {
 		s.app.Event.Emit(eventPreferences, prefs)
