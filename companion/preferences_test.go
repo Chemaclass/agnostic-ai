@@ -194,6 +194,7 @@ func TestRegisterShortcuts_KeysSavedForBothStayWithTheOpenShortcut(t *testing.T)
 	s.settings.Shortcut = defaultSendShortcut
 
 	s.registerShortcuts()
+	s.shortcutAnswered(defaultSendShortcut, nil)
 
 	if got := strings.Join(keys.calls, "; "); got != "register "+defaultSendShortcut {
 		t.Errorf("calls = %s; want the keys taken once", got)
@@ -300,5 +301,17 @@ func TestChangeShortcut_KeepsTheOldKeysWhenTheSettingsCannotBeSaved(t *testing.T
 	}
 	if keys.held["Cmd+Shift+K"] || !keys.held[defaultShortcut] {
 		t.Errorf("held = %v; want only the old keys", keys.held)
+	}
+
+	// A desktop that still asks about the old keys has to be asked again:
+	// asking for the new ones took that question back.
+	s.shortcutAnswered(defaultShortcut, errors.New("your desktop is asking you to allow it"))
+	delete(keys.held, defaultShortcut)
+
+	if err := s.changeOpenShortcut("Cmd+Shift+K"); err == nil {
+		t.Fatal("a change whose save failed reported success")
+	}
+	if keys.held["Cmd+Shift+K"] || !keys.held[defaultShortcut] || s.shortcutProblem != "" {
+		t.Errorf("held = %v, problem %q; want the old keys asked for again", keys.held, s.shortcutProblem)
 	}
 }

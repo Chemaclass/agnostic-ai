@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -40,8 +41,9 @@ func (l *heardLines) takes(t *testing.T, what string, want ...string) {
 
 // fakeDesktop stands in for the services of the session bus.
 type fakeDesktop struct {
-	signals chan<- *dbus.Signal
-	heard   heardLines
+	signals   chan<- *dbus.Signal
+	connected atomic.Bool
+	heard     heardLines
 	// nameless is how often the desktop does not know the companion yet.
 	nameless int
 	// old is a portal that cannot be told a name.
@@ -70,11 +72,20 @@ var errNoSuchService = dbus.Error{Name: "org.freedesktop.DBus.Error.ServiceUnkno
 
 func (f *fakeDesktop) Names() []string { return []string{":1.42"} }
 
-func (f *fakeDesktop) Signal(signals chan<- *dbus.Signal) { f.signals = signals }
+func (f *fakeDesktop) Signal(signals chan<- *dbus.Signal) {
+	f.signals = signals
+	f.connected.Store(true)
+}
 
 func (f *fakeDesktop) AddMatchSignal(...dbus.MatchOption) error { return nil }
 
-func (f *fakeDesktop) Close() error { return nil }
+func (f *fakeDesktop) Connected() bool { return f.connected.Load() }
+
+func (f *fakeDesktop) Close() error {
+	f.connected.Store(false)
+	close(f.signals)
+	return nil
+}
 
 func (f *fakeDesktop) Object(service string, path dbus.ObjectPath) dbus.BusObject {
 	return fakeService{desktop: f, service: service, path: path}
@@ -83,6 +94,12 @@ func (f *fakeDesktop) Object(service string, path dbus.ObjectPath) dbus.BusObjec
 func (f *fakeDesktop) signal(name string, session string, body ...any) {
 	f.signals <- &dbus.Signal{Name: portalShortcuts + "." + name, Path: portalPath, Body: append([]any{dbus.ObjectPath(session)}, body...)}
 	synctest.Wait()
+}
+
+// owner says that the desktop's service now runs as another process, or not at all.
+func (f *fakeDesktop) owner(before, now string) {
+	f.signals <- &dbus.Signal{Name: "org.freedesktop.DBus.NameOwnerChanged", Path: "/org/freedesktop/DBus", Body: []any{portalName, before, now}}
+	passes(time.Minute)
 }
 
 func (f *fakeDesktop) press(session, name string) {
@@ -109,6 +126,14 @@ func gives(keys string) func([]portalShortcut) map[string]dbus.Variant {
 }
 
 func saysNothing([]portalShortcut) map[string]dbus.Variant { return map[string]dbus.Variant{} }
+
+// givesNoKeys is GNOME's answer for shortcuts whose keys the person removed.
+func givesNoKeys(asked []portalShortcut) map[string]dbus.Variant {
+	for i := range asked {
+		asked[i].Details = map[string]dbus.Variant{}
+	}
+	return map[string]dbus.Variant{"shortcuts": dbus.MakeVariant(asked)}
+}
 
 type fakeService struct {
 	dbus.BusObject
@@ -215,7 +240,7 @@ func askDesktop(t *testing.T, desktop *fakeDesktop, test func(shortcuts *desktop
 			told.add("%s: %v", keys, problem)
 		})
 		test(shortcuts, &told)
-		close(desktop.signals)
+		_ = desktop.Close()
 	})
 }
 
@@ -291,7 +316,8 @@ func TestDesktopShortcuts_SaysWhetherTheKeysWork(t *testing.T) {
 		"not allowed on GNOME":            {&fakeDesktop{code: 2, answer: saysNothing}, "your desktop did not allow it; choose the keys again to be asked again"},
 		"allowed by an older desktop":     {&fakeDesktop{old: true}, "<nil>"},
 		"not allowed by an older desktop": {&fakeDesktop{old: true, code: 1, answer: saysNothing}, "your desktop did not allow it; choose the keys again to be asked again"},
-		"allowed without keys":            {&fakeDesktop{answer: gives("")}, "your desktop does not give the companion these keys; choose others"},
+		"allowed without keys":            {&fakeDesktop{answer: givesNoKeys}, "your desktop does not give the companion these keys; choose others"},
+		"left to the person, on Hyprland": {&fakeDesktop{answer: gives("")}, "your desktop leaves the keys to you; set them in its settings"},
 		"no shortcuts at all":             {&fakeDesktop{refusal: noService}, "your desktop gives apps no shortcuts"},
 		"another refusal":                 {&fakeDesktop{refusal: other}, "your desktop refused it: it failed"},
 		"no app entry":                    {&fakeDesktop{nameless: 99, refusal: noName}, "your desktop does not know the companion; run: agnostic-ai companion install"},
@@ -302,11 +328,6 @@ func TestDesktopShortcuts_SaysWhetherTheKeysWork(t *testing.T) {
 				_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
 				passes(time.Minute)
 
-				if tc.desktop.nameless > 0 {
-					// The wait for the name reads like a question that is open.
-					told.takes(t, "the companion heard", "Ctrl+Alt+Space: "+errDesktopAsks.Error(), "Ctrl+Alt+Space: "+tc.want)
-					return
-				}
 				told.takes(t, "the companion heard", "Ctrl+Alt+Space: "+tc.want)
 			})
 		})
@@ -372,6 +393,40 @@ func TestDesktopShortcuts_APressRunsItsShortcut(t *testing.T) {
 		desktop.press("/session/7", "open-list-ctrl-alt-space")
 
 		ran.takes(t, "ran", "send", "open")
+	})
+}
+
+func TestDesktopShortcuts_APressShowsThatTheKeysWork(t *testing.T) {
+	desktop := &fakeDesktop{answer: gives("")}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", func() {}))
+		passes(time.Minute)
+		told.takes(t, "before the person set the keys", "Ctrl+Alt+Space: "+errDesktopLeaves.Error())
+
+		desktop.press("/session/1", "open-list-ctrl-alt-space")
+
+		told.takes(t, "after a press", "Ctrl+Alt+Space: <nil>")
+	})
+}
+
+func TestDesktopShortcuts_AsksAgainWhenTheDesktopsServiceStartsAgain(t *testing.T) {
+	desktop := &fakeDesktop{}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+		passes(time.Minute)
+		desktop.owner("", ":1.5")
+		desktop.heard.takes(t, "after its first start", "register "+linuxAppID, "/session/1: open-list-ctrl-alt-space = CTRL+ALT+space (Open the list)")
+		told.takes(t, "the companion first heard", "Ctrl+Alt+Space: <nil>")
+
+		desktop.owner(":1.5", "")
+		desktop.heard.takes(t, "while it is gone")
+
+		desktop.owner("", ":1.9")
+		desktop.heard.takes(t, "after it started again", "register "+linuxAppID, "/session/2: open-list-ctrl-alt-space = CTRL+ALT+space (Open the list)")
+		told.takes(t, "the companion heard", "Ctrl+Alt+Space: <nil>")
+
+		desktop.owner(":1.9", ":1.12")
+		desktop.heard.takes(t, "after another took its place", "register "+linuxAppID, "/session/3: open-list-ctrl-alt-space = CTRL+ALT+space (Open the list)")
 	})
 }
 

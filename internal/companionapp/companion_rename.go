@@ -170,6 +170,7 @@ func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companion
 			}
 		}
 	}
+	addToAppMenu(out, tools.menuEntry, newProgram)
 	if ran {
 		start := func() error { return startInstalledCompanion(tools, newProgram) }
 		if build.goos == "darwin" {
@@ -183,7 +184,6 @@ func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companion
 		}
 	}
 	reportRenamedCompanionInstall(out, target, login.enabled || removedLoginFrom != "", ran)
-	addToAppMenu(out, tools.menuEntry, newProgram)
 	return false, recordCompanionInstall(dir, build.revision)
 }
 

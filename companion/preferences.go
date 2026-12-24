@@ -209,15 +209,20 @@ func (s *shell) shortcutAnswered(keys string, problem error) {
 	s.changingShortcut.Lock()
 	defer s.changingShortcut.Unlock()
 	open, send := s.shortcutSlots()
+	changed := false
 	s.mu.Lock()
-	switch keys {
-	case open.keys(s.settings):
-		*open.problem = inactive(keys, problem)
-	case send.keys(s.settings):
-		*send.problem = inactive(keys, problem)
+	for _, slot := range []shortcutSlot{open, send} {
+		if keys == slot.keys(s.settings) {
+			said := inactive(keys, problem)
+			changed = said != *slot.problem
+			*slot.problem = said
+			break
+		}
 	}
 	s.mu.Unlock()
-	s.preferencesChanged()
+	if changed {
+		s.preferencesChanged()
+	}
 }
 
 func (s *shell) changeOpenShortcut(keys string) error {
@@ -237,7 +242,8 @@ func (s *shell) changeSendShortcut(keys string) error {
 // tries again: the problem clears only once the system takes them. The
 // other shortcut's keys are refused: one press cannot do both. Keys the
 // other shortcut lost to this one at start are tried for it again once
-// this one lets them go.
+// this one lets them go. On Wayland the desktop answers after all this:
+// its refusal becomes the new keys' problem and brings no old ones back.
 func (s *shell) changeShortcut(slot, other shortcutSlot, keys string) error {
 	s.changingShortcut.Lock()
 	defer s.changingShortcut.Unlock()
@@ -269,9 +275,11 @@ func (s *shell) changeShortcut(slot, other shortcutSlot, keys string) error {
 	}
 	if err := s.changeSettings(func(saved *settings) { slot.save(saved, keys) }); err != nil {
 		_ = s.shortcuts.Unregister(keys)
+		first := &other
 		if oldIsHeld {
-			s.registerShortcut(slot, nil)
+			first = nil
 		}
+		s.registerShortcut(slot, first)
 		return err
 	}
 	s.mu.Lock()

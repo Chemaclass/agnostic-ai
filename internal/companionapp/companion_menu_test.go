@@ -13,12 +13,11 @@ import (
 )
 
 func TestSystemCompanionMenuEntry_IsWhereALinuxDesktopLooks(t *testing.T) {
-	name := "org.wails.agnostic-ai_companion.desktop"
 	for _, tt := range []struct{ goos, home, data, want string }{
-		{"linux", "/home/ada", "", filepath.Join("/home/ada", ".local", "share", "applications", name)},
-		{"linux", "/home/ada", "/data", filepath.Join("/data", "applications", name)},
+		{"linux", "/home/ada", "", "/home/ada/.local/share/applications/org.wails.agnostic-ai_companion.desktop"},
+		{"linux", "/home/ada", "/data", "/data/applications/org.wails.agnostic-ai_companion.desktop"},
 		// The specification says to ignore a relative path.
-		{"linux", "/home/ada", "data", filepath.Join("/home/ada", ".local", "share", "applications", name)},
+		{"linux", "/home/ada", "data", "/home/ada/.local/share/applications/org.wails.agnostic-ai_companion.desktop"},
 		{"linux", "", "", ""},
 		{"darwin", "/Users/ada", "", ""},
 		{"windows", `C:\Users\ada`, "", ""},
@@ -95,8 +94,9 @@ func TestInstallCompanion_AddsARenamedOneToTheAppMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got, err := os.ReadFile(tools.menuEntry); err != nil || !strings.Contains(string(got), "Exec=") {
-		t.Errorf("entry: %v\n%s", err, got)
+	want := `Exec="` + menuExecEscapes.Replace(companionFile(dir, "linux")) + `"`
+	if got, err := os.ReadFile(tools.menuEntry); err != nil || !strings.Contains(string(got), want) {
+		t.Errorf("entry: %v\n%s\nwant in it: %s", err, got, want)
 	}
 }
 

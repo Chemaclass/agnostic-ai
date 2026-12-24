@@ -39,20 +39,21 @@ func (p plasma) correct(given givenShortcuts, wanted []globalShortcut) givenShor
 	if p.ask("getComponent", linuxAppID).Store(&component) != nil {
 		return given
 	}
-	held := givenShortcuts{}
+	corrected := givenShortcuts{}
 	for _, one := range wanted {
 		var keys []struct{ Codes []int32 }
 		if p.ask("shortcutKeys", []string{linuxAppID, one.name(), "", ""}).Store(&keys) != nil {
 			return given
 		}
+		corrected[one.name()] = errDesktopNoKeys
 		// A shortcut without keys has one entry of zeros.
 		for _, key := range keys {
 			if len(key.Codes) > 0 && key.Codes[0] != 0 {
-				held[one.name()] = one.keys
+				corrected[one.name()] = nil
 			}
 		}
 	}
-	return held
+	return corrected
 }
 
 // forgetNumbered frees the keys the companion held up to 0.106.0. It

@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -25,13 +26,13 @@ func systemCompanionMenuEntry(goos string, getenv func(string) string) string {
 		return ""
 	}
 	data := getenv("XDG_DATA_HOME")
-	if !filepath.IsAbs(data) {
-		data = filepath.Join(getenv("HOME"), ".local", "share")
+	if !path.IsAbs(data) {
+		data = path.Join(getenv("HOME"), ".local", "share")
 	}
-	if !filepath.IsAbs(data) {
+	if !path.IsAbs(data) {
 		return ""
 	}
-	return filepath.Join(data, "applications", companionAppID+".desktop")
+	return path.Join(data, "applications", companionAppID+".desktop")
 }
 
 // menuExecEscapes keeps a path whole inside the quotes of an app entry's
