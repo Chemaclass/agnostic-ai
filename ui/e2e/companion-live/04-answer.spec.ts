@@ -69,6 +69,26 @@ for (const [button, behavior, logged] of [['Approve', '"behavior":"allow"', 'app
   })
 }
 
+test('flow 4: a screen reader hears a request once when it arrives, and that Approve went through', async ({ page }) => {
+  await openPanel(page)
+  await page.request.post('/api/panel/show')
+  const heard: string[] = []
+  await page.exposeFunction('hear', (sentence: string) => heard.push(sentence))
+  await page.locator('#spoken').evaluate((region) => {
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) for (const line of addedNodes) (window as any).hear(line.textContent)
+    }).observe(region, { childList: true })
+  })
+  const { done } = hook('claude', bash('spoken'))
+  await expect.poll(() => heard, { timeout: 15_000 }).toEqual(['Clean the build folder and rebuild waits for you'])
+  // The list is read again every few seconds.
+  await page.waitForTimeout(6_000)
+  await row(page, 'Clean the build folder and rebuild').getByRole('button', { name: 'Approve', exact: true }).click()
+  await done
+  await expect.poll(() => heard).toEqual(['Clean the build folder and rebuild waits for you', 'Approved: Clean the build folder and rebuild'])
+  await page.request.post('/api/panel/hide')
+})
+
 test('flow 4: a held request is counted in Needs you while it waits for an answer', async ({ page }) => {
   await openPanel(page)
   const { child, done } = hook('claude', bash('count'))

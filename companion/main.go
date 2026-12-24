@@ -109,6 +109,8 @@ const (
 	eventUpdateAsked = "update-asked"
 	// eventKeptShells says the kept shells changed; its data is the new list.
 	eventKeptShells = "kept-shells"
+	// eventSpoken gives the page in front a sentence for the screen reader; its data is spoken.
+	eventSpoken = "spoken"
 )
 
 // reopenGuard is how soon after the panel hid on losing focus a click
@@ -152,6 +154,9 @@ type shell struct {
 	processStarts func(pids []int) (map[int]string, error)
 	// openPage opens a web page in the default browser.
 	openPage func(string) error
+	// sayAloud has the system read a sentence, and reports whether it can;
+	// nil leaves it to the page in front.
+	sayAloud func(string) bool
 	// dashboardOpener replaces the browser when the dashboard's address is
 	// ready; the live end-to-end harness sets it, the app leaves it nil.
 	dashboardOpener func(view *exec.Cmd, target string) error
@@ -293,7 +298,8 @@ func (s *shell) placeReturningBubble() {
 }
 
 // listRead notes what waits in a new list. While hidden, something new
-// waiting brings the circle back faded, without the list or the keys.
+// waiting brings the circle back faded, without the list or the keys. A
+// screen reader hears what asks for an answer.
 func (s *shell) listRead(list json.RawMessage) {
 	now, ok := waitingIn(list, s.keptShells(), time.Now())
 	if !ok {
@@ -303,9 +309,13 @@ func (s *shell) listRead(list json.RawMessage) {
 	before, known := s.waitingSeen, s.waitingSeenKnown
 	s.waitingSeen, s.waitingSeenKnown = now, true
 	s.placing.Unlock()
-	if known && now.gained(before) {
+	if !known {
+		return
+	}
+	if now.gained(before) {
 		s.changePresence(hidden, fadedBack)
 	}
+	s.sayAsking(now.newlyAsking(before))
 }
 
 // quitRestWait is how long the companion waits for its server to stop
@@ -963,7 +973,7 @@ func main() {
 	}
 
 	takeFirstClick()
-	s := &shell{settingsPath: path, settings: saved, server: newServer()}
+	s := &shell{settingsPath: path, settings: saved, server: newServer(), sayAloud: sayAloud}
 	s.inbox = newInbox(s.server, version, func() {
 		s.app.Event.Emit(eventInbox, s.inbox.version())
 		s.listRead(s.inbox.held())
@@ -983,6 +993,7 @@ func main() {
 		})
 	}
 	in.readClipboardHTML = clipboardHTML
+	in.answered = s.sayAnswered
 	in.writeClipboard = func(ctx context.Context, text string) bool {
 		clipboard.Lock()
 		defer clipboard.Unlock()

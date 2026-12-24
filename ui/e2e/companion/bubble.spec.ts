@@ -35,6 +35,18 @@ async function expectBadgeInside(page: Page, side: number) {
   expect(box!.y + box!.height).toBeLessThanOrEqual(side)
 }
 
+test('the circle takes a sentence for the screen reader and still paints nothing on its edge', async ({ page }) => {
+  await page.request.post('/dev/fixture', { data: { name: 'mixed' } })
+  await page.setViewportSize({ width: 92, height: 92 })
+  await page.goto('/')
+  await expect(page.locator('#badge.is-blocked')).toBeVisible()
+
+  await page.request.post('/dev/say', { data: { sentence: 'For the list', page: 'list' } })
+  await page.request.post('/dev/say', { data: { sentence: 'Clean the build folder waits for you', page: 'circle' } })
+  await expect(page.locator('#spoken').getByRole('alert')).toHaveText(['Clean the build folder waits for you'])
+  expect(await strongestEdgeAlpha(page)).toBe(0)
+})
+
 for (const side of [92, 64]) {
   test(`the ${side}-point bubble window paints nothing on its edge, at rest and under the pointer`, async ({ page }) => {
     await page.request.post('/dev/fixture', { data: { name: 'mixed' } })
