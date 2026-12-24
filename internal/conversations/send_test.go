@@ -216,7 +216,7 @@ func TestSend_TypesOnlyIntoALiveSessionInATabApp(t *testing.T) {
 			text:         "hello",
 			processes:    holding("S+", "/dev/ttys018"),
 			launcher:     fakeLauncher{err: errAccessibilityDenied},
-			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › Accessibility, then send again. The text is on the clipboard: paste it with Cmd+V."},
+			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › Accessibility, then send again. If Agnostic Companion is already allowed there, remove it with - and add it again with +. The text is on the clipboard: paste it with Cmd+V."},
 			calls:        "type Terminal /dev/ttys018 hello",
 		},
 		"System Events refused": {
@@ -419,7 +419,7 @@ func TestSendMarkdown_SaysTheMarkdownWentInAndWhereTheClipboardHoldsIt(t *testin
 			conversation: at("Terminal", "/dev/ttys018"),
 			processes:    holding("/dev/ttys018"),
 			launcher:     fakeLauncher{err: errAccessibilityDenied},
-			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › Accessibility, then send again. The clipboard now holds the Markdown: paste it with Cmd+V."},
+			reply:        SendReply{Message: "macOS blocked pasting into Terminal. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › Accessibility, then send again. If Agnostic Companion is already allowed there, remove it with - and add it again with +. The clipboard now holds the Markdown: paste it with Cmd+V."},
 			calls:        "type and set the clipboard Terminal /dev/ttys018 # Notes\n\n- one",
 		},
 		"System Events refused leaves the clipboard": {
