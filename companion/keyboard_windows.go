@@ -27,7 +27,7 @@ func (s *shell) lendKeyboard() {
 		if !s.bubbleRests() {
 			return
 		}
-		if app := w32.HWND(appInFront.Load()); onScreenNow(app) {
+		if app := appInFront.Load(); onScreenNow(app) {
 			w32.SetForegroundWindow(app)
 		}
 	}
@@ -38,7 +38,7 @@ func (s *shell) lendKeyboard() {
 		ownInFront = process == os.Getpid()
 		switch {
 		case !ownInFront:
-			appInFront.Store(uintptr(window))
+			appInFront.Store(window)
 		case window == w32.HWND(s.bubble.NativeWindow()) && (fromOwn || pointerOver(window)):
 			go giveBack()
 		}
@@ -54,7 +54,7 @@ func followWindowInFront(tell func(window w32.HWND)) {
 	}
 	changed := windows.NewCallback(func(_, _, window, _, _, _, _ uintptr) uintptr {
 		if window != 0 {
-			tell(w32.HWND(window))
+			tell(window)
 		}
 		return 0
 	})
@@ -87,7 +87,7 @@ func (s *shell) bubbleRests() bool {
 func onScreenNow(window w32.HWND) bool {
 	var cloaked uint32
 	w32.DwmGetWindowAttribute(window, w32.DWMWA_CLOAKED, unsafe.Pointer(&cloaked), unsafe.Sizeof(cloaked))
-	minimized, _, _ := user32.NewProc("IsIconic").Call(uintptr(window))
+	minimized, _, _ := user32.NewProc("IsIconic").Call(window)
 	return w32.IsWindowVisible(window) && minimized == 0 && cloaked == 0
 }
 
@@ -111,6 +111,6 @@ func inMoveOrMenu(window w32.HWND) bool {
 	}{}
 	info.size = uint32(unsafe.Sizeof(info))
 	thread, _ := w32.GetWindowThreadProcessId(window)
-	known, _, _ := user32.NewProc("GetGUIThreadInfo").Call(uintptr(thread), uintptr(unsafe.Pointer(&info)))
+	known, _, _ := user32.NewProc("GetGUIThreadInfo").Call(thread, uintptr(unsafe.Pointer(&info)))
 	return known != 0 && info.flags&(inMove|inMenu|inPopupMenu) != 0
 }
