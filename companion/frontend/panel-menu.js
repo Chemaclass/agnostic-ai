@@ -249,7 +249,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
   }
 
   function drawSettings() {
-    const rows = menuRowsOf(settings.items, settings, isMac)
+    const rows = menuRowsOf(settings.items, settings, isMac())
     const visible = new Set(rows.filter((row) => !row.unavailable).map((row) => row.id))
     for (const [id, placed] of settings.rows) placed.hidden = !visible.has(id)
     for (const row of rows) {
@@ -282,7 +282,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
       if (recording) {
         control.replaceChildren('Press the new keys')
       } else {
-        control.replaceChildren(...keycapsOf(row.value, isMac).map((keycap) => element('kbd', '', keycap)))
+        control.replaceChildren(...keycapsOf(row.value, isMac()).map((keycap) => element('kbd', '', keycap)))
       }
     }
     updateLevelStatus()
@@ -394,11 +394,11 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
       return {
         label: problem ? `${label} (not active)` : label,
         description: problem || (id === 'shortcut' ? 'Open the companion conversation list from another app.' : 'Open the conversation picker to send copied text from another app.'),
-        keys: keycapsOf(settings.preferences[id], isMac),
+        keys: keycapsOf(settings.preferences[id], isMac()),
       }
     })
     helpRows(document.getElementById('shortcut-help-global'), globals)
-    helpRows(document.getElementById('shortcut-help-panel'), shortcutHelpRowsOf(settings.metadata.shortcutHelp, isMac))
+    helpRows(document.getElementById('shortcut-help-panel'), shortcutHelpRowsOf(settings.metadata.shortcutHelp, isMac()))
   }
 
   async function openShortcutHelp(opener = document.activeElement) {
@@ -593,11 +593,11 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
   function recordShortcut(event) {
     // Every key belongs to the new shortcut until one is complete.
     event.preventDefault()
-    const shortcut = shortcutOf(event, isMac)
+    const shortcut = shortcutOf(event, isMac())
     if (shortcut === undefined) return
     const save = SAVE_SHORTCUT[settings.recording]
     settings.recording = undefined
-    const refused = refusedShortcutOf(shortcut, isMac)
+    const refused = refusedShortcutOf(shortcut, isMac())
     if (refused) {
       settings.refusal = refused
       drawSettings()
