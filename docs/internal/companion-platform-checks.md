@@ -1,8 +1,31 @@
 # Companion platform checks
 
-These runs record what worked on virtual displays. Native desktop verification is tracked in [Linux #3222](https://github.com/Chemaclass/agnostic-ai/issues/3222) and [Windows #3221](https://github.com/Chemaclass/agnostic-ai/issues/3221). See [Companion signing and updates](companion-signing.md#first-live-update) for update checks.
+These runs record what worked on virtual displays and in virtual machines. Runs on a physical desktop are tracked in [Linux #3222](https://github.com/Chemaclass/agnostic-ai/issues/3222) and [Windows #3221](https://github.com/Chemaclass/agnostic-ai/issues/3221). See [Companion signing and updates](companion-signing.md#first-live-update) for update checks.
 
 ## Linux
+
+### GNOME and KDE Plasma
+
+On 2026-12-24 the checks of [#3222](https://github.com/Chemaclass/agnostic-ai/issues/3222) ran in four desktop sessions: GNOME 48.7 and KDE Plasma 6.3.6, each on X11 and on Wayland. They ran in a virtual machine with Debian 13 (arm64), GTK 4.18.6 and WebKitGTK 2.54.5. A script moved the pointer and typed, and stand-in programs played Claude Code, Codex, Cursor and the cloud list. The issue holds the messages of each run.
+
+| Check | X11 | Wayland |
+|-------|-----|---------|
+| The circle is round with a see-through background, and one click opens the list | Pass | Pass |
+| The list opens beside the circle, and a hidden circle comes back where it was | Pass, also at 200% scaling and on a second monitor | No: the desktop puts both in the middle |
+| The circle stays over a maximized window | Pass | No |
+| The monitor with the circle is unplugged | Pass: the circle is on the remaining one | Pass |
+| `Ctrl+Alt+Space` brings back a hidden companion, and typed text goes to the search | Pass | Pass, on GNOME after you choose **Add** in its question |
+| New shortcut keys work at once and after a restart | Pass | Pass, GNOME asks again first |
+| Keys another app holds | Pass: the menu says they are not active | Pass on Plasma. GNOME accepts keys it uses itself and does not pass them on. |
+| **Start at login** across a sign-out and sign-in | Pass | Pass |
+| Chats list as working and as waiting | Pass | Pass |
+| A click on a running chat selects its tab | Pass: Konsole 25.04.2 on Plasma, kitty 0.41.1 and tmux 3.5a on GNOME | Pass: the same |
+| A click on an ended chat resumes it in its folder, and a side conversation starts | Pass | Pass |
+| A cloud chat opens in Firefox, closed before | Pass | Pass |
+| `companion install` over a running companion, **Hide**, `stop` and `uninstall`, with and without a session bus | Pass | Pass |
+| **App > Updates** in v0.105.0: **Copy command** and **Release page**, no **Update and restart** | Pass | Pass |
+
+### Containers
 
 Every run below used containers on an Apple silicon Mac (Docker Desktop, `linux/arm64`), with no monitor, keyboard or login. WebKitGTK needs its sandbox, so the containers ran with `--privileged`.
 
@@ -28,9 +51,11 @@ Every run below used containers on an Apple silicon Mac (Docker Desktop, `linux/
 
 ### Limits and desktop behavior
 
-- Not run: GNOME, KDE or any desktop with a real screen; a Wayland shortcut, which the desktop asks you to approve; a new shortcut; **Start at login** across a real login; a monitor unplugged; Codex and Cursor chats; working and waiting states; a real Claude Code sign-in; a cloud session opened in the browser.
-- On Wayland the desktop places windows, not the program. Under Sway the circle opened in the middle of the screen as a floating window with a title bar, and its saved place was not used. This Sway rule puts it back in a corner without the title bar: `for_window [app_id="org.wails.agnostic-ai_companion"] border none, sticky enable, move position 1170 690`.
-- Wayland has no standard way to keep a window over the others. Under Sway a floating window stays over tiled ones.
+- Not run: a physical computer and screen; real Claude Code, Codex and Cursor chats and sign-ins; a real cloud session; GNOME 49 or later; Plasma 6.4 or later; Hyprland.
+- On Wayland the desktop places windows, not the program. GNOME, Plasma and Sway show the circle in the middle of the screen at each start, GNOME and Plasma also each time it comes back. Under Sway it was a floating window with a title bar. This Sway rule puts it back in a corner without the title bar: `for_window [app_id="org.wails.agnostic-ai_companion"] border none, sticky enable, move position 1170 690`.
+- Wayland has no standard way to keep a window over the others. Under Sway a floating window stays over tiled ones. GNOME's **Always on Top** and Plasma's **Keep Above Others** keep the circle in front until it is hidden.
+- GNOME and Plasma give the keyboard to each Wayland window that shows, so a hidden circle that comes back for a waiting chat takes it from the app in front.
+- On X11, keys that another app or the desktop holds cannot be recorded in the menu. Pressing them closes the open list, as a click on another window does.
 - A running chat's tab is selected in WezTerm, kitty, and `tmux` inside them, on X11 and under Sway (kitty only: WezTerm 20240203 opened no window under headless Sway). Containers with stand-in sessions covered four actions: selecting the tab, naming it, resuming an ended chat in a new tab, and `conversations start`. Other terminals are named, as GNOME Terminal and Alacritty were. agnostic-ai does not bring the window forward on Linux, so the reply says it may be behind.
 
 ## Windows
