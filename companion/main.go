@@ -141,6 +141,8 @@ type shell struct {
 
 	settingsPath  string
 	bubblePressed func() bool
+	// insidePanel, when set, tells whether a window inside the list is in front.
+	insidePanel func() bool
 	// claimKeys, when set, lets the list take the keys as it shows.
 	claimKeys func()
 	// showQuietly, when set, shows the circle and leaves the keys with the app
@@ -829,7 +831,7 @@ func (s *shell) changeSettings(change func(saved *settings)) error {
 func (s *shell) panelLostFocus() {
 	s.placing.Lock()
 	defer s.placing.Unlock()
-	if !s.panel.IsVisible() || s.panel.IsFocused() {
+	if !s.panel.IsVisible() || s.panel.IsFocused() || (s.insidePanel != nil && s.insidePanel()) {
 		return
 	}
 	s.mu.Lock()

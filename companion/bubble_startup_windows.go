@@ -5,6 +5,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/w32"
 )
 
 const bubbleStartsHidden = true
@@ -14,6 +15,7 @@ const bubbleStartsHidden = true
 func (s *shell) prepareStartupBubble(saved *point) {
 	s.lendKeyboard()
 	s.keepKeysInCircle()
+	s.insidePanel = func() bool { return frontIsInside(w32.HWND(s.panel.NativeWindow())) }
 	var start sync.Once
 	s.bubble.OnWindowEvent(events.Windows.WebViewNavigationCompleted, func(*application.WindowEvent) {
 		start.Do(func() { s.showStartupBubble(saved) })

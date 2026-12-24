@@ -89,6 +89,15 @@ func (s *shell) keepKeysInCircle() {
 	})
 }
 
+// frontIsInside tells whether the front window is part of window. While a
+// screen reader moves to a button, Windows briefly names the window inside the
+// web view as the front one.
+func frontIsInside(window w32.HWND) bool {
+	const outermost = 2 // GA_ROOT
+	root, _, _ := user32.NewProc("GetAncestor").Call(w32.GetForegroundWindow(), outermost)
+	return root != 0 && root == window
+}
+
 // bubbleRests waits until the circle or another window stays in front, and
 // tells whether it is the circle. A circle in use does not rest: a click
 // still has to open the list, a drag or the menu to end.
