@@ -190,7 +190,7 @@ func (s *shell) refreshNative() {
 	isMac := runtime.GOOS == "darwin"
 	s.native["shortcut"].SetLabel(shortcutLabel(s.labels["shortcut"], prefs.Shortcut, isMac))
 	s.native["sendShortcut"].SetLabel(shortcutLabel(s.labels["sendShortcut"], prefs.SendShortcut, isMac))
-	s.native["hide"].SetLabel(hideLabel(s.labels["hide"], prefs))
+	s.native["hide"].SetLabel(hideLabel(s.labels["hide"], prefs, s.appCommands.packaged()))
 	if item := s.native[checkForUpdatesID]; item != nil {
 		item.SetChecked(prefs.CheckForUpdates)
 	}
@@ -225,14 +225,18 @@ func shortcutLabel(base, shortcut string, isMac bool) string {
 	return base + ": " + keysOf(shortcut, isMac) + "…"
 }
 
-// hideLabel names the command that brings the companion back while the
-// shortcut does not work; a working shortcut already shows on the item
-// above. model.js hideLabelOf says the same in the list.
-func hideLabel(base string, prefs preferences) string {
-	if prefs.ShortcutProblem == "" {
+// hideLabel names the way back while the shortcut does not work; a
+// working shortcut already shows on the item above. model.js hideLabelOf
+// says the same in the list.
+func hideLabel(base string, prefs preferences, packaged bool) string {
+	switch {
+	case prefs.ShortcutProblem == "":
 		return base
+	case packaged:
+		return base + " (open the app again to bring it back)"
+	default:
+		return base + " (agnostic-ai companion brings it back)"
 	}
-	return base + " (agnostic-ai companion brings it back)"
 }
 
 // setAppearanceSwitch answers a POST that turns one look on or off, with

@@ -75,6 +75,68 @@ func TestCompanionInstallCommand_LinksBundledCLIAndRepeats(t *testing.T) {
 	}
 }
 
+func TestCompanionInstallCommand_AsksToMoveTheAppFromItsDiskImageFirst(t *testing.T) {
+	app := testDownloadableApp(t, t.TempDir())
+	folder := filepath.Join(t.TempDir(), "bin")
+	previous := onReadOnlyDisk
+	t.Cleanup(func() { onReadOnlyDisk = previous })
+	onReadOnlyDisk = func(path string) bool { return path == app }
+
+	err := installCompanionCommand(io.Discard, app, []string{folder}, func(string) (string, error) { return "", os.ErrNotExist })
+
+	if err == nil || !strings.Contains(err.Error(), "Move the app to Applications, open it from there") {
+		t.Errorf("err = %v; want one that asks to move the app first", err)
+	}
+	if _, err := os.Lstat(folder); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the refused install made %s: %v", folder, err)
+	}
+}
+
+func TestOnReadOnlyDisk_FollowsTheSystem(t *testing.T) {
+	if onReadOnlyDisk(filepath.Join(t.TempDir(), "Agnostic Companion.app")) {
+		t.Error("a temporary folder counts as read-only")
+	}
+	if runtime.GOOS != "darwin" {
+		t.Skip("only macOS keeps its root folder on a read-only disk")
+	}
+	if !onReadOnlyDisk("/Agnostic Companion.app") {
+		t.Error("the system disk counts as writable")
+	}
+}
+
+func TestCompanionInstallCommand_ReplacesOnlyItsOwnDeadLink(t *testing.T) {
+	inApp := filepath.Join("Contents", "Resources", BinaryName)
+	apps := t.TempDir()
+	for _, tc := range []struct {
+		name     string
+		before   string
+		replaced bool
+	}{
+		{"an app that is gone", filepath.Join(apps, "ejected", companionAppName+".app", inApp), true},
+		{"an app that is still there", filepath.Join(testDownloadableApp(t, apps), inApp), false},
+		{"another program that is gone", filepath.Join(apps, "Cellar", "agnostic-ai", "1.0.0", "bin", BinaryName), false},
+		{"another app that is gone", filepath.Join(apps, "Not "+companionAppName+".app", inApp), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testDownloadableApp(t, t.TempDir())
+			target := filepath.Join(t.TempDir(), BinaryName)
+			if err := os.Symlink(tc.before, target); err != nil {
+				t.Skip(err)
+			}
+
+			err := installCompanionCommand(io.Discard, app, []string{filepath.Dir(target)}, func(string) (string, error) { return "", os.ErrNotExist })
+
+			want := tc.before
+			if tc.replaced {
+				want = filepath.Join(app, inApp)
+			}
+			if got, _ := os.Readlink(target); got != want || (err == nil) != tc.replaced {
+				t.Errorf("link = %q, err %v; want %q", got, err, want)
+			}
+		})
+	}
+}
+
 func TestCompanionUpdateApp_VerifiesBeforeStoppingAndReplacesTogether(t *testing.T) {
 	app := testDownloadableApp(t, t.TempDir())
 	tools := builtTools(t)
@@ -581,7 +643,7 @@ func TestCompanionAppCommands_HelpSaysMacOSOnlyAndWhatInstallCommandChanges(t *t
 			t.Errorf("%s long = %q; want it to say macOS only", command.Name(), command.Long)
 		}
 	}
-	for _, want := range []string{"/usr/local/bin", "~/.local/bin", "another agnostic-ai"} {
+	for _, want := range []string{"/usr/local/bin", "~/.local/bin", "another agnostic-ai", "disk image", "app that is gone"} {
 		if !strings.Contains(commands[0].Long, want) {
 			t.Errorf("install-command long = %q; want %q", commands[0].Long, want)
 		}

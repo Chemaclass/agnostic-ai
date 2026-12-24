@@ -446,8 +446,9 @@ Link the app's bundled command into PATH.
 macOS only. The disk image app runs it to install its command line tool.
 It links the agnostic-ai inside the app into /usr/local/bin when PATH has
 that folder, and into ~/.local/bin otherwise or when that link fails.
-It changes nothing when another agnostic-ai is already on PATH, or when
-the folder already holds a file of that name.
+It changes nothing when the app runs from its disk image, when
+another agnostic-ai is already on PATH, or when the folder already
+holds a file of that name. A link to an app that is gone is replaced.
 
 Usage:
   agnostic-ai companion install-command [flags]

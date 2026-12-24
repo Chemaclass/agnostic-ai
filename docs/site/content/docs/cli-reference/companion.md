@@ -32,7 +32,7 @@ If macOS says it cannot verify the app, [verify the download](@/docs/verify-a-re
 
 macOS may ask for Automation when you [open a terminal chat](@/docs/cli-reference/companion-list.md#open-a-chat), or for control of your Mac when you [send copied text to one](@/docs/cli-reference/companion-list.md#send-copied-text).
 
-To use the bundled CLI in a terminal, right-click the circle and choose **App > Install command line tool**. The app links its CLI into `/usr/local/bin` or `~/.local/bin` and leaves existing commands in place. Add the reported folder to your `PATH` if needed. Keep the app in Applications so the link works.
+To use the bundled CLI in a terminal, right-click the circle and choose **App > Install command line tool**. The app links its CLI into `/usr/local/bin` or `~/.local/bin` and leaves existing commands in place. Add the reported folder to your `PATH` if needed. Move the app to **Applications** first and keep it there: the link points into the app. If you move the app later, choose the entry again.
 {% </details> %}
 
 ### Install from the terminal {#install-from-terminal}
@@ -117,9 +117,9 @@ In the list, **Page Up** and **Page Down** move the selection by the chats that 
 
 ### Hide and quit {#hide-and-quit}
 
-**Hide Agnostic Companion** clears the screen while the app keeps watching for chats. The shortcut, reopening the app, or running `agnostic-ai companion` brings back the list. A newly waiting chat brings back just the faded circle.
+**Hide Agnostic Companion** clears the screen while the app keeps watching for chats. The shortcut or opening the app again brings back the list; for a terminal install, so does `agnostic-ai companion`. A newly waiting chat brings back just the faded circle.
 
-**Quit Agnostic Companion** asks for confirmation and stops the app and its server. Open the app again or run `agnostic-ai companion` to use the shortcut again. The **Start at login** setting stays as you set it.
+**Quit Agnostic Companion** asks for confirmation and stops the app and its server. Open the app again, or run `agnostic-ai companion` for a terminal install, to use the shortcut again. The **Start at login** setting stays as you set it.
 
 ## Send one prompt to several chats {#send-one-prompt}
 

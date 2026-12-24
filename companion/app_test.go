@@ -596,6 +596,7 @@ func TestCheckUpdates_FailedAutomaticCheckKeepsTheLastAnswerSilently(t *testing.
 }
 
 func TestCheckNow_SaysWhatTheCheckFound(t *testing.T) {
+	_, gone := cliRelease(t.Context(), filepath.Join(t.TempDir(), "gone", binaryName), "0.96.0", true, false)
 	for _, tc := range []struct {
 		name   string
 		next   string
@@ -604,6 +605,7 @@ func TestCheckNow_SaysWhatTheCheckFound(t *testing.T) {
 	}{
 		{"latest", "", nil, updateLatest},
 		{"offline", "", errors.New("offline"), updateUnreachable},
+		{"command gone", "", gone, updateCommandMissing},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, feed, _ := updateShell(t, tc.next, tc.err)

@@ -4,7 +4,7 @@ import { companionApprovalsNeedSetup, installedVersionOf, keycapsOf, menuRowsOf,
 import { approvalsMenu } from '/panel-approvals.js'
 import { holdTab } from '/panel-confirm.js'
 
-export function menuPanel({ element, icon, isMac, queryInput, list, afterChange, say, sayFailure, openQuitConfirm, dismissRowMenuOutside }) {
+export function menuPanel({ element, icon, isMac, packaged, queryInput, list, afterChange, say, sayFailure, openQuitConfirm, dismissRowMenuOutside }) {
   const menu = document.getElementById('menu')
   const menuButton = document.getElementById('menu-button')
   const permissions = document.getElementById('permissions')
@@ -28,6 +28,8 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
     mailbox: undefined,
     /** The server's settings document, which the approvals rows read; undefined when it could not be read. */
     approvals: undefined,
+    /** Whether this is the disk image app. */
+    packaged,
     /** The update entry: {state, version?}. */
     update: { state: 'unavailable' },
     /** The id of the shortcut the next key press becomes; undefined otherwise. */

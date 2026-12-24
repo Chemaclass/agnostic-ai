@@ -78,13 +78,17 @@ test('Hide stays plain while the shortcut works: the item above shows it', () =>
   assert.equal(rows.find((row) => row.id === 'hide').label, 'Hide Agnostic Companion')
 })
 
-test('Hide names the command when the shortcut does not work', () => {
+test('Hide names the way back when the shortcut does not work', () => {
   const refused = { ...preferences, shortcutProblem: 'Ctrl+Alt+Space is not active: another app holds these keys' }
   assert.equal(hideLabelOf('Hide Agnostic Companion', refused), 'Hide Agnostic Companion (agnostic-ai companion brings it back)')
+  const rows = menuRowsOf(items, { preferences: refused, appearance, mailbox, packaged: true })
+  assert.equal(rows.find((row) => row.id === 'hide').label, 'Hide Agnostic Companion (open the app again to bring it back)')
 })
 
-test('Quit says it asks first and the shortcut stops working', () => {
-  assert.match(items.find((item) => item.id === 'quit').hint, /^Asks first.*shortcut stops working/)
+test('Quit says it asks first and the shortcut stops working, for every install', () => {
+  const { hint } = items.find((item) => item.id === 'quit')
+  assert.match(hint, /^Asks first.*shortcut stops working/)
+  assert.doesNotMatch(hint, /agnostic-ai companion/)
 })
 
 test('Escape answers the quit question first, as Cancel', () => {
@@ -392,4 +396,15 @@ test('an npm failure with no current command offers the release and a new check 
   assert.equal(missingCLI.releasePage, true)
   assert.equal(missingCLI.retry, undefined)
   assert.equal(missingCLI.command, undefined)
+})
+
+test('a check that cannot run the command does not blame the connection', () => {
+  const terminal = updateMessageOf({ state: 'idle', result: 'command-missing', terminal: true })
+  assert.match(terminal.text, /The agnostic-ai command that updates this companion could not run/)
+  const packaged = updateMessageOf({ state: 'idle', result: 'command-missing' })
+  assert.equal(packaged.text, 'The app was moved or changed while it ran, so it cannot check for updates. Quit it, open the app again, then check for updates.')
+  for (const message of [terminal, packaged]) {
+    assert.doesNotMatch(message.text, /connection/)
+    assert.equal(message.releasePage, true)
+  }
 })

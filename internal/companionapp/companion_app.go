@@ -15,11 +15,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
@@ -191,10 +193,32 @@ func readCompanionExecutable(info io.Reader) (string, error) {
 	return executable, nil
 }
 
+// onReadOnlyDisk says the app runs from its mounted disk image, or from
+// the read-only copy macOS opens of an app that was not moved yet. Tests
+// replace it.
+var onReadOnlyDisk = func(app string) bool {
+	return errors.Is(atomicfile.CheckCreate(app), syscall.EROFS)
+}
+
+// linksIntoGoneCompanion says target links to the command of a companion
+// app that is gone, such as one on an ejected disk image.
+func linksIntoGoneCompanion(target string) bool {
+	command, err := os.Readlink(target)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(target)
+	ours := filepath.Join("/", companionAppName+".app", "Contents", "Resources", BinaryName)
+	return errors.Is(err, fs.ErrNotExist) && strings.HasSuffix(command, ours)
+}
+
 func installCompanionCommand(out io.Writer, app string, folders []string, lookPath func(string) (string, error)) error {
 	layout, err := downloadableCompanionApp(app)
 	if err != nil {
 		return err
+	}
+	if onReadOnlyDisk(layout.path) {
+		return errors.New("the app runs from its disk image, and its command would go away with it. Move the app to Applications, open it from there, then install the command line tool")
 	}
 	source := filepath.Join(layout.path, "Contents", "Resources", BinaryName)
 	if existing, err := lookPath(BinaryName); err == nil {
@@ -211,6 +235,12 @@ func installCompanionCommand(out io.Writer, app string, folders []string, lookPa
 		if existing, err := os.Readlink(target); err == nil && existing == source {
 			_, err = fmt.Fprintf(out, "The command is already installed at %s\n", target)
 			return err
+		}
+		if linksIntoGoneCompanion(target) {
+			if err := os.Remove(target); err != nil {
+				failures = append(failures, err)
+				continue
+			}
 		}
 		if _, err := os.Lstat(target); err == nil {
 			return fmt.Errorf("%s already exists; it was left unchanged", target)
@@ -492,8 +522,9 @@ func companionAppCommands(tools companionTools) []*cobra.Command {
 macOS only. The disk image app runs it to install its command line tool.
 It links the agnostic-ai inside the app into /usr/local/bin when PATH has
 that folder, and into ~/.local/bin otherwise or when that link fails.
-It changes nothing when another agnostic-ai is already on PATH, or when
-the folder already holds a file of that name.`, Example: `  agnostic-ai companion install-command --app "/Applications/Agnostic Companion.app"`, Args: cobra.NoArgs, PreRunE: func(*cobra.Command, []string) error {
+It changes nothing when the app runs from its disk image, when
+another agnostic-ai is already on PATH, or when the folder already
+holds a file of that name. A link to an app that is gone is replaced.`, Example: `  agnostic-ai companion install-command --app "/Applications/Agnostic Companion.app"`, Args: cobra.NoArgs, PreRunE: func(*cobra.Command, []string) error {
 		return checkCompanionAppFlag(installApp)
 	}, RunE: func(cmd *cobra.Command, _ []string) error {
 		if runtime.GOOS != "darwin" {

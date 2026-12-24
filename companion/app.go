@@ -1,10 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -196,8 +198,11 @@ type appCommands struct {
 	olderCLI *olderCLI
 }
 
+// packaged says this is the disk image app, which `agnostic-ai companion` does not start.
+func (c *appCommands) packaged() bool { return c != nil && c.app != "" }
+
 func (c *appCommands) panelPage() string {
-	if c != nil && c.app != "" {
+	if c.packaged() {
 		return "/panel.html?packaged"
 	}
 	return "/panel.html"
@@ -466,7 +471,7 @@ func (c *appCommands) installCommand() {
 	out, err := exec.CommandContext(ctx, c.command, "companion", "install-command", "--app", c.app).CombinedOutput()
 	message := strings.TrimSpace(string(out))
 	if err != nil {
-		message = fmt.Sprintf("Could not install the command line tool: %v\n%s", err, message)
+		message = "Could not install the command line tool: " + cmp.Or(message, err.Error())
 	}
 	c.inform("Command line tool", message)
 }
@@ -544,6 +549,13 @@ func shellQuote(path string) string {
 	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
+// neverStarted says a command could not run at all, such as one that was removed.
+func neverStarted(err error) bool {
+	var lookup *exec.Error
+	var start *fs.PathError
+	return errors.As(err, &lookup) || errors.As(err, &start)
+}
+
 // check looks for a newer release; the caller holds busy. Only a check
 // someone asked for says what it found, and asks before updating.
 func (c *appCommands) check(ctx context.Context, asked bool) {
@@ -562,7 +574,7 @@ func (c *appCommands) check(ctx context.Context, asked bool) {
 	if err != nil {
 		if asked {
 			known.Result = updateUnreachable
-			if known.State == updateFailed && known.Manual && errors.Is(err, os.ErrNotExist) {
+			if neverStarted(err) {
 				known.Result = updateCommandMissing
 			}
 		} else {
