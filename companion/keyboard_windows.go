@@ -52,15 +52,41 @@ func followWindowInFront(tell func(window w32.HWND)) {
 	if window := w32.GetForegroundWindow(); window != 0 {
 		tell(window)
 	}
-	changed := windows.NewCallback(func(_, _, window, _, _, _, _ uintptr) uintptr {
+	hearWindows(windowCameToFront, tell)
+}
+
+// hearWindows tells the window of each event of this kind, in any program.
+func hearWindows(event uintptr, tell func(window w32.HWND)) {
+	heard := windows.NewCallback(func(_, _, window, _, _, _, _ uintptr) uintptr {
 		if window != 0 {
 			tell(window)
 		}
 		return 0
 	})
-	if hook, _, err := user32.NewProc("SetWinEventHook").Call(windowCameToFront, windowCameToFront, 0, changed, 0, 0, 0); hook == 0 {
-		log.Printf("follow the window in front: %v", err)
+	if hook, _, err := user32.NewProc("SetWinEventHook").Call(event, event, 0, heard, 0, 0, 0); hook == 0 {
+		log.Printf("follow windows, event %#x: %v", event, err)
 	}
+}
+
+// keepKeysInCircle returns the keyboard to the circle's page when the window
+// inside its web view took it. A screen reader that moves to the circle from
+// another app hands the keyboard to that window, and no key reaches the page.
+// Call it on the main thread.
+func (s *shell) keepKeysInCircle() {
+	const tookKeyboard = 0x8005 // EVENT_OBJECT_FOCUS
+	inFront := func() bool { return w32.GetForegroundWindow() == w32.HWND(s.bubble.NativeWindow()) }
+	hearWindows(tookKeyboard, func(window w32.HWND) {
+		// The page reports its own moves under this window too.
+		if !inFront() || w32.GetClassName(window) != "Chrome_RenderWidgetHostHWND" || windowThread(window).focus != window {
+			return
+		}
+		go application.InvokeAsync(func() {
+			// The person may be back in their app by now.
+			if inFront() {
+				s.bubble.Focus()
+			}
+		})
+	})
 }
 
 // bubbleRests waits until the circle or another window stays in front, and
@@ -104,13 +130,22 @@ func mouseButtonDown() bool {
 
 func inMoveOrMenu(window w32.HWND) bool {
 	const inMove, inMenu, inPopupMenu = 0x2, 0x4, 0x10 // GUI_INMOVESIZE, GUI_INMENUMODE, GUI_POPUPMENUMODE
-	info := struct {
-		size, flags                               uint32
-		active, focus, capture, menu, move, caret w32.HWND
-		caretPlace                                w32.RECT
-	}{}
-	info.size = uint32(unsafe.Sizeof(info))
+	return windowThread(window).flags&(inMove|inMenu|inPopupMenu) != 0
+}
+
+// threadWindows is what Windows calls GUITHREADINFO.
+type threadWindows struct {
+	size, flags                               uint32
+	active, focus, capture, menu, move, caret w32.HWND
+	caretPlace                                w32.RECT
+}
+
+// windowThread tells what the thread of window does, all zero when Windows does not say.
+func windowThread(window w32.HWND) threadWindows {
+	info := threadWindows{size: uint32(unsafe.Sizeof(threadWindows{}))}
 	thread, _ := w32.GetWindowThreadProcessId(window)
-	known, _, _ := user32.NewProc("GetGUIThreadInfo").Call(thread, uintptr(unsafe.Pointer(&info)))
-	return known != 0 && info.flags&(inMove|inMenu|inPopupMenu) != 0
+	if known, _, _ := user32.NewProc("GetGUIThreadInfo").Call(thread, uintptr(unsafe.Pointer(&info))); known == 0 {
+		return threadWindows{}
+	}
+	return info
 }

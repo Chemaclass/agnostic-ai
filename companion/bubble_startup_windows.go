@@ -13,6 +13,7 @@ const bubbleStartsHidden = true
 // window as the last step of making it, which undoes a place given earlier.
 func (s *shell) prepareStartupBubble(saved *point) {
 	s.lendKeyboard()
+	s.keepKeysInCircle()
 	var start sync.Once
 	s.bubble.OnWindowEvent(events.Windows.WebViewNavigationCompleted, func(*application.WindowEvent) {
 		start.Do(func() { s.showStartupBubble(saved) })

@@ -121,3 +121,26 @@ test('a path conflict counts both its rows on the circle, with a lock', async ({
   await page.goto('/')
   await expect(page.locator('#badge .lock')).toBeHidden()
 })
+
+test('Enter and Space open the list after the circle was dragged', async ({ page }) => {
+  await page.request.post('/dev/fixture', { data: { name: 'empty' } })
+  await page.goto('/')
+  const circle = page.locator('#bubble')
+  const { x, y, width, height } = (await circle.boundingBox())!
+  await page.mouse.move(x + width / 2, y + height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x + width / 2 + 10, y + height / 2)
+  // The window system keeps the mouse during a drag, so the page hears no release.
+  let asked = 0
+  page.on('request', (request) => { if (request.url().endsWith('/api/panel/toggle')) asked++ })
+  await circle.focus()
+  for (const [times, key] of ['Enter', 'Space'].entries()) {
+    await page.keyboard.press(key)
+    await expect.poll(() => asked).toBe(times + 1)
+  }
+
+  // The release that does reach the page ends the drag and is no click.
+  await page.mouse.up()
+  await page.evaluate(() => fetch('/bubble.css'))
+  expect(asked).toBe(2)
+})
