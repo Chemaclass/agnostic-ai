@@ -107,7 +107,8 @@ window.addEventListener('contextmenu', () => {
 })
 
 bubble.addEventListener('click', (event) => {
-  if (press.dragged || event.ctrlKey) return
+  // Only a mouse click can end a drag: keys and screen readers send detail 0 and no mousedown.
+  if ((press.dragged && event.detail > 0) || event.ctrlKey) return
   // A working click reads the list again, since the shell sends no new one while it is unchanged.
   // While a row waits, the list opens on it.
   togglePanel(shownCount > 0).then(refresh, (error) => {
