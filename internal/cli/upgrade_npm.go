@@ -75,12 +75,41 @@ func npmGlobalPlatformBinary(prefix string) string {
 	if runtime.GOOS != "windows" {
 		base = filepath.Join(base, "lib")
 	}
+	return npmPlatformBinary(base)
+}
+
+func npmPlatformBinary(base string) string {
 	platformPath := filepath.Join(npmPlatformPath()...)
 	nested := filepath.Join(base, "node_modules", repoName, platformPath)
 	if _, err := os.Stat(nested); errors.Is(err, os.ErrNotExist) {
 		return filepath.Join(base, platformPath)
 	}
 	return nested
+}
+
+// npmLauncherTarget returns the binary that npm's launcher starts, or
+// nothing when the file is not one. A .bin folder holds a link to the
+// launcher's script, or a script of its own when pnpm wrote it.
+func npmLauncherTarget(launcher string) string {
+	if dir := filepath.Dir(launcher); filepath.Base(dir) == ".bin" {
+		launcher = filepath.Join(filepath.Dir(dir), repoName, "bin", binaryName+".js")
+	}
+	script, err := filepath.EvalSymlinks(launcher)
+	if err != nil {
+		return ""
+	}
+	base := trimNPMPathSuffix(script, "node_modules", repoName, "bin", binaryName+".js")
+	if base == "" {
+		return ""
+	}
+	binary := os.Getenv("AGNOSTIC_AI_BINARY")
+	if binary == "" {
+		binary = npmPlatformBinary(base)
+	}
+	if binary, err = filepath.EvalSymlinks(binary); err != nil {
+		return ""
+	}
+	return binary
 }
 
 func trimNPMPathSuffix(path string, parts ...string) string {

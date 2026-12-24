@@ -632,6 +632,9 @@ func otherInstancesOnPATH(self string) []string {
 		if err != nil {
 			resolved = candidate
 		}
+		if started := npmLauncherTarget(candidate); started != "" {
+			resolved = started
+		}
 		if resolved == selfResolved {
 			// Reached the running binary; anything further down PATH
 			// loses the lookup to it.

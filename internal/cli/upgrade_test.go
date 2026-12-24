@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -233,6 +234,90 @@ func TestOtherInstancesOnPATH_NoShadow(t *testing.T) {
 	t.Setenv("PATH", tmp)
 	if got := otherInstancesOnPATH(self); len(got) != 0 {
 		t.Errorf("expected no shadows, got %v", got)
+	}
+}
+
+// npm puts a link to a script on PATH, and the script starts the binary
+// from a package of its own. The advice for a shadow is to remove it.
+func TestOtherInstancesOnPATH_NPMLauncherCountsAsTheBinaryItStarts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("npm writes no agnostic-ai.exe launcher on windows")
+	}
+	root := t.TempDir()
+	in := func(path string) string { return filepath.Join(root, filepath.FromSlash(path)) }
+	platform := filepath.ToSlash(filepath.Join(npmPlatformPath()...))
+	platformPackage := strings.TrimSuffix(platform, "/"+binaryName)
+	const (
+		script   = "node_modules/agnostic-ai/bin/agnostic-ai.js"
+		shim     = "node_modules/.bin/agnostic-ai"
+		global   = "npm/bin/agnostic-ai"
+		released = "released/agnostic-ai"
+		store    = "work/node_modules/.pnpm/agnostic-ai@1.0.0/"
+	)
+	globalBinary := "npm/lib/node_modules/agnostic-ai/" + platform
+	storeBinary := "work/node_modules/.pnpm/@agnostic-ai+platform@1.0.0/" + platform
+	for _, file := range []string{
+		"npm/lib/" + script, globalBinary, released,
+		"app/" + script, "app/" + platform, "app/node_modules/tool/" + platform,
+		"work/packages/shop/" + shim, store + script, storeBinary,
+	} {
+		if err := os.MkdirAll(filepath.Dir(in(file)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(in(file), []byte("x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{
+		global:        "npm/lib/" + script,
+		"app/" + shim: "app/" + script,
+		"work/packages/shop/node_modules/agnostic-ai": store + "node_modules/agnostic-ai",
+		store + platformPackage:                       "work/node_modules/.pnpm/@agnostic-ai+platform@1.0.0/" + platformPackage,
+	} {
+		if err := os.MkdirAll(filepath.Dir(in(link)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(in(target), in(link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		self   string
+		onPATH []string
+		want   string
+		chosen string
+	}{
+		"global install":                    {self: globalBinary, onPATH: []string{global}},
+		"project install":                   {self: "app/" + platform, onPATH: []string{"app/" + shim}},
+		"pnpm workspace package":            {self: storeBinary, onPATH: []string{"work/packages/shop/" + shim}},
+		"a copy before the launcher":        {self: globalBinary, onPATH: []string{released, global}, want: released},
+		"the launcher of another install":   {self: "app/" + platform, onPATH: []string{global}, want: global},
+		"another copy in the same project":  {self: "app/node_modules/tool/" + platform, onPATH: []string{"app/" + shim}, want: "app/" + shim},
+		"a binary that npm did not install": {self: released, onPATH: []string{global, released}, want: global},
+		"a binary chosen for the launcher":  {self: released, onPATH: []string{global}, chosen: released},
+		"another binary chosen for it":      {self: globalBinary, onPATH: []string{global}, want: global, chosen: released},
+	} {
+		t.Run(name, func(t *testing.T) {
+			self, err := filepath.EvalSymlinks(in(tc.self))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var dirs, want []string
+			for _, file := range tc.onPATH {
+				dirs = append(dirs, filepath.Dir(in(file)))
+			}
+			if tc.want != "" {
+				want = []string{in(tc.want)}
+			}
+			t.Setenv("PATH", strings.Join(dirs, string(os.PathListSeparator)))
+			t.Setenv("AGNOSTIC_AI_BINARY", "")
+			if tc.chosen != "" {
+				t.Setenv("AGNOSTIC_AI_BINARY", in(tc.chosen))
+			}
+			if got := otherInstancesOnPATH(self); !slices.Equal(got, want) {
+				t.Errorf("shadows = %v, want %v", got, want)
+			}
+		})
 	}
 }
 
