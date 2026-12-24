@@ -89,6 +89,17 @@ func (s *shell) keepKeysInCircle() {
 	})
 }
 
+// keepTabInPage sends Tab on to the other end of the page when it leaves the
+// last control. Wails hands the keyboard to the bare window then, where every
+// key but the next Tab is lost.
+func keepTabInPage(window application.Window) {
+	window.OnWindowEvent(events.Windows.WindowSetFocus, func(*application.WindowEvent) {
+		if bare := w32.HWND(window.NativeWindow()); windowThread(bare).focus == bare {
+			w32.PostMessage(bare, w32.WM_KEYDOWN, w32.VK_TAB, 0)
+		}
+	})
+}
+
 // frontIsInside tells whether the front window is part of window. While a
 // screen reader moves to a button, Windows briefly names the window inside the
 // web view as the front one.
