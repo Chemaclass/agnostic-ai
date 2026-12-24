@@ -1110,10 +1110,11 @@ func TestPlaceBubble_SavesOnlyWhereThePersonPutsTheCircle(t *testing.T) {
 
 func TestPanelLostFocus_KeepsTheListOnlyWhileUsingTheCompanion(t *testing.T) {
 	for name, tc := range map[string]struct {
-		bubbleFocused, panelFocused, bubblePressed, visible bool
+		bubbleFocused, panelFocused, insidePanel, bubblePressed, visible bool
 	}{
 		"focusing the bubble":       {bubbleFocused: true, visible: true},
 		"returning to the panel":    {panelFocused: true, visible: true},
+		"a window inside the panel": {insidePanel: true, visible: true},
 		"dragging a non-key bubble": {bubblePressed: true, visible: true},
 		"switching to another app":  {},
 	} {
@@ -1123,14 +1124,15 @@ func TestPanelLostFocus_KeepsTheListOnlyWhileUsingTheCompanion(t *testing.T) {
 			bubble, panel := s.bubble.(*fakeWindow), s.panel.(*fakeWindow)
 			bubble.focused, panel.focused = tc.bubbleFocused, tc.panelFocused
 			s.bubblePressed = func() bool { return tc.bubblePressed }
+			s.insidePanel = func() bool { return tc.insidePanel }
 
 			s.panelLostFocus()
 
 			if panel.IsVisible() != tc.visible {
 				t.Errorf("panel visible %v, want %v", panel.IsVisible(), tc.visible)
 			}
-			if tc.visible && !panel.IsFocused() {
-				t.Error("using the companion did not keep the keyboard focus in its panel")
+			if want := tc.visible && !tc.insidePanel; panel.IsFocused() != want {
+				t.Errorf("panel focused %v, want %v", panel.IsFocused(), want)
 			}
 			if s.hiddenByFocusAt.IsZero() != tc.visible {
 				t.Errorf("focus dismissal recorded at %v, want dismissal %v", s.hiddenByFocusAt, !tc.visible)
