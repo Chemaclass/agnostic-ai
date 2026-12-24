@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/companion/internal/atomicfile"
@@ -190,6 +191,7 @@ var updateConfirmationFailures = map[string]string{
 }
 
 var updateFailureReasons = map[string]string{
+	"update-running":                      errUpdateRunning.Error(),
 	"app-location-unwritable":             "the app is not in a folder that can be updated. Move it to Applications, open it from there, then update",
 	"app-needs-administrator":             "this account cannot change the app in Applications. An administrator has to install the new version from the release page",
 	"download-failed":                     "the release could not be downloaded. Check your connection",
@@ -289,8 +291,19 @@ func failedUpdateAfterRestart(path string, terminal bool) updateStatus {
 	return status
 }
 
-// Each updater keeps its own log descriptor across a retry.
+var errUpdateRunning = errors.New("another update is running. Wait for it to finish")
+
+// openUpdateLog starts a new log and locks it. The updater inherits the
+// lock with the log and holds it until it ends, also when the companion
+// quits meanwhile, so none starts beside it.
 func openUpdateLog(path string) (*os.File, error) {
+	if earlier, err := os.Open(path); err == nil {
+		err := tryLockFile(earlier)
+		_ = earlier.Close()
+		if lockHeldElsewhere(err) {
+			return nil, errUpdateRunning
+		}
+	}
 	temp, err := os.CreateTemp(filepath.Dir(path), ".companion-update-log-*")
 	if err != nil {
 		return nil, err
@@ -302,5 +315,15 @@ func openUpdateLog(path string) (*os.File, error) {
 	if err := os.Rename(temp.Name(), path); err != nil {
 		return nil, err
 	}
-	return os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return nil, err
+	}
+	// A lock on Windows also keeps the updater from writing.
+	if runtime.GOOS != "windows" {
+		if err := tryLockFile(file); err != nil {
+			log.Print(err)
+		}
+	}
+	return file, nil
 }

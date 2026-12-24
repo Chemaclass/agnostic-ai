@@ -655,12 +655,15 @@ func TestStartUpdate_FollowsTheStepsAndNamesTheFailure(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake updater is a shell script")
 	}
+	// An app opened from Finder gets only the system's folders.
+	t.Setenv("PATH", "/usr/bin:/bin")
 	s, feed, _ := updateShell(t, "0.97.0", nil)
 	s.appCommands.checkUpdates(t.Context())
 	const script = `#!/bin/sh
 record() {
     printf '{"version":"0.97.0","install":"app","step":"%s","outcome":"%s"}\n' "$1" "$2" > "$AGNOSTIC_AI_COMPANION_UPDATE_RESULT"
 }
+printf '%s' "$PATH" > "$0.path"
 sleep 0.4
 record verifying running
 sleep 0.4
@@ -693,6 +696,15 @@ exit 1
 	}
 	if label := updateLabel("Check for updates", got); label != "Update to v0.97.0" {
 		t.Errorf("after a failure the entry reads %q", label)
+	}
+	path, err := os.ReadFile(s.appCommands.command + ".path")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range usualBinaryFolders() {
+		if !slices.Contains(filepath.SplitList(string(path)), folder) {
+			t.Errorf("the updater's PATH %q lacks %s, where it looks for gh", path, folder)
+		}
 	}
 }
 

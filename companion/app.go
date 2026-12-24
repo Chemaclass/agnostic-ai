@@ -636,6 +636,10 @@ func (c *appCommands) update(next string) {
 		markShown()
 		c.setStatus(updateStatus{State: updateIdle, Result: updateReleaseChanged, Reason: reason, Log: path})
 	}
+	if errors.Is(err, errUpdateRunning) {
+		failed(err.Error(), false)
+		return
+	}
 	if err != nil {
 		log.Print(err)
 		failed("the update log could not be written", false)
@@ -651,10 +655,10 @@ func (c *appCommands) update(next string) {
 	// The updater must survive the companion ending while it replaces the
 	// app, so it writes to the log file and never to a pipe.
 	command := exec.Command(c.command, "companion", "update-app", "--app", c.app, "--version", next)
-	env := append(os.Environ(), updateResultEnv+"="+attempt.path(dir))
+	env := append(os.Environ(), updateResultEnv+"="+attempt.path(dir), "PATH="+packageManagerPath(os.Getenv("PATH")))
 	if c.app == "" {
 		command = exec.Command(c.command, "upgrade", "--companion-confirmed-release", next)
-		env = append(env, "PATH="+packageManagerPath(os.Getenv("PATH")), "AGNOSTIC_AI_COMPANION_UPDATE=1")
+		env = append(env, "AGNOSTIC_AI_COMPANION_UPDATE=1")
 	}
 	if _, err := file.WriteString(attempt.logMarker() + "\n"); err != nil {
 		log.Print(err)

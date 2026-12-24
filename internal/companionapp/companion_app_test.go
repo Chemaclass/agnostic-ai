@@ -563,8 +563,8 @@ func TestCompanionUpdateApp_RefusesASecondUpdateOfTheSameApp(t *testing.T) {
 
 	err = updateCompanionApp(context.Background(), io.Discard, app, "2.0.0", builtTools(t), deps)
 
-	if err == nil || !strings.Contains(err.Error(), "another install or update of the companion in "+filepath.Dir(app)+" is running") {
-		t.Errorf("err = %v; want the second update refused", err)
+	if err == nil || !strings.Contains(err.Error(), "another install or update of the companion in "+filepath.Dir(app)+" is running") || companionOutcome(err) != "update-running" {
+		t.Errorf("err = %v, outcome %q; want the second update refused", err, companionOutcome(err))
 	}
 	release()
 	again, err := lockCompanionFolder(filepath.Dir(app))

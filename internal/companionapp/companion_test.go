@@ -499,6 +499,46 @@ func TestStopCompanion_SucceedsWhenNoneRuns(t *testing.T) {
 	}
 }
 
+func TestEndCompanion_AsksAgainWhenAQuestionFailsAfterOneWasHeard(t *testing.T) {
+	timedOut := errors.New("signal: killed")
+	for name, tc := range map[string]struct {
+		answers []any
+		cancel  bool
+		ran     bool
+		err     error
+		asked   int
+	}{
+		"it ended meanwhile":             {answers: []any{true, timedOut, timedOut, false}, ran: true, asked: 4},
+		"nobody could say":               {answers: []any{true, timedOut}, ran: true, err: timedOut, asked: 1 + companionUnansweredTries},
+		"the first question fails":       {answers: []any{timedOut}, err: timedOut, asked: 1},
+		"the person stopped the command": {answers: []any{true, timedOut}, cancel: true, ran: true, err: timedOut, asked: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tc.cancel {
+				cancel()
+			}
+			tools := builtTools(t)
+			asked := 0
+			tools.quit = func(context.Context, string) (bool, error) {
+				answer := tc.answers[min(asked, len(tc.answers)-1)]
+				asked++
+				if err, failed := answer.(error); failed {
+					return false, err
+				}
+				return answer.(bool), nil
+			}
+
+			ran, err := endCompanion(ctx, tools, companionName)
+
+			if ran != tc.ran || !errors.Is(err, tc.err) || asked != tc.asked {
+				t.Errorf("ran %v, %v after %d questions; want %v, %v after %d", ran, err, asked, tc.ran, tc.err, tc.asked)
+			}
+		})
+	}
+}
+
 func TestStopCompanion_FailsWhenTheCompanionNeverEnds(t *testing.T) {
 	dir := t.TempDir()
 	installedCompanion(t, dir, "linux")

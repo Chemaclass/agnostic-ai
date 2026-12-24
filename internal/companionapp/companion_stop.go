@@ -52,20 +52,25 @@ func systemCompanionLoginEntries(goos string) ([]string, error) {
 }
 
 // endCompanion asks the running companion to quit and waits until it is
-// gone. It reports whether one ran.
+// gone. It reports whether one ran. A busy computer can let a later
+// question time out: giving up at the first of those would leave no
+// companion running.
 func endCompanion(ctx context.Context, tools companionTools, installed string) (bool, error) {
 	// Asked from there, the companion either fails or starts a bus of
 	// its own and finds no companion on it.
 	if tools.noSessionBus() {
 		return false, errNoSessionBus
 	}
-	ran := false
+	ran, unanswered := false, 0
 	for try := 0; ; try++ {
 		running, err := tools.quit(ctx, installed)
-		if err != nil {
-			return ran, fmt.Errorf("ask the companion to stop: %w", err)
-		}
-		if !running {
+		switch {
+		case err != nil:
+			unanswered++
+			if !ran || unanswered == companionUnansweredTries || ctx.Err() != nil {
+				return ran, fmt.Errorf("ask the companion to stop: %w", err)
+			}
+		case !running:
 			return ran, nil
 		}
 		ran = true
