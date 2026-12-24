@@ -130,6 +130,10 @@ func UpdateError(outcome string, err error) error {
 	return companionUpdateError{err: err, outcome: outcome}
 }
 
+func companionFolderLocked(folder string) error {
+	return UpdateError("update-running", fmt.Errorf("another install or update of the companion in %s is running; wait for it to finish", folder))
+}
+
 func companionOutcome(err error) string {
 	return updateOutcome(err, false)
 }

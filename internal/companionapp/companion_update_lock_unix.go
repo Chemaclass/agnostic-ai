@@ -4,7 +4,6 @@ package companionapp
 
 import (
 	"errors"
-	"fmt"
 	"os"
 
 	"golang.org/x/sys/unix"
@@ -23,7 +22,7 @@ func lockCompanionFolder(folder string) (release func(), err error) {
 	if err := unix.Flock(int(handle.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = handle.Close()
 		if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN) {
-			return nil, fmt.Errorf("another install or update of the companion in %s is running; wait for it to finish", folder)
+			return nil, companionFolderLocked(folder)
 		}
 		// A folder that takes no lock still updates; the steps that follow report real problems.
 		return func() {}, nil

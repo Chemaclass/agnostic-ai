@@ -69,6 +69,9 @@ const (
 	// companionStopPause to end.
 	companionStopTries = 50
 	companionStopPause = 100 * time.Millisecond
+	// Each question without an answer takes companionAnswerWait, so a few
+	// of them end the wait.
+	companionUnansweredTries = 3
 )
 
 // companionNeed is one thing the build needs on this machine.

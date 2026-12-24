@@ -62,7 +62,7 @@ If the CLI upgrade succeeds and the companion update fails, the CLI stays upgrad
 
 After upgrading directly through Homebrew or npm, run `agnostic-ai companion install`. On the next companion/server start, the panel shows a notice if their versions differ, with that command. Starting through `agnostic-ai companion` also prints a warning. A companion and server already running before an external upgrade can keep their old versions until restarted.
 
-When you choose **Update and restart**, the Companion starts the CLI with the path to a private result file beside `companion-update.log`. The current attempt records the file name, confirmed version and install type. The CLI writes a JSON object with `version`, `install` (`app` or `terminal`), `step` and `outcome`. A retry uses a new file, so a late result cannot replace the retry's status. The CLI records restoration before opening the earlier app so it can show the failure on startup. If the CLI cannot write an outcome, it tries once more when the update ends. A result that still says `running` at the `restarting` step while the earlier version runs counts as a failure. Starting an update removes the result files of earlier attempts.
+When you choose **Update and restart**, the Companion starts the CLI with the path to a private result file beside `companion-update.log`. The current attempt records the file name, confirmed version and install type. The CLI writes a JSON object with `version`, `install` (`app` or `terminal`), `step` and `outcome`. A retry uses a new file. The updater holds a lock on the log until it ends, so on macOS and Linux the Companion starts no second update beside it, also after you quit and reopen it. The CLI records restoration before opening the earlier app so it can show the failure on startup. If the CLI cannot write an outcome, it tries once more when the update ends. A result that still says `running` at the `restarting` step while the earlier version runs counts as a failure. Starting an update removes the result files of earlier attempts.
 
 The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log keeps the technical details. The Companion uses these outcome codes for its messages.
 
@@ -72,6 +72,7 @@ The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log 
 | Confirmed release changed or could not be checked | `release-changed`, `release-unconfirmed` |
 | Download or verification failed | `download-failed`, `checksum-list-invalid`, `checksum-mismatch`, `provenance-invalid`, `signature-invalid`, `installed-signer-unpinned`, `signer-mismatch`, `version-mismatch` |
 | Package manager could not update | `package-not-published`, `package-manager-unavailable`, `npm-not-started` |
+| Another install or update still ran | `update-running` |
 | App could not be written or installed | `app-location-unwritable`, `app-needs-administrator`, `install-failed`, `cli-upgraded-companion-failed` |
 | Replacement or restart failed | `replacement-kept`, `restore-failed`, `updated-app-start-failed`, `updated-app-restored`, `earlier-app-start-failed`, `cli-upgraded-companion-start-failed`, `current-cli-companion-start-failed` |
 | Other command failure | `failed` |

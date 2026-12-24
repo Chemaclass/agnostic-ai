@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -173,29 +176,70 @@ exit 1
 	}
 }
 
-func TestOpenUpdateLog_AWriterFromAnEarlierAttemptCannotChangeTheCurrentLog(t *testing.T) {
+// runningUpdater starts an updater the way the app does, then lets go of
+// its log as an app does that quits.
+func runningUpdater(t *testing.T, path string) (end func()) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("one-click updates are unavailable on Windows")
 	}
+	file, err := openUpdateLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updater := exec.Command("sleep", "60")
+	updater.Stdout = file
+	if err := updater.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	end = sync.OnceFunc(func() {
+		_ = updater.Process.Kill()
+		_ = updater.Wait()
+	})
+	t.Cleanup(end)
+	return end
+}
+
+func TestOpenUpdateLog_RefusesWhileAnEarlierUpdaterRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "companion-update.log")
-	earlier, err := openUpdateLog(path)
+	end := runningUpdater(t, path)
+
+	if _, err := openUpdateLog(path); !errors.Is(err, errUpdateRunning) {
+		t.Errorf("while the earlier updater runs: %v, want %v", err, errUpdateRunning)
+	}
+
+	end()
+	file, err := openUpdateLog(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("after the earlier updater ended: %v", err)
 	}
-	t.Cleanup(func() { _ = earlier.Close() })
-	current, err := openUpdateLog(path)
-	if err != nil {
-		t.Fatal(err)
+	_ = file.Close()
+}
+
+func TestStartUpdate_LeavesAnUpdateThatStillRunsAlone(t *testing.T) {
+	s, feed, _ := updateShell(t, "0.97.0", nil)
+	s.appCommands.checkUpdates(t.Context())
+	log := s.appCommands.logPath()
+	runningUpdater(t, log)
+	dir := filepath.Dir(log)
+	first := startResultAttempt(t, dir, "0.97.0", updateAppInstall, false)
+
+	if rec := post(s, "/api/update/start"); rec.Code != http.StatusNoContent {
+		t.Fatalf("POST /api/update/start = %d %s", rec.Code, rec.Body)
 	}
-	t.Cleanup(func() { _ = current.Close() })
-	if _, err := current.WriteString("current attempt\n"); err != nil {
-		t.Fatal(err)
+
+	waitFor(t, "the update to fail", func() bool { return feed.last().State == updateFailed })
+	if got, want := feed.last().Reason, "another update is running. Wait for it to finish"; got != want {
+		t.Errorf("reason = %q, want %q", got, want)
 	}
-	if _, err := earlier.WriteString("late diagnostic\n"); err != nil {
-		t.Fatal(err)
+	if got := readUpdateAttempt(dir); got != first {
+		t.Errorf("current attempt = %+v, want the first one's %+v", got, first)
 	}
-	if got, err := os.ReadFile(path); err != nil || string(got) != "current attempt\n" {
-		t.Errorf("log = %q, %v, want the current attempt's log", got, err)
+	if _, err := os.Stat(first.path(dir)); err != nil {
+		t.Errorf("the first update's result file: %v", err)
 	}
 }
 

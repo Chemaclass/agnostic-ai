@@ -273,7 +273,7 @@ func replaceInstalledCompanion(ctx context.Context, out io.Writer, tools compani
 	alone := err == nil
 	switch {
 	case err != nil && ran:
-		// It still runs. A start now would only open its list.
+		// It still runs, as far as anyone can tell. A start now would only open its list.
 		return false, err
 	case err != nil:
 		_, _ = fmt.Fprintf(out, "! Could not tell whether a companion runs (%v). If one does, end it and start it again.\n", err)

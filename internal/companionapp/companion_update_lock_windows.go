@@ -37,5 +37,5 @@ func lockCompanionFolder(folder string) (func(), error) {
 	if err != nil {
 		return nil, fmt.Errorf("lock the companion in %s: %w", folder, err)
 	}
-	return nil, fmt.Errorf("another install or update of the companion in %s is running; wait for it to finish", folder)
+	return nil, companionFolderLocked(folder)
 }
