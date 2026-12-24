@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -70,11 +71,31 @@ func (p plasma) forgetNumbered(wanted []globalShortcut) {
 		if p.ask("allActionsForComponent", component).Store(&actions) != nil {
 			continue
 		}
+		left := len(actions)
 		for _, action := range actions {
-			if len(action) == 4 && numbered(action[1], action[3], wanted) {
-				_ = p.ask("unregister", action[0], action[1]).Err
+			if len(action) != 4 || !numbered(action[1], action[3], wanted) {
+				continue
+			}
+			var removed bool
+			if p.ask("unregister", action[0], action[1]).Store(&removed) == nil && removed {
+				left--
 			}
 		}
+		if len(actions) > 0 && left == 0 {
+			p.waitUntilDropped(component[0])
+		}
+	}
+}
+
+// waitUntilDropped waits until Plasma drops a component that lost its last
+// shortcut. System Settings, which the next question opens, shows an error
+// when one goes while it reads the list.
+func (p plasma) waitUntilDropped(component string) {
+	for range desktopTries {
+		if p.ask("getComponent", component).Err != nil {
+			return
+		}
+		time.Sleep(desktopPause)
 	}
 }
 

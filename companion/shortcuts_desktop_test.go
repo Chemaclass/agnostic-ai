@@ -66,9 +66,17 @@ type fakePlasma struct {
 	active bool
 	// others are the actions of other components: component, name, "", text.
 	others [][]string
+	// emptied says since when a component has no actions; Plasma drops it
+	// half a second later.
+	emptied map[any]time.Time
+	// keeps makes it leave an action it is asked to remove.
+	keeps bool
 }
 
-var errNoSuchService = dbus.Error{Name: "org.freedesktop.DBus.Error.ServiceUnknown", Body: []any{"no such service"}}
+var (
+	errNoSuchService   = dbus.Error{Name: "org.freedesktop.DBus.Error.ServiceUnknown", Body: []any{"no such service"}}
+	errNoSuchComponent = dbus.Error{Name: "org.kde.kglobalaccel.NoSuchComponent", Body: []any{"no such component"}}
+)
 
 func (f *fakeDesktop) Names() []string { return []string{":1.42"} }
 
@@ -172,7 +180,11 @@ func (f fakeService) CallWithContext(_ context.Context, method string, flags dbu
 		if d.plasma == nil || flags&dbus.FlagNoAutoStart == 0 {
 			return &dbus.Call{Err: errNoSuchService}
 		}
-		return &dbus.Call{Body: []any{d.plasma.says(d, name, args)}}
+		said := d.plasma.says(d, name, args)
+		if said == nil {
+			return &dbus.Call{Err: errNoSuchComponent}
+		}
+		return &dbus.Call{Body: []any{said}}
 	}
 	switch name {
 	case "Register":
@@ -227,6 +239,13 @@ func (f fakeService) CallWithContext(_ context.Context, method string, flags dbu
 func (p *fakePlasma) says(d *fakeDesktop, method string, args []any) any {
 	switch method {
 	case "getComponent":
+		if p.keeps && args[0] != linuxAppID {
+			d.heard.add("is %s gone", args[0])
+		}
+		if since, empty := p.emptied[args[0]]; empty && time.Since(since) >= 500*time.Millisecond {
+			d.heard.add("dropped %s", args[0])
+			return nil
+		}
 		return dbus.ObjectPath("/component/companion")
 	case "isActive":
 		return p.active
@@ -239,11 +258,18 @@ func (p *fakePlasma) says(d *fakeDesktop, method string, args []any) any {
 		}
 		return [][]any{{[]int32{1, 0, 0, 0}}}
 	case "allMainComponents":
-		return [][]string{{"org.kde.konsole", "Konsole", "", ""}, {"kwin", "KWin", "", ""}}
+		return [][]string{{"org.kde.konsole", "Konsole", "", ""}, {"kwin", "KWin", "", ""}, {"token_wails_session_1", "token_wails_session_1", "", ""}}
 	case "allActionsForComponent":
 		return slices.DeleteFunc(slices.Clone(p.others), func(action []string) bool { return action[0] != args[0].([]string)[0] })
 	case "unregister":
 		d.heard.add("unregister %s %s", args...)
+		if p.keeps {
+			return false
+		}
+		p.others = slices.DeleteFunc(p.others, func(action []string) bool { return action[0] == args[0] && action[1] == args[1] })
+		if !slices.ContainsFunc(p.others, func(action []string) bool { return action[0] == args[0] }) {
+			p.emptied = map[any]time.Time{args[0]: time.Now()}
+		}
 		return true
 	}
 	panic("no answer to " + method)
@@ -572,6 +598,20 @@ func TestDesktopShortcuts_OnPlasma(t *testing.T) {
 				{"kwin", "2", "KWin", "Overview"},
 			}},
 			heard: []string{"unregister org.kde.konsole 0", question},
+			want:  "<nil>",
+		},
+		"a component this empties is gone before the question opens System Settings": {
+			plasma: &fakePlasma{stored: map[string]bool{name: true}, others: [][]string{
+				{"token_wails_session_1", "0", "token_wails_session_1", "Alt+Ctrl+SPACE"},
+			}},
+			heard: []string{"unregister token_wails_session_1 0", "dropped token_wails_session_1", question},
+			want:  "<nil>",
+		},
+		"a component Plasma leaves is not waited for": {
+			plasma: &fakePlasma{keeps: true, stored: map[string]bool{name: true}, others: [][]string{
+				{"token_wails_session_1", "0", "token_wails_session_1", "Alt+Ctrl+SPACE"},
+			}},
+			heard: []string{"unregister token_wails_session_1 0", question},
 			want:  "<nil>",
 		},
 	} {

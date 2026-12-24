@@ -34,9 +34,9 @@ const (
 	// desktopPatience is how long an answer may take before the menus say
 	// that the desktop is asking.
 	desktopPatience = time.Second
-	// The desktop knows a new app entry only after a moment.
-	desktopNameTries = 15
-	desktopNamePause = 200 * time.Millisecond
+	// The desktop takes a moment to see a new app entry or drop an old one.
+	desktopTries = 15
+	desktopPause = 200 * time.Millisecond
 	// desktopRepeat is the longest time between two signals of held keys.
 	desktopRepeat = 2 * time.Second
 )
@@ -293,13 +293,13 @@ func (d *desktopShortcuts) introduce(ctx context.Context, bus sessionBus) {
 	if d.introduced {
 		return
 	}
-	for range desktopNameTries {
+	for range desktopTries {
 		err := bus.Object(portalName, portalPath).Call(portalRegistry+".Register", 0, linuxAppID, map[string]dbus.Variant{}).Err
 		if err == nil || errors.Is(desktopProblem(err), errDesktopHasNone) {
 			d.introduced = true
 			return
 		}
-		time.Sleep(desktopNamePause)
+		time.Sleep(desktopPause)
 		if ctx.Err() != nil {
 			return
 		}
