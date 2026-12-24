@@ -742,8 +742,8 @@ func (s *shell) panelLostFocus() {
 	s.mu.Lock()
 	asked := s.panelAsked
 	s.mu.Unlock()
-	// Hiding the panel hands the keys to the bubble. Focusing the panel
-	// then would show it again.
+	// Outside macOS, hiding the panel can hand the keys to the bubble. Focusing
+	// the panel then would show it again.
 	if !asked {
 		s.putPanelAway()
 		return
@@ -1065,6 +1065,7 @@ func main() {
 		if !bubbleStartsHidden {
 			s.placeBubble(saved.Bubble)
 		}
+		leaveKeyboard(s.bubble.NativeWindow())
 		watchPointer(s.bubble.NativeWindow(), func(over bool) {
 			s.app.Event.Emit(eventPointer, over)
 		})
