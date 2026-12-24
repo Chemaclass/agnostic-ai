@@ -61,7 +61,7 @@ func (s *shell) prepareStartupBubble(saved *point) {
 				}
 				placed = s.startupBubblePosition(saved)
 				if placed != nil {
-					s.bubble.SetPosition(placed.X, placed.Y)
+					s.putShownBubble(*placed)
 				}
 			}
 			s.watchX11BubbleMoves(placed)
