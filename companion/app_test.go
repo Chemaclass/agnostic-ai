@@ -284,6 +284,7 @@ func TestTerminalUpdate_ShowsTheCommandWhenItCannotRunFromTheApp(t *testing.T) {
 
 func TestTerminalUpdate_OffersTheSelectedNPMCommandOrPackageManagerGuidance(t *testing.T) {
 	const targeted = "'/tmp/npm prefix A/lib/node_modules/@agnostic-ai/darwin-arm64/agnostic-ai' upgrade"
+	const windowsInstaller = `& ([scriptblock]::Create((irm https://example.test/install.ps1))) -InstallDir 'C:\tools'; & 'C:\tools\agnostic-ai.exe' companion install`
 	for _, tc := range []struct {
 		name, method, command, want string
 		oneClick, macOS, manual     bool
@@ -294,6 +295,8 @@ func TestTerminalUpdate_OffersTheSelectedNPMCommandOrPackageManagerGuidance(t *t
 		{name: "legacy npm elsewhere", method: "npm", command: "npm install -g agnostic-ai@latest", want: upgradeCommand, oneClick: true, manual: true},
 		{name: "legacy npm on macOS", method: "npm", command: "npm install -g agnostic-ai@latest", oneClick: true, macOS: true},
 		{name: "legacy reply without method", want: upgradeCommand, manual: true},
+		{name: "a Windows binary names its installer", method: "binary", command: windowsInstaller, want: windowsInstaller, manual: true},
+		{name: "a binary elsewhere", method: "binary", want: upgradeCommand, oneClick: true, manual: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withVersion(t, "0.96.0")
@@ -316,8 +319,13 @@ func TestTerminalUpdate_OffersTheSelectedNPMCommandOrPackageManagerGuidance(t *t
 			if refusal == "" {
 				refusal = "package manager"
 			}
-			if rec := post(s, "/api/update/start"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), refusal) {
-				t.Errorf("start = %d %s; want a refusal naming %q", rec.Code, rec.Body, refusal)
+			rec := post(s, "/api/update/start")
+			var refused apiError
+			if err := json.Unmarshal(rec.Body.Bytes(), &refused); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != http.StatusConflict || !strings.Contains(refused.Error, refusal) {
+				t.Errorf("start = %d %s; want a refusal naming %q", rec.Code, refused.Error, refusal)
 			}
 			if raw, _ := os.ReadFile(calls); strings.TrimSpace(string(raw)) != "companion update-status --json" {
 				t.Errorf("calls = %q; want only the check", raw)
