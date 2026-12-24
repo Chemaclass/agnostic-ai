@@ -1089,6 +1089,7 @@ func main() {
 	}
 
 	takeFirstClick()
+	preferX11()
 	s := &shell{settingsPath: path, settings: saved, server: newServer(), sayAloud: sayAloud}
 	s.inbox = newInbox(s.server, version, func() {
 		s.app.Event.Emit(eventInbox, s.inbox.version())

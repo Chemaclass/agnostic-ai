@@ -697,3 +697,19 @@ The conversations list shows one figure for the whole list: the share of the pla
 **Accepted limits:** no Codex record names the account (checked on 0.175.0 and 0.179.0, with one login each time), so with two Codex logins on one machine the figure is the share of whichever ran last, and the page says so. A session started two or more days ago that is not listed is not read. A Codex session that last wrote more than a day ago shows nothing even when its window has not reset.
 
 **Revisit when:** a local Codex or Claude Code record carries a reliable account key, which allows one figure per account, or Claude Code writes its limit to a file.
+
+## 040: The companion runs through XWayland on GNOME and Plasma
+
+2026-12-24 · [#5481](https://github.com/Chemaclass/agnostic-ai/issues/5481)
+
+On a Wayland session of GNOME or KDE Plasma, the companion asks GTK for X11 windows first. Without XWayland it starts as a Wayland app, and so it does on every other desktop. `GDK_BACKEND` in the environment wins.
+
+**Why:** a floating circle has to keep its place, stay over other windows and leave the keyboard to the app in front. Wayland gives an app none of the three, and neither desktop offers an extension for it that GTK 4 can use on both. Measured in a virtual machine (GNOME 48.7, Plasma 6.3.6): native, the circle opened in the middle of the screen, went behind other windows and took the keyboard; through XWayland it did none of that.
+
+- The choice is made with `gdk_set_allowed_backends`, not with `GDK_BACKEND`: a variable set by the companion would reach each browser and terminal it opens.
+- Sway 1.10 stays native. It places X11 windows itself too, and at 200% it enlarges them, so the circle was pixelated.
+- Shortcuts still come from the desktop: an X11 app sees no keys while a Wayland app has the keyboard.
+
+**Accepted limits:** after a live change of the display scale the text is blurry until a restart. On GNOME, a shortcut held for longer than 0.3 seconds can cost the first space typed after it.
+
+**Revisit when:** GNOME and Plasma both let a Wayland app place a window and keep it on top, or one of them drops XWayland.

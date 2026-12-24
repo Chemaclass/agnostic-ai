@@ -26,6 +26,9 @@ func (s *shell) prepareStartupBubble(saved *point) {
 			s.startPressesAfresh()
 			s.placing.Lock()
 			defer s.placing.Unlock()
+			// The desktop's scale is known only from here on.
+			s.bubble.SetSize(s.bubbleSide(), s.bubbleSide())
+			s.panel.SetSize(panelWidth, panelHeight)
 			var placed *point
 			if s.presenceNow() != hidden && !s.bubble.IsVisible() {
 				s.showBubble()
