@@ -219,6 +219,10 @@ func (*unsupportedLauncher) TypeInTab(context.Context, string, string, string, b
 // keys, which pasting into Terminal needs.
 var ErrAccessibilityDenied = errors.New("macOS blocked pressing keys")
 
+// ErrPasteDropped means macOS dropped the keys because the person has not
+// allowed them in this app, which macOS 27.3 and newer ask for each app.
+var ErrPasteDropped = errors.New("macOS dropped the keys")
+
 // ErrNotInFront means the tab was found but its window did not come to
 // the front, so a paste would land somewhere else.
 var ErrNotInFront = errors.New("the tab did not come to the front")

@@ -190,7 +190,9 @@ func send(ctx context.Context, c Conversation, text string, source sendSource, p
 	case errors.Is(err, errSystemEventsDenied):
 		return SendReply{Message: allowControl("pasting into "+app, "System Events", "then send again") + byHand}
 	case errors.Is(err, errAccessibilityDenied):
-		return SendReply{Message: fmt.Sprintf("macOS blocked pasting into %s. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › %s, then send again. If Agnostic Companion is already allowed there, remove it with - and add it again with +.", app, keyAccessPage(macOSVersion())) + pasteSet}
+		return SendReply{Message: allowKeys(app, macOSVersion()) + pasteSet}
+	case errors.Is(err, errPasteDropped):
+		return SendReply{Message: fmt.Sprintf("macOS blocked pasting into %[1]s. If it asks, choose Allow Until Tomorrow, then send again. To allow it for good, open System Settings › Privacy & Security › %[2]s, click ⓘ beside Agnostic Companion, or beside the terminal that runs agnostic-ai serve, and set %[1]s to Always. Add %[1]s with + if it is missing.", app, keyAccessPage(macOSVersion())) + pasteSet}
 	case errors.Is(err, context.DeadlineExceeded):
 		controlled := app
 		if app == "Terminal" {
@@ -283,16 +285,24 @@ func sizeOf(bytes int) string {
 // macOSVersion reads this Mac's system version. Tests pin it.
 var macOSVersion = macos.Version
 
+// allowKeys says how to let the companion press keys in app.
+func allowKeys(app, version string) string {
+	page := keyAccessPage(version)
+	if macos.AllowsEachApp(version) {
+		return fmt.Sprintf("macOS blocked pasting into %[1]s. In System Settings › Privacy & Security › %[2]s, add Agnostic Companion, or the terminal that runs agnostic-ai serve, with +. Click Choose Apps, add %[1]s and set it to Always, then send again. If Agnostic Companion is already there, remove it with - first.", app, page)
+	}
+	return fmt.Sprintf("macOS blocked pasting into %s. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › %s, then send again. If Agnostic Companion is already allowed there, remove it with - and add it again with +.", app, page)
+}
+
 // keyAccessPage names the page of Privacy & Security that lets an app
 // press keys, which pasting into Terminal needs. Apple renamed it in macOS
 // 27.0 and again in 27.3. An unreadable version gets the oldest name.
 func keyAccessPage(version string) string {
-	var major, minor int
-	_, _ = fmt.Sscanf(version, "%d.%d", &major, &minor)
+	major, _, _ := strings.Cut(version, ".")
 	switch {
-	case major > 27 || major == 27 && minor >= 3:
+	case macos.AllowsEachApp(version):
 		return "System & App Protection Override"
-	case major == 27:
+	case major == "27":
 		return "Device Control and Data Access"
 	default:
 		return "Accessibility"

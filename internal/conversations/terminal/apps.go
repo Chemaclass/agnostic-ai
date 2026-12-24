@@ -80,7 +80,16 @@ var apps = [...]app{
 			`if copied is not (item 2 of argv) then return "changed"`,
 			"end considering",
 			"end if",
-			`tell application "System Events" to keystroke "v" using command down`,
+			`tell application "System Events"`,
+			`keystroke "v" using command down`,
+			// Since macOS 27.3 a person picks the apps that another app may control. macOS drops the keys for any other
+			// app without an error, and only a refused read of its windows tells.
+			"try",
+			`count windows of (first process whose bundle identifier is "com.apple.Terminal")`,
+			"on error number refusal",
+			`if refusal is -25211 then return "unread"`,
+			"end try",
+			"end tell",
 			`return "ok"`,
 			"end if",
 			"end repeat",

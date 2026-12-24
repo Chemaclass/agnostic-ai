@@ -345,8 +345,29 @@ func TestSend_NamesTheAccessPageOfThisMacOS(t *testing.T) {
 			defer func(saved func() string) { macOSVersion = saved }(macOSVersion)
 			macOSVersion = func() string { return version }
 			reply := Send(context.Background(), c, "hello", inFront, &fakeLauncher{err: errAccessibilityDenied})
-			if want := " in System Settings › Privacy & Security › " + page + ", then send again."; !strings.Contains(reply.Message, want) {
+			if want := " System Settings › Privacy & Security › " + page + ", "; !strings.Contains(reply.Message, want) {
 				t.Errorf("message = %q, want it to hold %q", reply.Message, want)
+			}
+		})
+	}
+}
+
+func TestSend_SaysHowToAllowTerminalWhereMacOSAsksForEachApp(t *testing.T) {
+	defer func(saved func() string) { macOSVersion = saved }(macOSVersion)
+	macOSVersion = func() string { return "27.3.1" }
+	inTerminal := terminalHost{App: "Terminal", TTY: "/dev/ttys018"}
+	c := Conversation{Tool: ToolClaude, Activity: ActivityIdle, Open: Route{Kind: RouteFocus}, process: &liveProcess{PID: 42}, placed: &placement{process: liveProcess{PID: 42}, host: inTerminal}}
+	inFront := fakeProcesses{alive: map[int]bool{42: true}, table: []ProcessInfo{{PID: 42, Stat: "S+", TTY: inTerminal.TTY}}}
+	for err, steps := range map[error]string{
+		errAccessibilityDenied: "macOS blocked pasting into Terminal. In System Settings › Privacy & Security › System & App Protection Override, add Agnostic Companion, or the terminal that runs agnostic-ai serve, with +. Click Choose Apps, add Terminal and set it to Always, then send again. If Agnostic Companion is already there, remove it with - first.",
+		errPasteDropped:        "macOS blocked pasting into Terminal. If it asks, choose Allow Until Tomorrow, then send again. To allow it for good, open System Settings › Privacy & Security › System & App Protection Override, click ⓘ beside Agnostic Companion, or beside the terminal that runs agnostic-ai serve, and set Terminal to Always. Add Terminal with + if it is missing.",
+	} {
+		t.Run(err.Error(), func(t *testing.T) {
+			if reply, want := Send(context.Background(), c, "hello", inFront, &fakeLauncher{err: err}), (SendReply{Message: steps + " The text is on the clipboard: paste it with Cmd+V."}); reply != want {
+				t.Errorf("reply = %+v, want %+v", reply, want)
+			}
+			if reply, want := SendMarkdown(context.Background(), c, "# Notes", inFront, &fakeLauncher{err: err}), (SendReply{Message: steps + " The clipboard now holds the Markdown: paste it with Cmd+V."}); reply != want {
+				t.Errorf("Markdown reply = %+v, want %+v", reply, want)
 			}
 		})
 	}

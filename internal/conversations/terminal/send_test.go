@@ -55,6 +55,25 @@ func TestTypeInTabLines_TerminalAsksForSystemEventsWithAHarmlessEvent(t *testing
 	}
 }
 
+func TestTypeInTabLines_TerminalChecksAfterThePasteThatMacOSLetItThrough(t *testing.T) {
+	lines := typeInTabLines["Terminal"]
+	paste := slices.Index(lines, `keystroke "v" using command down`)
+	want := []string{
+		`tell application "System Events"`,
+		`keystroke "v" using command down`,
+		"try",
+		`count windows of (first process whose bundle identifier is "com.apple.Terminal")`,
+		"on error number refusal",
+		`if refusal is -25211 then return "unread"`,
+		"end try",
+		"end tell",
+		`return "ok"`,
+	}
+	if paste < 1 || !slices.Equal(lines[paste-1:paste-1+len(want)], want) {
+		t.Errorf("Terminal's script must read Terminal's windows right after the paste, because macOS 27.3 drops the keys for an app it does not allow yet without an error; got:\n%s\nwant:\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestTypeInTabArgs_SayWhetherToSetTheClipboard(t *testing.T) {
 	if args := typeInTabArgs("Terminal", "/dev/ttys018", "hi", true); args[len(args)-1] != "set" {
 		t.Errorf("args end %q, want set", args[len(args)-1])
@@ -74,9 +93,15 @@ func TestTypedIn_SaysWhatKeptTheTextOut(t *testing.T) {
 		"behind":  {err: ErrNotInFront},
 		"changed": {err: ErrClipboardChanged},
 		"refused": {err: ErrSystemEventsDenied},
+		"unread":  {err: ErrPasteDropped},
 	} {
-		if sent, err := typedIn(answer); sent != tc.sent || !errors.Is(err, tc.err) {
+		if sent, err := typedIn(answer, "27.3"); sent != tc.sent || !errors.Is(err, tc.err) {
 			t.Errorf("answer %q: %v, %v; want %v, %v", answer, sent, err, tc.sent, tc.err)
+		}
+	}
+	for _, version := range []string{"27.2.1", ""} {
+		if sent, err := typedIn("unread", version); !sent || err != nil {
+			t.Errorf("macOS %q: keys that raise no error arrive before 27.3: %v, %v; want true, nil", version, sent, err)
 		}
 	}
 }
