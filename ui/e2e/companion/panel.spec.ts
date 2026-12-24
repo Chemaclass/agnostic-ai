@@ -47,6 +47,23 @@ test('the packaged panel opens once while conversations are still loading', asyn
   expect((await calledPaths(page)).filter((path) => path === '/api/panel/show')).toHaveLength(1)
 })
 
+test('a list opened before its page has loaded still puts the cursor in the search', async ({ page }) => {
+  await page.request.post('/dev/fixture', { data: { name: 'mixed' } })
+  // Wails hands over the events that came during the load once its runtime starts, and not again.
+  await page.route('**/wails/runtime.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `
+    const handlers = new Map()
+    export const Events = { On: (name, handler) => { handlers.set(name, handler) } }
+    export const System = { IsMac: () => true, invoke: () => Promise.resolve() }
+    setTimeout(() => handlers.get('panel-shown')?.({ name: 'panel-shown', data: 'bottom-right' }))
+  ` }))
+  await page.route('**/panel.js', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await route.continue()
+  })
+  await page.goto('/panel.html')
+  await expect(page.getByLabel('Search every conversation')).toBeFocused()
+})
+
 test('working session CPU leaves helper rows and the search or claims footer alone', async ({ page }) => {
   await openPanel(page, 'cpu-usage')
   const working = row(page, 'Refactor the search index')

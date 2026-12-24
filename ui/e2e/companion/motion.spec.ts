@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.request.post('/dev/fixture', { data: { name: 'mixed' } })
@@ -46,31 +46,44 @@ test('both motion controls leave a still, readable working state', async ({ page
   await expect(mark).toBeVisible()
 })
 
-test('a redraw keeps the orbital phase, on a mark that stays and on one drawn again', async ({ page }) => {
-  // The page clock time at which the orbit was at zero. It does not move while the orbit runs,
-  // so how busy the machine is between two reads cannot change it.
-  const origin = async () => page.locator('.work-cage').evaluate((element) => {
+// The page clock time at which the orbit was at zero. It does not move while the orbit runs,
+// so how busy the machine is between two reads cannot change it.
+const orbitOrigin = async (page: Page) => {
+  const cage = page.locator('.work-cage')
+  // Wait until the animation has a start time before comparing its timeline.
+  await expect.poll(() => cage.evaluate((element) => Number(element.getAnimations()[0]?.currentTime))).toBeGreaterThan(100)
+  return cage.evaluate((element) => {
     const animation = element.getAnimations()[0]
     const delay = animation.effect?.getTiming().delay
     if (delay === undefined) throw new Error('the work cage animation has no timing delay to compare')
     return Number(animation.startTime) + delay
   })
-  // Wait until the animation has a start time before comparing its timeline.
-  await expect.poll(() => page.locator('.work-cage').evaluate((element) => Number(element.getAnimations()[0].currentTime))).toBeGreaterThan(100)
-  const before = await origin()
+}
+
+test('a redraw after animation is switched on again keeps the orbital phase', async ({ page }) => {
+  await page.request.post('/dev/appearance', { data: { animate: false } })
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off')
+  await page.request.post('/dev/appearance', { data: { animate: true } })
+  const before = await orbitOrigin(page)
+  await page.request.post('/dev/arrive')
+  await expect(page.locator('.row').filter({ hasText: 'Answer the review comments' })).toBeVisible()
+  expect(Math.abs(await orbitOrigin(page) - before)).toBeLessThan(1)
+})
+
+test('a redraw keeps the orbital phase, on a mark that stays and on one drawn again', async ({ page }) => {
+  const before = await orbitOrigin(page)
   const oldCage = await page.locator('.work-cage').elementHandle()
   await page.request.post('/dev/arrive')
   await expect(page.locator('.row').filter({ hasText: 'Answer the review comments' })).toBeVisible()
   expect(await oldCage?.evaluate((element) => element.isConnected)).toBe(true)
-  expect(Math.abs(await origin() - before)).toBeLessThan(1)
+  expect(Math.abs(await orbitOrigin(page) - before)).toBeLessThan(1)
 
   // Folding the group takes the mark away, so unfolding it draws a new one.
   await page.locator('.group-title.is-working').click()
   await expect(page.locator('.work-cage')).toHaveCount(0)
   await page.locator('.group-title.is-working').click()
-  await expect.poll(() => page.locator('.work-cage').evaluate((element) => Number(element.getAnimations()[0].currentTime))).toBeGreaterThan(100)
   // A restart would move the origin by the whole time between the two draws, at least 100 ms.
-  expect(Math.abs(await origin() - before)).toBeLessThan(1)
+  expect(Math.abs(await orbitOrigin(page) - before)).toBeLessThan(1)
 })
 
 test('adds one miniature fractal per native working sub-agent, with five plain base dots in each system', async ({ page }) => {

@@ -5,8 +5,9 @@
   <title>Agnostic Companion conversations</title>
   <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/panel.css">
-  <script type="module" src="/motion.js"></script>
+  <!-- The first script starts the Wails runtime, which then hands over waiting events once: panel.js must listen by then. -->
   <script type="module" src="/panel.js"></script>
+  <script type="module" src="/motion.js"></script>
   <script type="module" src="/spoken.js"></script>
 </head>
 <body>
