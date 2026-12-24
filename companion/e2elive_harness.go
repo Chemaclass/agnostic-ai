@@ -28,6 +28,7 @@ import (
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed dev/runtime-shim.js
@@ -190,6 +191,9 @@ func (w *liveWindow) SetSize(width, height int) application.Window {
 }
 func (w *liveWindow) GetScreen() (*application.Screen, error) { return liveScreen(), nil }
 func (w *liveWindow) NativeWindow() unsafe.Pointer            { return nil }
+func (w *liveWindow) OnWindowEvent(events.WindowEventType, func(*application.WindowEvent)) func() {
+	return func() {}
+}
 func (w *liveWindow) EmitEvent(name string, data ...any) bool {
 	var payload any
 	if len(data) == 1 {

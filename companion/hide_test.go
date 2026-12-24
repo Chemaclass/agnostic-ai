@@ -11,9 +11,11 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 // fakeWindow counts what the shell asks of a window; anything else panics.
@@ -29,6 +31,10 @@ type fakeWindow struct {
 	moves int
 	// showsAt, when set, is where the system puts the window when it shows again.
 	showsAt *point
+	// onShow, when set, hears where the window is as it shows.
+	onShow func(at point)
+	// moveListeners hear the moves the window system reports.
+	moveListeners []func(*application.WindowEvent)
 	// reportedMoves counts the moves the window system reports later.
 	reportedMoves int
 	// side is the window's width and height; zero is the regular bubble.
@@ -61,6 +67,9 @@ func (w *fakeWindow) Show() application.Window {
 	defer w.mu.Unlock()
 	w.shows++
 	w.visible = true
+	if w.onShow != nil {
+		w.onShow(point{X: w.x, Y: w.y})
+	}
 	if w.showsAt != nil {
 		w.x, w.y = w.showsAt.X, w.showsAt.Y
 		w.reportedMoves++
@@ -118,6 +127,13 @@ func (w *fakeWindow) SetPosition(x, y int) {
 	}
 	w.x, w.y = x, y
 }
+func (w *fakeWindow) OnWindowEvent(kind events.WindowEventType, listen func(*application.WindowEvent)) func() {
+	if kind == events.Common.WindowDidMove {
+		w.moveListeners = append(w.moveListeners, listen)
+	}
+	return func() {}
+}
+
 func (w *fakeWindow) EmitEvent(name string, data ...any) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -834,6 +850,75 @@ func TestPlaceBubble_StartsASmallCircleAtItsDefaultPlace(t *testing.T) {
 	if bubble.x != wantX || bubble.y != wantY {
 		t.Errorf("circle at %d,%d; want the small default place %d,%d", bubble.x, bubble.y, wantX, wantY)
 	}
+}
+
+func TestShowStartupBubble_PlacesTheCircleBeforeItShows(t *testing.T) {
+	for name, tc := range map[string]struct {
+		saved    *point
+		presence presence
+		want     point
+		visible  bool
+	}{
+		"where the person left it":           {saved: &point{X: 40, Y: 60}, presence: shown, want: point{X: 40, Y: 60}, visible: true},
+		"at the lower right without one":     {presence: shown, want: point{X: 1324, Y: 784}, visible: true},
+		"left hidden once the person hid it": {saved: &point{X: 40, Y: 60}, presence: hidden, want: point{X: 40, Y: 60}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := placedShell(t)
+			s.setPresence(tc.presence)
+			bubble := s.bubble.(*fakeWindow)
+			bubble.visible = false
+			shownAt := point{X: -1, Y: -1}
+			bubble.onShow = func(at point) { shownAt = at }
+
+			s.showStartupBubble(tc.saved)
+
+			if got := (point{X: bubble.x, Y: bubble.y}); got != tc.want || bubble.visible != tc.visible {
+				t.Errorf("circle at %v, visible %v; want %v, %v", got, bubble.visible, tc.want, tc.visible)
+			}
+			if tc.visible && shownAt != tc.want {
+				t.Errorf("circle first shown at %v; want %v", shownAt, tc.want)
+			}
+			s.setPresence(shown)
+			if got := (point{X: bubble.x, Y: bubble.y}); got != tc.want || !bubble.visible {
+				t.Errorf("shown again at %v, visible %v; want %v", got, bubble.visible, tc.want)
+			}
+		})
+	}
+}
+
+func TestPlaceBubble_SavesOnlyWhereThePersonPutsTheCircle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, _ := placedShell(t)
+		bubble := s.bubble.(*fakeWindow)
+		// No screen shows it now; it comes back with that screen.
+		saved := point{X: 9000, Y: 9000}
+		s.settings.Bubble = &saved
+		move := func(x, y int) point {
+			bubble.SetPosition(x, y)
+			for _, listen := range bubble.moveListeners {
+				listen(nil)
+			}
+			time.Sleep(savePause + time.Millisecond)
+			synctest.Wait()
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return *s.settings.Bubble
+		}
+
+		s.placeBubble(&saved)
+		x, y := bubble.Position()
+		start := point{X: x, Y: y}
+		if got := move(start.X, start.Y); got != saved {
+			t.Errorf("the start saved its own place %v over %v", got, saved)
+		}
+		if got, want := move(200, 100), (point{X: 200, Y: 100}); got != want {
+			t.Errorf("after a drag, saved %v; want %v", got, want)
+		}
+		if got := move(start.X, start.Y); got != start {
+			t.Errorf("after a drag back to where it started, saved %v; want %v", got, start)
+		}
+	})
 }
 
 func TestPanelLostFocus_KeepsTheListOnlyWhileUsingTheCompanion(t *testing.T) {
