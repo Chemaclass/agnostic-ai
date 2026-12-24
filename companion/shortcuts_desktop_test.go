@@ -1,0 +1,463 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/godbus/dbus/v5"
+)
+
+// heardLines keeps lines from several goroutines in order.
+type heardLines struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *heardLines) add(format string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lines = append(l.lines, fmt.Sprintf(format, args...))
+}
+
+// takes checks the lines since the last time.
+func (l *heardLines) takes(t *testing.T, what string, want ...string) {
+	t.Helper()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !slices.Equal(l.lines, want) {
+		t.Errorf("%s:\n  %s\nwant:\n  %s", what, strings.Join(l.lines, "\n  "), strings.Join(want, "\n  "))
+	}
+	l.lines = nil
+}
+
+// fakeDesktop stands in for the services of the session bus.
+type fakeDesktop struct {
+	signals chan<- *dbus.Signal
+	heard   heardLines
+	// nameless is how often the desktop does not know the companion yet.
+	nameless int
+	// old is a portal that cannot be told a name.
+	old bool
+	// refusal ends a call before it becomes a question.
+	refusal error
+	// code and answer say what comes of a question for shortcuts.
+	code   uint32
+	answer func(asked []portalShortcut) map[string]dbus.Variant
+	// thinks is how long the person takes to answer.
+	thinks   time.Duration
+	sessions int
+	plasma   *fakePlasma
+}
+
+// fakePlasma stands in for KDE's shortcut service.
+type fakePlasma struct {
+	// stored are the names with keys, and those without.
+	stored map[string]bool
+	active bool
+	// others are the actions of other components: component, name, "", text.
+	others [][]string
+}
+
+var errNoSuchService = dbus.Error{Name: "org.freedesktop.DBus.Error.ServiceUnknown", Body: []any{"no such service"}}
+
+func (f *fakeDesktop) Names() []string { return []string{":1.42"} }
+
+func (f *fakeDesktop) Signal(signals chan<- *dbus.Signal) { f.signals = signals }
+
+func (f *fakeDesktop) AddMatchSignal(...dbus.MatchOption) error { return nil }
+
+func (f *fakeDesktop) Close() error { return nil }
+
+func (f *fakeDesktop) Object(service string, path dbus.ObjectPath) dbus.BusObject {
+	return fakeService{desktop: f, service: service, path: path}
+}
+
+func (f *fakeDesktop) signal(name string, session string, body ...any) {
+	f.signals <- &dbus.Signal{Name: portalShortcuts + "." + name, Path: portalPath, Body: append([]any{dbus.ObjectPath(session)}, body...)}
+	synctest.Wait()
+}
+
+func (f *fakeDesktop) press(session, name string) {
+	f.signal("Activated", session, name, uint64(1), map[string]dbus.Variant{})
+}
+
+// holding lists the shortcuts of names as the portal does, with keys for each.
+func holding(keys string, names ...string) []portalShortcut {
+	var shortcuts []portalShortcut
+	for _, name := range names {
+		shortcuts = append(shortcuts, portalShortcut{Name: name, Details: map[string]dbus.Variant{"trigger_description": dbus.MakeVariant(keys)}})
+	}
+	return shortcuts
+}
+
+func gives(keys string) func([]portalShortcut) map[string]dbus.Variant {
+	return func(asked []portalShortcut) map[string]dbus.Variant {
+		var names []string
+		for _, one := range asked {
+			names = append(names, one.Name)
+		}
+		return map[string]dbus.Variant{"shortcuts": dbus.MakeVariant(holding(keys, names...))}
+	}
+}
+
+func saysNothing([]portalShortcut) map[string]dbus.Variant { return map[string]dbus.Variant{} }
+
+type fakeService struct {
+	dbus.BusObject
+	desktop *fakeDesktop
+	service string
+	path    dbus.ObjectPath
+}
+
+func (f fakeService) Call(method string, flags dbus.Flags, args ...any) *dbus.Call {
+	return f.CallWithContext(context.Background(), method, flags, args...)
+}
+
+func (f fakeService) CallWithContext(_ context.Context, method string, flags dbus.Flags, args ...any) *dbus.Call {
+	d := f.desktop
+	name := method[strings.LastIndex(method, ".")+1:]
+	if f.service != portalName {
+		if d.plasma == nil || flags&dbus.FlagNoAutoStart == 0 {
+			return &dbus.Call{Err: errNoSuchService}
+		}
+		return &dbus.Call{Body: []any{d.plasma.says(d, name, args)}}
+	}
+	switch name {
+	case "Register":
+		if d.old {
+			return &dbus.Call{Err: dbus.Error{Name: "org.freedesktop.DBus.Error.UnknownMethod", Body: []any{"No such interface"}}}
+		}
+		if d.nameless > 0 {
+			d.nameless--
+			return &dbus.Call{Err: dbus.Error{Name: "org.freedesktop.portal.Error.Failed", Body: []any{"App info not found"}}}
+		}
+		d.heard.add("register %s", args[0])
+		return &dbus.Call{}
+	case "Close":
+		d.heard.add("close %s", path.Base(string(f.path)))
+		return &dbus.Call{}
+	}
+	if d.refusal != nil {
+		return &dbus.Call{Err: d.refusal}
+	}
+	options := args[len(args)-1].(map[string]dbus.Variant)
+	request := portalPath + "/request/1_42/" + dbus.ObjectPath(options["handle_token"].Value().(string))
+	answer := func(code uint32, results map[string]dbus.Variant) {
+		d.signals <- &dbus.Signal{Name: portalRequest + ".Response", Path: request, Body: []any{code, results}}
+	}
+	switch name {
+	case "CreateSession":
+		d.sessions++
+		answer(0, map[string]dbus.Variant{"session_handle": dbus.MakeVariant(fmt.Sprintf("/session/%d", d.sessions))})
+	case "ListShortcuts":
+		var stored []portalShortcut
+		for name, keys := range d.plasma.stored {
+			stored = append(stored, holding(map[bool]string{true: "some keys"}[keys], name)...)
+		}
+		answer(0, map[string]dbus.Variant{"shortcuts": dbus.MakeVariant(stored)})
+	case "BindShortcuts":
+		asked := args[1].([]portalShortcut)
+		for _, one := range asked {
+			d.heard.add("%s: %s = %s (%s)", args[0], one.Name, one.Details["preferred_trigger"].Value(), one.Details["description"].Value())
+		}
+		says := d.answer
+		if says == nil {
+			says = gives("some keys")
+		}
+		go func() {
+			time.Sleep(d.thinks)
+			answer(d.code, says(asked))
+		}()
+	}
+	return &dbus.Call{}
+}
+
+func (p *fakePlasma) says(d *fakeDesktop, method string, args []any) any {
+	switch method {
+	case "getComponent":
+		return dbus.ObjectPath("/component/companion")
+	case "isActive":
+		return p.active
+	case "shortcutKeys":
+		switch keys, known := p.stored[args[0].([]string)[1]]; {
+		case !known:
+			return [][]any{}
+		case !keys:
+			return [][]any{{[]int32{0, 0, 0, 0}}}
+		}
+		return [][]any{{[]int32{1, 0, 0, 0}}}
+	case "allMainComponents":
+		return [][]string{{"org.kde.konsole", "Konsole", "", ""}, {"kwin", "KWin", "", ""}}
+	case "allActionsForComponent":
+		return slices.DeleteFunc(slices.Clone(p.others), func(action []string) bool { return action[0] != args[0].([]string)[0] })
+	case "unregister":
+		d.heard.add("unregister %s %s", args...)
+		return true
+	}
+	panic("no answer to " + method)
+}
+
+// askDesktop runs test with shortcuts that desktop decides on, and what
+// the companion was told about each of them.
+func askDesktop(t *testing.T, desktop *fakeDesktop, test func(shortcuts *desktopShortcuts, told *heardLines)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		var told heardLines
+		shortcuts := newDesktopShortcuts(func() (sessionBus, error) { return desktop, nil }, func(keys string, problem error) {
+			told.add("%s: %v", keys, problem)
+		})
+		test(shortcuts, &told)
+		close(desktop.signals)
+	})
+}
+
+func openShortcut(keys string, pressed func()) globalShortcut {
+	return globalShortcut{keys: keys, action: "open-list", text: "Open the list", pressed: pressed}
+}
+
+func sendShortcut(keys string, pressed func()) globalShortcut {
+	return globalShortcut{keys: keys, action: "send-text", text: "Send the text", pressed: pressed}
+}
+
+func passes(while time.Duration) {
+	time.Sleep(while)
+	synctest.Wait()
+}
+
+func TestDesktopShortcuts_AsksOnceForEverythingWanted(t *testing.T) {
+	desktop := &fakeDesktop{}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+		_ = shortcuts.Register(sendShortcut("Ctrl+Shift+V", nil))
+		passes(time.Minute)
+
+		desktop.heard.takes(t, "the desktop heard",
+			"register "+linuxAppID,
+			"/session/1: open-list-ctrl-alt-space = CTRL+ALT+space (Open the list)",
+			"/session/1: send-text-ctrl-shift-v = CTRL+SHIFT+v (Send the text)",
+		)
+		told.takes(t, "the companion heard", "Ctrl+Alt+Space: <nil>", "Ctrl+Shift+V: <nil>")
+	})
+}
+
+func TestDesktopShortcuts_AsksForChangedKeysUnderANewName(t *testing.T) {
+	for name, desktop := range map[string]*fakeDesktop{
+		"after keys that worked": {},
+		// The settings give back only keys that worked.
+		"after keys it did not allow": {code: 1, answer: saysNothing},
+	} {
+		t.Run(name, func(t *testing.T) {
+			askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+				_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+				passes(time.Minute)
+				desktop.heard.takes(t, "the desktop first heard", "register "+linuxAppID, "/session/1: open-list-ctrl-alt-space = CTRL+ALT+space (Open the list)")
+				told.takes(t, "the companion first heard", "Ctrl+Alt+Space: "+map[bool]string{true: "<nil>", false: errDesktopRefused.Error()}[desktop.code == 0])
+				worked := desktop.code == 0
+				desktop.code, desktop.answer = 0, nil
+
+				_ = shortcuts.Register(openShortcut("Ctrl+Alt+J", nil))
+				if worked {
+					_ = shortcuts.Unregister("Ctrl+Alt+Space")
+				}
+				passes(time.Minute)
+
+				desktop.heard.takes(t, "the desktop heard", "close 1", "/session/2: open-list-ctrl-alt-j = CTRL+ALT+j (Open the list)")
+				told.takes(t, "the companion heard", "Ctrl+Alt+J: <nil>")
+			})
+		})
+	}
+}
+
+func TestDesktopShortcuts_SaysWhetherTheKeysWork(t *testing.T) {
+	noService := dbus.Error{Name: "org.freedesktop.DBus.Error.UnknownMethod", Body: []any{"No such interface"}}
+	noName := dbus.Error{Name: "org.freedesktop.portal.Error.NotAllowed", Body: []any{"An app id is required"}}
+	other := dbus.Error{Name: "org.freedesktop.portal.Error.Failed", Body: []any{"it failed"}}
+	for name, tc := range map[string]struct {
+		desktop *fakeDesktop
+		want    string
+	}{
+		"allowed":                         {&fakeDesktop{}, "<nil>"},
+		"allowed, with GNOME 48's code":   {&fakeDesktop{code: 2}, "<nil>"},
+		"allowed, without a list":         {&fakeDesktop{answer: saysNothing}, "<nil>"},
+		"not allowed":                     {&fakeDesktop{code: 1, answer: saysNothing}, "your desktop did not allow it; choose the keys again to be asked again"},
+		"not allowed on GNOME":            {&fakeDesktop{code: 2, answer: saysNothing}, "your desktop did not allow it; choose the keys again to be asked again"},
+		"allowed by an older desktop":     {&fakeDesktop{old: true}, "<nil>"},
+		"not allowed by an older desktop": {&fakeDesktop{old: true, code: 1, answer: saysNothing}, "your desktop did not allow it; choose the keys again to be asked again"},
+		"allowed without keys":            {&fakeDesktop{answer: gives("")}, "your desktop does not give the companion these keys; choose others"},
+		"no shortcuts at all":             {&fakeDesktop{refusal: noService}, "your desktop gives apps no shortcuts"},
+		"another refusal":                 {&fakeDesktop{refusal: other}, "your desktop refused it: it failed"},
+		"no app entry":                    {&fakeDesktop{nameless: 99, refusal: noName}, "your desktop does not know the companion; run: agnostic-ai companion install"},
+		"no app entry on GNOME":           {&fakeDesktop{nameless: 99, code: 2, answer: saysNothing}, "your desktop does not know the companion; run: agnostic-ai companion install"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			askDesktop(t, tc.desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+				_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+				passes(time.Minute)
+
+				if tc.desktop.nameless > 0 {
+					// The wait for the name reads like a question that is open.
+					told.takes(t, "the companion heard", "Ctrl+Alt+Space: "+errDesktopAsks.Error(), "Ctrl+Alt+Space: "+tc.want)
+					return
+				}
+				told.takes(t, "the companion heard", "Ctrl+Alt+Space: "+tc.want)
+			})
+		})
+	}
+}
+
+func TestDesktopShortcuts_WaitsUntilTheDesktopKnowsANewAppEntry(t *testing.T) {
+	desktop := &fakeDesktop{nameless: 3}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+		passes(time.Minute)
+
+		desktop.heard.takes(t, "the desktop heard", "register "+linuxAppID, "/session/1: open-list-ctrl-alt-space = CTRL+ALT+space (Open the list)")
+		told.takes(t, "the companion heard", "Ctrl+Alt+Space: <nil>")
+	})
+}
+
+func TestDesktopShortcuts_SaysThatTheDesktopAsksUntilThePersonAnswers(t *testing.T) {
+	desktop := &fakeDesktop{thinks: 20 * time.Second}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+		passes(5 * time.Second)
+		told.takes(t, "while the question is open", "Ctrl+Alt+Space: your desktop is asking you to allow it")
+
+		passes(time.Minute)
+		told.takes(t, "after the answer", "Ctrl+Alt+Space: <nil>")
+	})
+}
+
+func TestDesktopShortcuts_TakesAnOpenQuestionBackForANewerOne(t *testing.T) {
+	desktop := &fakeDesktop{thinks: 20 * time.Second}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+		passes(5 * time.Second)
+		told.takes(t, "while the first question is open", "Ctrl+Alt+Space: "+errDesktopAsks.Error())
+
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+J", nil))
+		passes(time.Minute)
+
+		desktop.heard.takes(t, "the desktop heard",
+			"register "+linuxAppID,
+			"/session/1: open-list-ctrl-alt-space = CTRL+ALT+space (Open the list)",
+			"close agnostic_ai_3",
+			"close 1",
+			"/session/2: open-list-ctrl-alt-j = CTRL+ALT+j (Open the list)",
+		)
+		told.takes(t, "the companion heard", "Ctrl+Alt+J: "+errDesktopAsks.Error(), "Ctrl+Alt+J: <nil>")
+	})
+}
+
+func TestDesktopShortcuts_APressRunsItsShortcut(t *testing.T) {
+	desktop := &fakeDesktop{}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, _ *heardLines) {
+		var ran heardLines
+		press := func(what string) func() { return func() { ran.add("%s", what) } }
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", press("open")))
+		_ = shortcuts.Register(sendShortcut("Ctrl+Alt+V", press("send")))
+		passes(time.Minute)
+
+		desktop.press("/session/1", "send-text-ctrl-alt-v")
+		desktop.press("/session/1", "open-list-ctrl-alt-space")
+		desktop.press("/session/1", "a name of another program")
+		desktop.press("/session/7", "open-list-ctrl-alt-space")
+
+		ran.takes(t, "ran", "send", "open")
+	})
+}
+
+func TestDesktopShortcuts_HearsOfChangesInTheDesktopsSettings(t *testing.T) {
+	desktop := &fakeDesktop{}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+		passes(time.Minute)
+		told.takes(t, "at first", "Ctrl+Alt+Space: <nil>")
+
+		desktop.signal("ShortcutsChanged", "/session/1", holding(""))
+		told.takes(t, "after the keys were removed", "Ctrl+Alt+Space: "+errDesktopNoKeys.Error())
+
+		desktop.signal("ShortcutsChanged", "/session/1", holding("Super+K", "open-list-ctrl-alt-space"))
+		told.takes(t, "after new keys", "Ctrl+Alt+Space: <nil>")
+
+		desktop.signal("ShortcutsChanged", "/session/7", holding(""))
+		told.takes(t, "after a change in another session")
+	})
+}
+
+func TestDesktopShortcuts_SaysWhenItCannotReachTheDesktop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var told error
+		shortcuts := newDesktopShortcuts(func() (sessionBus, error) { return nil, errors.New("no session bus") }, func(_ string, problem error) { told = problem })
+
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+		passes(time.Minute)
+
+		if told == nil || !strings.HasSuffix(told.Error(), "no session bus") {
+			t.Errorf("told %v", told)
+		}
+	})
+}
+
+func TestDesktopShortcuts_OnPlasma(t *testing.T) {
+	const name = "open-list-ctrl-alt-space"
+	question := "/session/1: " + name + " = CTRL+ALT+space (Open the list)"
+	for what, tc := range map[string]struct {
+		plasma *fakePlasma
+		heard  []string
+		want   string
+	}{
+		"stored keys that work bring no new question": {
+			plasma: &fakePlasma{stored: map[string]bool{name: true}, active: true},
+			want:   "<nil>",
+		},
+		"stored without keys brings no new question either": {
+			plasma: &fakePlasma{stored: map[string]bool{name: false}, active: true},
+			want:   errDesktopNoKeys.Error(),
+		},
+		"stored keys that do not work yet": {
+			plasma: &fakePlasma{stored: map[string]bool{name: true}},
+			heard:  []string{question},
+			want:   "<nil>",
+		},
+		"only another name is stored": {
+			plasma: &fakePlasma{stored: map[string]bool{"open-list-ctrl-alt-j": true}, active: true},
+			heard:  []string{question},
+			want:   errDesktopNoKeys.Error(),
+		},
+		"another app holds the keys, whatever the answer says": {
+			plasma: &fakePlasma{stored: map[string]bool{name: false}},
+			heard:  []string{question},
+			want:   errDesktopNoKeys.Error(),
+		},
+		"only what the companion itself left is removed": {
+			plasma: &fakePlasma{stored: map[string]bool{name: true}, others: [][]string{
+				{"org.kde.konsole", "0", "Konsole", "Alt+Ctrl+SPACE"},
+				{"org.kde.konsole", "1", "Konsole", "Alt+Ctrl+V"},
+				{"org.kde.konsole", "new-tab", "Konsole", "Ctrl+Alt+Space"},
+				{"kwin", "2", "KWin", "Overview"},
+			}},
+			heard: []string{"unregister org.kde.konsole 0", question},
+			want:  "<nil>",
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			desktop := &fakeDesktop{plasma: tc.plasma}
+			askDesktop(t, desktop, func(shortcuts *desktopShortcuts, told *heardLines) {
+				_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", nil))
+				passes(time.Minute)
+
+				desktop.heard.takes(t, "the desktop heard", append([]string{"register " + linuxAppID}, tc.heard...)...)
+				told.takes(t, "the companion heard", "Ctrl+Alt+Space: "+tc.want)
+			})
+		})
+	}
+}

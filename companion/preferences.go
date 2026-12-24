@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // preferences is what the list's settings menu shows.
@@ -101,19 +103,45 @@ func (s *shell) preferencesChanged() {
 // list, and gives them back. The window system refuses keys another
 // app already holds.
 type shortcuts interface {
-	Register(keys string, pressed func()) error
+	Register(globalShortcut) error
 	Unregister(keys string) error
 }
+
+// globalShortcut is one shortcut to take from the system.
+type globalShortcut struct {
+	keys string
+	// action names the shortcut to a desktop that asks the person before
+	// it gives one. text is what that question calls it: it names the app,
+	// since GNOME's question does not.
+	action, text string
+	pressed      func()
+}
+
+// libraryShortcuts takes keys from the system through the window library.
+type libraryShortcuts struct {
+	manager *application.GlobalShortcutManager
+}
+
+func (l libraryShortcuts) Register(shortcut globalShortcut) error {
+	return l.manager.Register(shortcut.keys, shortcut.pressed)
+}
+
+func (l libraryShortcuts) Unregister(keys string) error { return l.manager.Unregister(keys) }
 
 // shortcutSlot is one global shortcut: where its keys are saved, where
 // the reason it is not active is kept, and what pressing it does.
 type shortcutSlot struct {
 	// does says what the keys do, for a refusal: "opens the list".
-	does    string
-	keys    func(settings) string
-	save    func(saved *settings, keys string)
-	problem *string
-	pressed func()
+	does         string
+	action, text string
+	keys         func(settings) string
+	save         func(saved *settings, keys string)
+	problem      *string
+	pressed      func()
+}
+
+func (slot shortcutSlot) with(keys string) globalShortcut {
+	return globalShortcut{keys: keys, action: slot.action, text: slot.text, pressed: slot.pressed}
 }
 
 // shortcutSlots are the shortcut that opens the list and the one that
@@ -121,6 +149,8 @@ type shortcutSlot struct {
 func (s *shell) shortcutSlots() (open, send shortcutSlot) {
 	open = shortcutSlot{
 		does:    "opens the list",
+		action:  "open-list",
+		text:    "Open " + appName,
 		keys:    settings.shortcut,
 		save:    func(saved *settings, keys string) { saved.Shortcut = keys },
 		problem: &s.shortcutProblem,
@@ -128,6 +158,8 @@ func (s *shell) shortcutSlots() (open, send shortcutSlot) {
 	}
 	send = shortcutSlot{
 		does:    "sends the copied text",
+		action:  "send-copied-text",
+		text:    "Send copied text with " + appName,
 		keys:    settings.sendShortcut,
 		save:    func(saved *settings, keys string) { saved.SendShortcut = keys },
 		problem: &s.sendShortcutProblem,
@@ -157,14 +189,35 @@ func (s *shell) registerShortcut(slot shortcutSlot, first *shortcutSlot) {
 	if clash {
 		err = fmt.Errorf("it already %s", first.does)
 	} else {
-		err = s.shortcuts.Register(keys, slot.pressed)
+		err = s.shortcuts.Register(slot.with(keys))
 	}
 	s.mu.Lock()
-	*slot.problem = ""
-	if err != nil {
-		*slot.problem = fmt.Sprintf("%s is not active: %v", keys, err)
+	*slot.problem = inactive(keys, err)
+	s.mu.Unlock()
+}
+
+// inactive says why keys do not work; empty when they do.
+func inactive(keys string, err error) string {
+	if err == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s is not active: %v", keys, err)
+}
+
+// shortcutAnswered keeps what a desktop said about keys it was asked for.
+func (s *shell) shortcutAnswered(keys string, problem error) {
+	s.changingShortcut.Lock()
+	defer s.changingShortcut.Unlock()
+	open, send := s.shortcutSlots()
+	s.mu.Lock()
+	switch keys {
+	case open.keys(s.settings):
+		*open.problem = inactive(keys, problem)
+	case send.keys(s.settings):
+		*send.problem = inactive(keys, problem)
 	}
 	s.mu.Unlock()
+	s.preferencesChanged()
 }
 
 func (s *shell) changeOpenShortcut(keys string) error {
@@ -199,7 +252,7 @@ func (s *shell) changeShortcut(slot, other shortcutSlot, keys string) error {
 	if keys == old && oldIsHeld {
 		return nil
 	}
-	if err := s.shortcuts.Register(keys, slot.pressed); err != nil {
+	if err := s.shortcuts.Register(slot.with(keys)); err != nil {
 		return fmt.Errorf("%s cannot be used: %w", keys, err)
 	}
 	if keys == old {

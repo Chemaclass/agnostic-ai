@@ -1,0 +1,451 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/godbus/dbus/v5"
+)
+
+// linuxAppID names the companion to a Linux desktop. agnostic-ai companion
+// install writes an app entry of this name.
+const linuxAppID = "org.wails.agnostic-ai_companion"
+
+// The desktop portal: the service that gives an app what it cannot take
+// itself on Wayland.
+const (
+	portalName      = "org.freedesktop.portal.Desktop"
+	portalPath      = dbus.ObjectPath("/org/freedesktop/portal/desktop")
+	portalShortcuts = "org.freedesktop.portal.GlobalShortcuts"
+	portalRequest   = "org.freedesktop.portal.Request"
+	portalSession   = "org.freedesktop.portal.Session"
+	portalRegistry  = "org.freedesktop.host.portal.Registry"
+)
+
+const (
+	// desktopSettle gathers the shortcuts wanted at start, so the person is asked once.
+	desktopSettle = 150 * time.Millisecond
+	// desktopPatience is how long an answer may take before the menus say
+	// that the desktop is asking.
+	desktopPatience = time.Second
+	// The desktop knows a new app entry only after a moment.
+	desktopNameTries = 15
+	desktopNamePause = 200 * time.Millisecond
+)
+
+var (
+	errDesktopAsks    = errors.New("your desktop is asking you to allow it")
+	errDesktopRefused = errors.New("your desktop did not allow it; choose the keys again to be asked again")
+	errDesktopNoKeys  = errors.New("your desktop does not give the companion these keys; choose others")
+	errDesktopHasNone = errors.New("your desktop gives apps no shortcuts")
+	errDesktopUnknown = errors.New("your desktop does not know the companion; run: agnostic-ai companion install")
+)
+
+// sessionBus is what the shortcuts need of a D-Bus connection.
+type sessionBus interface {
+	Names() []string
+	Object(dest string, path dbus.ObjectPath) dbus.BusObject
+	Signal(chan<- *dbus.Signal)
+	AddMatchSignal(...dbus.MatchOption) error
+	Close() error
+}
+
+// desktopShortcuts asks the desktop for global shortcuts: on Wayland no
+// app can take keys itself. The desktop asks the person, may hold other
+// keys than the ones wanted, and keeps the answer under the app's name
+// and the shortcut's.
+type desktopShortcuts struct {
+	connect func() (sessionBus, error)
+	// answered hears whether keys work: nil, or why they do not.
+	answered func(keys string, problem error)
+
+	mu sync.Mutex
+	// wanted holds one shortcut per action.
+	wanted []globalShortcut
+	// stop ends the question that is open; ended closes once it did.
+	stop  context.CancelFunc
+	ended chan struct{}
+	// session is where the desktop reports what happens to held.
+	session dbus.ObjectPath
+	held    []globalShortcut
+	// waiting takes the answers to requests, by request.
+	waiting map[dbus.ObjectPath]chan portalAnswer
+
+	// The rest belongs to the question that is open.
+	bus      sessionBus
+	requests int
+	// introduced says that the desktop heard the companion's name, once
+	// per connection. unknown says that it found no app of that name.
+	introduced, unknown bool
+}
+
+type portalAnswer struct {
+	code    uint32
+	results map[string]dbus.Variant
+}
+
+// portalShortcut is a shortcut as the portal writes it.
+type portalShortcut struct {
+	Name    string
+	Details map[string]dbus.Variant
+}
+
+func newDesktopShortcuts(connect func() (sessionBus, error), answered func(keys string, problem error)) *desktopShortcuts {
+	return &desktopShortcuts{connect: connect, answered: answered, waiting: map[dbus.ObjectPath]chan portalAnswer{}}
+}
+
+// Register asks the desktop for shortcut, in place of the one its action
+// had. The answer comes later, through answered.
+func (d *desktopShortcuts) Register(shortcut globalShortcut) error {
+	d.want(func(one globalShortcut) bool { return one.action == shortcut.action }, shortcut)
+	return nil
+}
+
+func (d *desktopShortcuts) Unregister(keys string) error {
+	d.want(func(one globalShortcut) bool { return one.keys == keys })
+	return nil
+}
+
+// want replaces what is wanted, then asks for all of it in one question,
+// in place of the one that is open.
+func (d *desktopShortcuts) want(replaced func(globalShortcut) bool, shortcut ...globalShortcut) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(shortcut) == 0 && !slices.ContainsFunc(d.wanted, replaced) {
+		return
+	}
+	d.wanted = append(slices.DeleteFunc(d.wanted, replaced), shortcut...)
+	if d.stop != nil {
+		d.stop()
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	before, ended := d.ended, make(chan struct{})
+	d.stop, d.ended = stop, ended
+	wanted := slices.Clone(d.wanted)
+	go func() {
+		defer close(ended)
+		defer stop()
+		if before != nil {
+			<-before
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(desktopSettle):
+			d.ask(ctx, wanted)
+		}
+	}()
+}
+
+// ask puts wanted to the desktop and tells what came of each, unless a
+// newer question took its place.
+func (d *desktopShortcuts) ask(ctx context.Context, wanted []globalShortcut) {
+	tell := func(problem func(globalShortcut) error) {
+		for _, one := range wanted {
+			if ctx.Err() == nil {
+				d.answered(one.keys, problem(one))
+			}
+		}
+	}
+	answer := make(chan func(globalShortcut) error, 1)
+	go func() {
+		given, err := d.bind(ctx, wanted)
+		answer <- func(one globalShortcut) error {
+			if err != nil {
+				return err
+			}
+			return given.problem(one)
+		}
+	}()
+	select {
+	case problem := <-answer:
+		tell(problem)
+	case <-time.After(desktopPatience):
+		tell(func(globalShortcut) error { return errDesktopAsks })
+		tell(<-answer)
+	}
+}
+
+// bind asks for wanted in a new session, since a desktop takes one list
+// per session.
+func (d *desktopShortcuts) bind(ctx context.Context, wanted []globalShortcut) (givenShortcuts, error) {
+	bus, err := d.connected()
+	if err != nil {
+		return nil, err
+	}
+	d.leaveSession(bus)
+	if len(wanted) == 0 {
+		return nil, nil
+	}
+	d.introduce(ctx, bus)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	given, err := d.bindIn(ctx, bus, wanted)
+	if err != nil && d.unknown && !errors.Is(err, errDesktopHasNone) {
+		return nil, errDesktopUnknown
+	}
+	return given, err
+}
+
+func (d *desktopShortcuts) bindIn(ctx context.Context, bus sessionBus, wanted []globalShortcut) (givenShortcuts, error) {
+	opened, err := d.request(ctx, bus, "CreateSession", map[string]dbus.Variant{"session_handle_token": dbus.MakeVariant(d.token())})
+	if err != nil {
+		return nil, err
+	}
+	handle, _ := opened["session_handle"].Value().(string)
+	if handle == "" {
+		return nil, fmt.Errorf("%w: it opened no session", errDesktopRefused)
+	}
+	session := dbus.ObjectPath(handle)
+	d.mu.Lock()
+	d.session, d.held = session, wanted
+	d.mu.Unlock()
+
+	kde := plasma{bus: bus}
+	if kde.active() {
+		if stored, err := d.request(ctx, bus, "ListShortcuts", map[string]dbus.Variant{}, session); err == nil {
+			if given := shortcutsGiven(stored); given.knows(wanted) {
+				return given, nil
+			}
+		}
+	}
+	kde.forgetNumbered(wanted)
+	asked := make([]portalShortcut, 0, len(wanted))
+	for _, one := range wanted {
+		asked = append(asked, portalShortcut{Name: one.name(), Details: map[string]dbus.Variant{
+			"description":       dbus.MakeVariant(one.text),
+			"preferred_trigger": dbus.MakeVariant(desktopTrigger(one.keys)),
+		}})
+	}
+	results, err := d.request(ctx, bus, "BindShortcuts", map[string]dbus.Variant{}, session, asked, "")
+	if err != nil {
+		return nil, err
+	}
+	return kde.correct(shortcutsGiven(results), wanted), nil
+}
+
+// connected returns the connection every question uses, since the
+// desktop ends a session with the connection that opened it.
+func (d *desktopShortcuts) connected() (sessionBus, error) {
+	if d.bus != nil {
+		return d.bus, nil
+	}
+	bus, err := d.connect()
+	if err != nil {
+		return nil, fmt.Errorf("reach your desktop: %w", err)
+	}
+	for _, signal := range []struct{ from, member string }{
+		{portalRequest, "Response"}, {portalShortcuts, "Activated"}, {portalShortcuts, "ShortcutsChanged"},
+	} {
+		if err := bus.AddMatchSignal(dbus.WithMatchInterface(signal.from), dbus.WithMatchMember(signal.member)); err != nil {
+			_ = bus.Close()
+			return nil, fmt.Errorf("listen to your desktop: %w", err)
+		}
+	}
+	signals := make(chan *dbus.Signal, 16)
+	bus.Signal(signals)
+	go d.listen(bus, signals)
+	d.bus = bus
+	return bus, nil
+}
+
+// introduce tells the desktop which app asks, which has to come before
+// every other portal call. A portal without this call takes the name from
+// how the companion was started.
+func (d *desktopShortcuts) introduce(ctx context.Context, bus sessionBus) {
+	if d.introduced {
+		return
+	}
+	for range desktopNameTries {
+		err := bus.Object(portalName, portalPath).Call(portalRegistry+".Register", 0, linuxAppID, map[string]dbus.Variant{}).Err
+		if err == nil || errors.Is(desktopProblem(err), errDesktopHasNone) {
+			d.introduced = true
+			return
+		}
+		time.Sleep(desktopNamePause)
+		if ctx.Err() != nil {
+			return
+		}
+	}
+	d.introduced, d.unknown = true, true
+}
+
+func (d *desktopShortcuts) leaveSession(bus sessionBus) {
+	d.mu.Lock()
+	session := d.session
+	d.session, d.held = "", nil
+	d.mu.Unlock()
+	if session != "" {
+		_ = bus.Object(portalName, session).Call(portalSession+".Close", 0).Err
+	}
+}
+
+// token names a request or a session of this connection.
+func (d *desktopShortcuts) token() string {
+	d.requests++
+	return fmt.Sprintf("agnostic_ai_%d", d.requests)
+}
+
+// request calls method, which the desktop answers later with a signal.
+// Ending ctx takes the question back.
+func (d *desktopShortcuts) request(ctx context.Context, bus sessionBus, method string, options map[string]dbus.Variant, args ...any) (map[string]dbus.Variant, error) {
+	token := d.token()
+	options["handle_token"] = dbus.MakeVariant(token)
+	sender := strings.ReplaceAll(strings.TrimPrefix(bus.Names()[0], ":"), ".", "_")
+	handle := portalPath + dbus.ObjectPath("/request/"+sender+"/"+token)
+	answer := make(chan portalAnswer, 1)
+	d.mu.Lock()
+	d.waiting[handle] = answer
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		delete(d.waiting, handle)
+		d.mu.Unlock()
+	}()
+	if err := bus.Object(portalName, portalPath).CallWithContext(ctx, portalShortcuts+"."+method, 0, append(args, options)...).Err; err != nil {
+		return nil, desktopProblem(err)
+	}
+	select {
+	case got := <-answer:
+		// GNOME 48 sends any code with the shortcuts it gave, so what the
+		// answer holds decides.
+		if got.code != 0 && len(got.results) == 0 {
+			return nil, errDesktopRefused
+		}
+		return got.results, nil
+	case <-ctx.Done():
+		_ = bus.Object(portalName, handle).Call(portalRequest+".Close", 0).Err
+		return nil, ctx.Err()
+	}
+}
+
+func (d *desktopShortcuts) listen(bus sessionBus, signals <-chan *dbus.Signal) {
+	for signal := range signals {
+		switch signal.Name {
+		case portalRequest + ".Response":
+			var got portalAnswer
+			if dbus.Store(signal.Body, &got.code, &got.results) != nil {
+				continue
+			}
+			d.mu.Lock()
+			answer := d.waiting[signal.Path]
+			delete(d.waiting, signal.Path)
+			d.mu.Unlock()
+			if answer != nil {
+				answer <- got
+			}
+		case portalShortcuts + ".Activated":
+			var session dbus.ObjectPath
+			var name string
+			if len(signal.Body) < 2 || dbus.Store(signal.Body[:2], &session, &name) != nil {
+				continue
+			}
+			for _, one := range d.heldIn(session) {
+				if one.name() == name {
+					go one.pressed()
+				}
+			}
+		case portalShortcuts + ".ShortcutsChanged":
+			var session dbus.ObjectPath
+			var shortcuts []portalShortcut
+			if dbus.Store(signal.Body, &session, &shortcuts) != nil {
+				continue
+			}
+			held := d.heldIn(session)
+			given := plasma{bus: bus}.correct(givenKeys(shortcuts), held)
+			for _, one := range held {
+				d.answered(one.keys, given.problem(one))
+			}
+		}
+	}
+}
+
+// heldIn returns the shortcuts of session, none once a newer one took its place.
+func (d *desktopShortcuts) heldIn(session dbus.ObjectPath) []globalShortcut {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if session != d.session {
+		return nil
+	}
+	return d.held
+}
+
+// desktopProblem says why the desktop took no question.
+func desktopProblem(err error) error {
+	if refusal, ok := errors.AsType[dbus.Error](err); ok {
+		switch refusal.Name {
+		case "org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.UnknownInterface",
+			"org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject":
+			return errDesktopHasNone
+		}
+	}
+	return fmt.Errorf("your desktop refused it: %w", err)
+}
+
+// givenShortcuts are the keys the desktop holds, by shortcut name; nil
+// when it did not say.
+type givenShortcuts map[string]string
+
+func shortcutsGiven(results map[string]dbus.Variant) givenShortcuts {
+	var shortcuts []portalShortcut
+	if listed, ok := results["shortcuts"]; !ok || listed.Store(&shortcuts) != nil {
+		return nil
+	}
+	return givenKeys(shortcuts)
+}
+
+func givenKeys(shortcuts []portalShortcut) givenShortcuts {
+	given := givenShortcuts{}
+	for _, one := range shortcuts {
+		keys, _ := one.Details["trigger_description"].Value().(string)
+		given[one.Name] = keys
+	}
+	return given
+}
+
+func (g givenShortcuts) knows(wanted []globalShortcut) bool {
+	return !slices.ContainsFunc(wanted, func(one globalShortcut) bool {
+		_, known := g[one.name()]
+		return !known
+	})
+}
+
+func (g givenShortcuts) problem(wanted globalShortcut) error {
+	if g != nil && g[wanted.name()] == "" {
+		return errDesktopNoKeys
+	}
+	return nil
+}
+
+// name is what the desktop keeps the person's answer under. It holds the
+// keys: a desktop keeps the first keys of a name it knows, so new keys
+// need a new name.
+func (g globalShortcut) name() string {
+	return g.action + "-" + strings.ToLower(strings.ReplaceAll(g.keys, "+", "-"))
+}
+
+// desktopKeys are the names of keys and modifiers that differ from the
+// ones in the settings.
+var desktopKeys = map[string]string{
+	"Ctrl": "CTRL", "Alt": "ALT", "Shift": "SHIFT", "Super": "LOGO", "Cmd": "LOGO",
+	"Space": "space", "Enter": "Return", "Backspace": "BackSpace",
+}
+
+// desktopTrigger writes keys such as "Ctrl+Alt+Space" as the desktop
+// reads them: "CTRL+ALT+space".
+func desktopTrigger(keys string) string {
+	parts := strings.Split(keys, "+")
+	for i, part := range parts {
+		if name, ok := desktopKeys[part]; ok {
+			parts[i] = name
+		} else if len(part) == 1 {
+			parts[i] = strings.ToLower(part)
+		}
+	}
+	return strings.Join(parts, "+")
+}

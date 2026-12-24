@@ -20,7 +20,8 @@ type fakeShortcuts struct {
 	calls []string
 }
 
-func (f *fakeShortcuts) Register(keys string, _ func()) error {
+func (f *fakeShortcuts) Register(shortcut globalShortcut) error {
+	keys := shortcut.keys
 	f.calls = append(f.calls, "register "+keys)
 	if f.refused[keys] {
 		return errors.New("another app holds these keys")

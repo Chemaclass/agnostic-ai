@@ -183,6 +183,7 @@ func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companion
 		}
 	}
 	reportRenamedCompanionInstall(out, target, login.enabled || removedLoginFrom != "", ran)
+	addToAppMenu(out, tools.menuEntry, newProgram)
 	return false, recordCompanionInstall(dir, build.revision)
 }
 
