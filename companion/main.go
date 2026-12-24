@@ -142,6 +142,9 @@ type shell struct {
 	bubblePressed func() bool
 	// claimKeys, when set, lets the list take the keys as it shows.
 	claimKeys func()
+	// showQuietly, when set, shows the circle and leaves the keys with the app
+	// in front. It is false when it cannot.
+	showQuietly func() bool
 
 	// screens lists the displays.
 	screens func() []*application.Screen
@@ -287,11 +290,20 @@ func (s *shell) changePresenceLocked(from, to presence) bool {
 		s.hidePanelLocked()
 		s.bubble.Hide()
 	case was == hidden:
-		s.bubble.Show()
+		s.showBubble()
 		s.placeReturningBubble()
 	}
 	s.refreshNative()
 	return true
+}
+
+// showBubble shows the circle without taking the keys, where the system lets it.
+func (s *shell) showBubble() {
+	if s.showQuietly != nil && s.showQuietly() {
+		s.bubble.SetAlwaysOnTop(true)
+		return
+	}
+	s.bubble.Show()
 }
 
 // placeReturningBubble puts a circle shown again where it was hidden.
@@ -1025,6 +1037,7 @@ func (s *shell) createWindows(saved settings) {
 
 	s.bubblePressed = func() bool { return mousePressedOver(s.bubble.NativeWindow()) }
 	s.claimKeys = func() { claimKeys(s.panel.NativeWindow()) }
+	s.showQuietly = func() bool { return showQuietly(s.bubble.NativeWindow()) }
 
 	s.bubble.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
 	s.panel.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
