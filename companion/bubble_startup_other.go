@@ -1,4 +1,4 @@
-//go:build !windows && (!linux || !cgo || gtk3 || android || server || purego)
+//go:build !windows && (!darwin || !cgo) && (!linux || !cgo || gtk3 || android || server || purego)
 
 package main
 
