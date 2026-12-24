@@ -28,7 +28,7 @@ Open **Keyboard shortcuts** from ⋯. Inactive global shortcuts show the reason.
 
 | Key | What it does |
 |-----|--------------|
-| Ctrl+Alt+V by default | Open the picker from any app. |
+| Ctrl+Alt+V by default (Ctrl+Alt+Shift+V on Windows) | Open the picker from any app. |
 | Cmd+Shift+V (Ctrl+Shift+V elsewhere) | Open the picker, keeping search. |
 | Tab | Focus the selected chat, then its buttons. |
 | Arrows, Enter | Navigate chats or menus. Enter opens or sends. |
@@ -84,7 +84,7 @@ If opening fails, the reason stays until you dismiss it or open another chat.
 Send text you copied to any chat without switching apps.
 
 1. Copy text anywhere.
-2. Press **⌃⌥V** on a Mac (Ctrl+Alt+V elsewhere). The list opens with a banner such as "Click a chat or press Enter to paste these 14 words there".
+2. Press **⌃⌥V** on a Mac (Ctrl+Alt+Shift+V on Windows, Ctrl+Alt+V on Linux). The list opens with a banner such as "Click a chat or press Enter to paste these 14 words there".
 3. Click a chat, or pick one with the arrow keys and Enter. Escape cancels.
 
 | Chat | What happens |

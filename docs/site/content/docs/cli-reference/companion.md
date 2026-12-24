@@ -108,7 +108,7 @@ Right-click the circle or open **⋯** in the list.
 | Menu | What you can change |
 |---|---|
 | **Appearance** | Turn animation on or off, dim the circle when idle, or make it smaller. |
-| **Shortcuts** | Change **Open from anywhere** (default **Ctrl+Alt+Space**, **⌃⌥Space** on macOS) or [**Send copied text**](@/docs/cli-reference/companion-list.md#send-copied-text) (default **Ctrl+Alt+V**). Find **Keyboard shortcuts** in the list menu. |
+| **Shortcuts** | Change **Open from anywhere** (default **Ctrl+Alt+Space**, **⌃⌥Space** on macOS) or [**Send copied text**](@/docs/cli-reference/companion-list.md#send-copied-text) (default **Ctrl+Alt+V**, **Ctrl+Alt+Shift+V** on Windows). Find **Keyboard shortcuts** in the list menu. |
 | **Permissions** | Change [tool approvals](#approvals) and [approval for agent messages](@/docs/mailbox.md#approve-agent-messages). Available in the list menu. |
 | **App** | Start at login, check for updates, hide, or quit. |
 

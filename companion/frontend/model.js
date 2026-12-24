@@ -1622,6 +1622,19 @@ export function shortcutOf(press, isMac) {
   return [...parts, key].join('+')
 }
 
+/**
+ * Why keys with AltGr cannot be a shortcut, or undefined. On Windows AltGr is Ctrl+Alt: taken globally, no app could
+ * type the sign the keys make. The web view reports Ctrl+Alt as AltGraph only where the keyboard has such a sign. With
+ * the AltGr key it always does, so that key says nothing about the sign.
+ */
+export function refusedAltGrOf(press) {
+  if (press.key === 'AltGraph') return 'AltGr types signs on this keyboard; hold Ctrl and Alt instead'
+  const key = shortcutKey(press)
+  if (key === undefined || !press.getModifierState('AltGraph')) return undefined
+  const sign = { Dead: 'an accent', ' ': 'a space' }[press.key] ?? (press.key.trim() || 'a no-break space')
+  return `AltGr+${press.shiftKey ? 'Shift+' : ''}${key} types ${sign} on this keyboard; choose other keys`
+}
+
 /** Shortcuts that copy, paste, undo, quit, close, interrupt a terminal or switch apps and tabs: taken globally, every app loses them. */
 const SHARED_SHORTCUTS = ['Ctrl+C', 'Ctrl+D', 'Ctrl+Z', 'Ctrl+Tab', 'Ctrl+Shift+Tab']
 const SYSTEM_SHORTCUTS = {

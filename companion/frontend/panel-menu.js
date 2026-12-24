@@ -1,6 +1,6 @@
 import { Events } from '/wails/runtime.js'
 import { CallError, askApprovals, checkForUpdates, hideCompanion, openReleasePage, readAppearance, readMenu, readMailboxSettings, readPreferences, readUpdate, saveAnimate, saveCheckForUpdates, saveDimWhenIdle, saveMailboxSettings, saveSendShortcut, saveShortcut, saveSmallCompanion, saveStartAtLogin, startUpdate } from '/api.js'
-import { companionApprovalsNeedSetup, installedVersionOf, keycapsOf, menuRowsOf, offersUpdate, refusedShortcutOf, shortcutHelpRowsOf, shortcutOf, updateBadgeOf, updateConfirmOf, updateFeed, updateMessageOf } from '/model.js'
+import { companionApprovalsNeedSetup, installedVersionOf, keycapsOf, menuRowsOf, offersUpdate, refusedAltGrOf, refusedShortcutOf, shortcutHelpRowsOf, shortcutOf, updateBadgeOf, updateConfirmOf, updateFeed, updateMessageOf } from '/model.js'
 import { approvalsMenu } from '/panel-approvals.js'
 import { holdTab } from '/panel-confirm.js'
 
@@ -593,11 +593,12 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
   function recordShortcut(event) {
     // Every key belongs to the new shortcut until one is complete.
     event.preventDefault()
+    const refusedAltGr = refusedAltGrOf(event)
     const shortcut = shortcutOf(event, isMac())
-    if (shortcut === undefined) return
+    if (shortcut === undefined && !refusedAltGr) return
     const save = SAVE_SHORTCUT[settings.recording]
     settings.recording = undefined
-    const refused = refusedShortcutOf(shortcut, isMac())
+    const refused = refusedAltGr ?? refusedShortcutOf(shortcut, isMac())
     if (refused) {
       settings.refusal = refused
       drawSettings()

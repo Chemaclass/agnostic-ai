@@ -24,6 +24,14 @@ func TestSettings_KeepsTheExistingConfigurationPath(t *testing.T) {
 	}
 }
 
+func TestDefaultSendShortcut_LeavesAltGrVToTheKeyboardOnWindows(t *testing.T) {
+	for goos, want := range map[string]string{"darwin": "Ctrl+Alt+V", "linux": "Ctrl+Alt+V", "windows": "Ctrl+Alt+Shift+V"} {
+		if got := defaultSendShortcutOn(goos); got != want {
+			t.Errorf("%s: %q; want %q", goos, got, want)
+		}
+	}
+}
+
 func TestSettings_AnimateIsOnWhenTheFileHasNoKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "companion.json")
 	if err := os.WriteFile(path, []byte(`{"shortcut":"Cmd+Shift+K"}`), 0o600); err != nil {
