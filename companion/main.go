@@ -172,6 +172,9 @@ type shell struct {
 	placing sync.Mutex
 	// hiddenAt is where the circle was when it was hidden.
 	hiddenAt point
+	// putAt is where the circle was put when it was shown, at shownAt.
+	putAt   point
+	shownAt time.Time
 	// waitingSeen is what waited in the last list read; known is false
 	// until one was read.
 	waitingSeen      waiting
@@ -270,8 +273,7 @@ func (s *shell) changePresenceLocked(from, to presence) bool {
 	s.tell(looks)
 	switch {
 	case to == hidden:
-		x, y := s.bubble.Position()
-		s.hiddenAt = point{X: x, Y: y}
+		s.hiddenAt = s.bubblePlace()
 		s.hidePanelLocked()
 		s.bubble.Hide()
 	case was == hidden:
@@ -287,15 +289,69 @@ func (s *shell) changePresenceLocked(from, to presence) bool {
 // screen shows any more, such as on a display unplugged meanwhile,
 // gives way to the default one.
 func (s *shell) placeReturningBubble() {
+	place := s.hiddenAt
 	areas := s.workAreas()
 	side := s.bubbleSide()
-	if len(areas) > 0 && !onScreen(rect{X: s.hiddenAt.X, Y: s.hiddenAt.Y, Width: side, Height: side}, areas) {
-		x, y := defaultBubblePosition(areas[0], side)
-		s.bubble.SetPosition(x, y)
-		return
+	if len(areas) > 0 && !onScreen(rect{X: place.X, Y: place.Y, Width: side, Height: side}, areas) {
+		place.X, place.Y = defaultBubblePosition(areas[0], side)
 	}
-	if x, y := s.bubble.Position(); x != s.hiddenAt.X || y != s.hiddenAt.Y {
-		s.bubble.SetPosition(s.hiddenAt.X, s.hiddenAt.Y)
+	s.putShownBubble(place)
+}
+
+// putShownBubble puts a circle that was just shown at place, and an open list
+// beside it.
+func (s *shell) putShownBubble(place point) {
+	s.putAt, s.shownAt = place, time.Now()
+	placeShown(s.bubble, place.X, place.Y)
+	s.keepPanelBeside()
+}
+
+// placingTime is how long a window manager may take to put a shown circle in
+// its place.
+const placingTime = 300 * time.Millisecond
+
+// bubbleSettling is true until a circle that was just shown is in its place.
+// It reports others before, such as (0, 0).
+func (s *shell) bubbleSettling() bool {
+	return settlesLate && time.Since(s.shownAt) < placingTime
+}
+
+// bubblePlace is where the circle is, or where it was just sent.
+func (s *shell) bubblePlace() point {
+	if s.bubbleSettling() {
+		return s.putAt
+	}
+	x, y := s.bubble.Position()
+	return point{X: x, Y: y}
+}
+
+// bubbleOnScreen is the circle's place and the usable part of its screen. It
+// is false when no screen is listed.
+func (s *shell) bubbleOnScreen() (bubble, work rect, ok bool) {
+	bubble = windowRect(s.bubble)
+	if !s.bubbleSettling() {
+		work, ok = s.workArea()
+		return bubble, work, ok
+	}
+	bubble.X, bubble.Y = s.putAt.X, s.putAt.Y
+	for _, area := range s.workAreas() {
+		if onScreen(bubble, []rect{area}) {
+			return bubble, area, true
+		}
+	}
+	return bubble, rect{}, false
+}
+
+// settlesLate is true where a window manager can place a window some time
+// after the companion shows it. Until then the window reports the place it
+// had before.
+var settlesLate = runtime.GOOS == "linux"
+
+// placeShown puts a window that was just shown at x and y. A window manager
+// keeps to a move that follows the showing, not to one that came before.
+func placeShown(window application.Window, x, y int) {
+	if atX, atY := window.Position(); settlesLate || atX != x || atY != y {
+		window.SetPosition(x, y)
 	}
 }
 
@@ -505,19 +561,18 @@ func (s *shell) showPanelFocused(event string, focus bool) {
 
 func (s *shell) showPanelOpening(event string, focus bool, opening panelOpening) {
 	nearest := corner("")
-	work, placed := s.workArea()
+	bubble, work, placed := s.bubbleOnScreen()
 	var x, y int
 	if placed {
-		x, y, nearest = placePanel(windowRect(s.bubble), work, panelWidth, panelHeight)
+		x, y, nearest = placePanel(bubble, work, panelWidth, panelHeight)
 		s.panel.SetPosition(x, y)
 	}
 	s.mu.Lock()
 	s.panelAsked = true
 	s.mu.Unlock()
 	s.panel.Show()
-	// On X11 a window the system has not shown yet ignores a move.
-	if px, py := s.panel.Position(); placed && (px != x || py != y) {
-		s.panel.SetPosition(x, y)
+	if placed {
+		placeShown(s.panel, x, y)
 	}
 	if focus {
 		s.panel.Focus()
@@ -687,8 +742,7 @@ func (s *shell) keepPanelBeside() {
 	if !s.panel.IsVisible() {
 		return
 	}
-	if work, ok := s.workArea(); ok {
-		bubble := windowRect(s.bubble)
+	if bubble, work, ok := s.bubbleOnScreen(); ok {
 		x, y, _ := placePanelOn(s.panelHalves(bubble, work), bubble, work, panelWidth, panelHeight)
 		s.panel.SetPosition(x, y)
 	}
