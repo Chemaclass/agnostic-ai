@@ -9,7 +9,8 @@
 # dependency code runs beside the key. See docs/internal/companion-signing.md.
 
 # The SHA-1 hash of the project certificate. Each released app pins it, so
-# changing it makes every user grant Accessibility again.
+# after a change every user has to remove the companion from the macOS
+# permission page and add it again.
 companion_release_cert="${COMPANION_SIGNING_SHA1:-0E01A50348AA6D59F2CCC808B8CA966BDCD25585}"
 companion_id=dev.agnostic-ai.companion
 

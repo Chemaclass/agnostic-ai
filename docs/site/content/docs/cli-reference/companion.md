@@ -28,7 +28,7 @@ The disk image requires macOS 13 Ventura or later and includes the app, CLI, and
 4. Open **Agnostic Companion** from **Applications**, then click the circle.
 
 {% <details summary="First launch, macOS permissions, and the bundled CLI"> %}
-If macOS says it cannot verify the app, [verify the download](@/docs/verify-a-release.md). Click **Done**, then open **System Settings > Privacy & Security** and choose **Open Anyway**. The app uses the project's signing certificate and is not notarized. Installing from the terminal avoids this alert.
+If macOS says it cannot verify the app, [verify the download](@/docs/verify-a-release.md). Click **Done**, then open **System Settings > Privacy & Security**, choose **Open Anyway**, confirm it, and enter an administrator's password. The app uses the project's signing certificate and is not notarized. Installing from the terminal avoids this alert.
 
 macOS may ask for Automation when you [open a terminal chat](@/docs/cli-reference/companion-list.md#open-a-chat), or for control of your Mac when you [send copied text to one](@/docs/cli-reference/companion-list.md#send-copied-text).
 
@@ -95,7 +95,9 @@ In either menu, choose **App > Updates > Check for updates**. Automatic checks r
 If the menu offers a manual update, use **Release page** or **Copy command** where available. If npm is missing from the app's `PATH`, run the copied command in a terminal where npm works. If the app cannot verify the npm installation, update through your package manager, then run `agnostic-ai companion install`.
 
 {% <details summary="Update failures and macOS signing"> %}
-Move the disk-image app to a writable location such as **Applications** before updating. If your account cannot change **Applications**, an administrator has to install the new disk image. The updater verifies the release and requires the same signer as the installed app. If the signer changes, install the new disk image by hand. After switching between a disk-image install and a terminal install, give the companion [its permission to paste](@/docs/cli-reference/companion-list.md#send-copied-text) again.
+Move the disk-image app to a writable location such as **Applications** before updating. If your account cannot change **Applications**, an administrator has to install the new disk image. The updater verifies the release and requires the same signer as the installed app. If the signer changes, install the new disk image by hand.
+
+macOS then still lists the companion as allowed but blocks pasting. The same happens after you switch between a disk-image install and a terminal install, or uninstall the companion and install it again from the terminal. [Remove it from the list and add it again](@/docs/cli-reference/companion-list.md#send-copied-text).
 
 If a macOS replacement fails to start, the updater tries to restore the previous app. When the previous app reopens, the update list shows the recorded failure and the log path. The disk-image updater writes to `~/Library/Application Support/agnostic-ai/companion-update.log`. If a terminal update upgrades the CLI but fails to replace the companion, fix the reported error and run `agnostic-ai companion install` again.
 

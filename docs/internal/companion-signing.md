@@ -23,7 +23,7 @@ The companion needs Accessibility access to paste into a terminal. Since macOS 2
 | `agnostic-ai companion install` | One made on each Mac on the first install, named `agnostic-ai companion (this Mac)` | `signer.keychain-db` in the companion folder (`~/Library/Application Support/agnostic-ai/companion/`), with `signer.cer` beside it | `internal/companionapp/companion_sign_darwin.go` |
 | Release disk image (`.dmg`) | The project certificate, named `agnostic-ai companion release` | The GitHub secret `COMPANION_SIGNING_P12`, and private copies kept by maintainers | `scripts/companion-sign.sh`, `.github/workflows/release.yml` |
 
-Grant Accessibility again when switching between the disk image and the terminal installer. They use different certificates. Uninstalling deletes the per-Mac certificate, and the next terminal install makes a new one.
+The two installs use different certificates. After switching between them, remove the companion from the permission page and add it again: turning the old entry off and on does not help. Uninstalling deletes the per-Mac certificate, and the next terminal install makes a new one.
 
 ### Terminal installer
 
@@ -99,12 +99,12 @@ GitHub secrets cannot be read back. Losing every private copy means making a new
 
 ## Rotate it
 
-Rotate only when the key may have leaked or the certificate nears its end date. A new certificate changes the pinned hash, so every disk image user grants Accessibility once more after updating.
+Rotate only when the key may have leaked or the certificate nears its end date. A new certificate changes the pinned hash, so after updating, every disk image user removes the companion from the permission page and adds it again.
 
 1. Make a new certificate as above.
 2. Set `companion_release_cert` in `scripts/companion-sign.sh` to the new `cert.sha1`, and merge that change.
 3. Replace the secret with the new `.p12`. Do it after the merge and before the next tag, since the script refuses any other certificate.
-4. Note the rotation in the changelog, so users expect the prompt.
+4. Note the rotation in the changelog, with the step above that each user has to take.
 
 The app's own update (`agnostic-ai companion update-app`) accepts only an app that meets the designated requirement of the app that runs. After a rotation, that check refuses the new release, so each user downloads the first disk image with the new certificate by hand once. Say so in the changelog with the rotation.
 
@@ -118,7 +118,7 @@ codesign --verify --deep --strict "/Volumes/Agnostic Companion/Agnostic Companio
 hdiutil detach "/Volumes/Agnostic Companion"
 ```
 
-The hash must match `cert.sha1`. To check that the grant survives, grant Accessibility to one version, install the next one over it, and check that its page in **System Settings > Privacy & Security** still lists the app as allowed.
+The hash must match `cert.sha1`. To check that the grant survives, grant Accessibility to one version, install the next one over it, run `pkill -x "System Events"`, and send a copied text into Terminal. System Events presses the keys and keeps macOS's last answer while it runs, so a lost grant can go unnoticed for a while. **System Settings > Privacy & Security** is no proof either: it also lists the app as allowed when the grant belongs to another signer.
 
 ## First live update
 
@@ -142,7 +142,18 @@ The published npm CLI upgraded from v0.97.0 to v0.98.0 in a scratch prefix using
 
 A quarantined scratch copy of the published v0.98.0 app passed `codesign --verify --deep --strict`. Gatekeeper assessment with `spctl --assess --type execute` rejected it, and `syspolicy_check distribution` reported a missing notarization ticket. Strict signature verification also passed for the terminal-installed app with its per-Mac certificate. Each app failed verification against the other's certificate requirement.
 
-The remaining Mac desktop checks are the panel update for both install types, the Finder launch and copy fallback, Accessibility after the swap, the first-launch Gatekeeper prompt and **Open Anyway**, and a manual install after certificate rotation.
+The desktop checks ran on 2026-12-23 and 2026-12-24 with v0.105.0 and v0.106.0, on macOS 27.2.1 (arm64) in virtual machines with a fresh account:
+
+| Check | Result |
+|---|---|
+| **Update and restart**, disk-image install | [Pass](https://github.com/Chemaclass/agnostic-ai/issues/3888#issuecomment-8014231129). The app came back on v0.106.0 with its settings and its permission to paste. |
+| **Update and restart**, npm install | [Pass](https://github.com/Chemaclass/agnostic-ai/issues/3888#issuecomment-8021276893). The CLI and the app both reached v0.106.0, with the settings and the permission. |
+| npm out of the app's reach | [Pass](https://github.com/Chemaclass/agnostic-ai/issues/3888#issuecomment-8023142535). The list named the failure, and the command from **Copy command** updated both parts in a terminal. |
+| First launch of a downloaded image | [Pass](https://github.com/Chemaclass/agnostic-ai/issues/3888#issuecomment-8014231634). Gatekeeper refused the double-click, and **Open Anyway** opened the app. |
+| Image signed with another certificate | [Pass](https://github.com/Chemaclass/agnostic-ai/issues/3888#issuecomment-8014231634). The update stopped and left the app as it was. A manual install worked once the companion was removed from the permission page and added again. |
+| A new terminal install, and a switch from it to the disk image | [Pasting was blocked](https://github.com/Chemaclass/agnostic-ai/issues/5453) while the page showed the companion as allowed. Turning it off and on changed nothing. Removing it with **-** and adding it with **+** worked at once. |
+
+These checks did not run on an Intel Mac.
 
 ### Local signer refusal
 
@@ -152,7 +163,7 @@ Run the test on macOS from the repository root.
 go test ./internal/companionapp -run '^TestCompanionUpdateApp_RefusesADifferentMacSignerBeforeReplacement$' -count=1
 ```
 
-The test signs two temporary app bundles with separate certificates and verifies each with macOS `codesign`. It supplies the local candidate directly to the updater in place of a release download. The updater must report a signer refusal before it runs a candidate binary, quits the installed app, moves a bundle, or starts an app. The test compares every file in the installed bundle before and after. A manual install from Finder and its new Accessibility grant are separate desktop checks.
+The test signs two temporary app bundles with separate certificates and verifies each with macOS `codesign`. It supplies the local candidate directly to the updater in place of a release download. The updater must report a signer refusal before it runs a candidate binary, quits the installed app, moves a bundle, or starts an app. The test compares every file in the installed bundle before and after. The [desktop checks](#first-live-update) cover a manual install from Finder and its new grant.
 
 The published v0.99.0 arm64 disk image matched its SHA-256 and the release workflow's attestation for tag `v0.99.0`. The app and its bundled command both reported 0.99.0. Strict signature verification matched the fingerprint in the [v0.99.0 signing job](https://github.com/Chemaclass/agnostic-ai/actions/runs/45364187429/job/138343590816). On macOS 27.2.1, a test using the updater from the v0.99.0 source tag refused a valid candidate signed by a disposable second certificate. It used a copy of the published app and supplied the candidate locally. The refusal came before execution, quit, replacement or restart, and the published copy's files matched byte for byte after the test.
 
