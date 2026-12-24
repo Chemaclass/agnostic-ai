@@ -190,7 +190,7 @@ func send(ctx context.Context, c Conversation, text string, source sendSource, p
 	case errors.Is(err, errSystemEventsDenied):
 		return SendReply{Message: allowControl("pasting into "+app, "System Events", "then send again") + byHand}
 	case errors.Is(err, errAccessibilityDenied):
-		return SendReply{Message: fmt.Sprintf("macOS blocked pasting into %s. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › %s, then send again.", app, keyAccessPage(macOSVersion())) + pasteSet}
+		return SendReply{Message: fmt.Sprintf("macOS blocked pasting into %s. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › %s, then send again. If Agnostic Companion is already allowed there, remove it with - and add it again with +.", app, keyAccessPage(macOSVersion())) + pasteSet}
 	case errors.Is(err, context.DeadlineExceeded):
 		controlled := app
 		if app == "Terminal" {
