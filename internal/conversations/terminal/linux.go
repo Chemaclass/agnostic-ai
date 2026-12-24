@@ -3,13 +3,18 @@ package terminal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 )
 
 // linuxTerminal is the terminal Debian and Ubuntu let the person choose.
 const linuxTerminal = "x-terminal-emulator"
+
+// linkWait is how long xdg-open gets to pass a link on.
+const linkWait = 5 * time.Second
 
 type linuxLauncher struct {
 	host   Host
@@ -35,8 +40,33 @@ func (l *linuxLauncher) OpenLink(ctx context.Context, link string) error {
 	if err := CheckLink(link, l.host.WebLink); err != nil {
 		return err
 	}
-	_, err := run(ctx, "xdg-open", link)
-	return err
+	return handOver(ctx, linkWait, "xdg-open", link)
+}
+
+// handOver runs a program that passes its arguments on to another app,
+// and reports the failure it ends with. That app inherits the output, so
+// collecting it would last until the person closes the app. A program
+// that still runs after wait has become the app, as xdg-open does
+// outside a desktop environment.
+func handOver(ctx context.Context, wait time.Duration, name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	detach(cmd)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	select {
+	case err := <-ended:
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		return nil
+	case <-time.After(wait):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (*linuxLauncher) OpenFolder(context.Context, string, string) error { return ErrNotHere }
