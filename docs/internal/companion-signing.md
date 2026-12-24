@@ -6,7 +6,7 @@ The macOS companion uses self-signed certificates without an Apple Developer ID.
 
 ## Why the signature matters
 
-The companion needs Accessibility access to paste into a terminal. macOS ties that grant to the designated requirement in the signature. The rule identifies which code counts as the same app.
+The companion needs Accessibility access to paste into a terminal. Since macOS 27, System Settings shows it [under another name](https://agnostic-ai.org/docs/cli-reference/companion-list/#send-copied-text). macOS ties that grant to the designated requirement in the signature. The rule identifies which code counts as the same app.
 
 | Signature | Designated requirement | After an update |
 |---|---|---|
@@ -118,7 +118,7 @@ codesign --verify --deep --strict "/Volumes/Agnostic Companion/Agnostic Companio
 hdiutil detach "/Volumes/Agnostic Companion"
 ```
 
-The hash must match `cert.sha1`. To check that the grant survives, grant Accessibility to one version, install the next one over it, and check that **System Settings > Privacy & Security > Accessibility** still lists the app as allowed.
+The hash must match `cert.sha1`. To check that the grant survives, grant Accessibility to one version, install the next one over it, and check that its page in **System Settings > Privacy & Security** still lists the app as allowed.
 
 ## First live update
 

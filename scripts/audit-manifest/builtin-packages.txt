@@ -32,6 +32,7 @@ skip internal/authority Builds the read-only Authority view for serve and view; 
 skip internal/english Plural word forms for CLI messages.
 skip internal/localhttp JSON and error replies of the local web servers behind serve.
 skip internal/lsp Language server for spec files; only agnostic-ai lsp runs it.
+skip internal/macos Reads which macOS this Mac runs, for the Companion install and one message about pasting.
 skip internal/mcpprobe Lists an MCP server's tools for agnostic-ai mcp tools and the overview, only when a person asks.
 skip internal/overview Builds the read-only harness overview for serve and view; user sync takes only a field label from it for its plan summary.
 skip internal/suggest Picks the nearest known name for "did you mean" hints in error and lint messages.

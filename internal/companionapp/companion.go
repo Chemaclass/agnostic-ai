@@ -21,6 +21,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/macos"
 )
 
 const (
@@ -210,7 +211,7 @@ func systemCompanionTools() companionTools {
 		},
 		sign:   signCompanion,
 		rename: os.Rename,
-		macOS:  macOSVersion,
+		macOS:  macos.Version,
 		pause:  time.Sleep,
 	}
 }

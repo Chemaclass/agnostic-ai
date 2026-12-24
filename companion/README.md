@@ -214,9 +214,9 @@ The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log 
     working Codex chat is not typed into either. Nor is a chat waiting for
     your answer, where a typed letter could answer it, or one whose state
     is not known.
-  - Pasting into Terminal needs macOS Accessibility access once. Plain text
-    leaves the clipboard as you copied it, so text ending in a line break is
-    not pasted there: paste it with Cmd+V.
+  - Pasting into Terminal needs [a macOS permission](https://agnostic-ai.org/docs/cli-reference/companion-list/#send-copied-text)
+    once. Plain text leaves the clipboard as you copied it, so text ending in
+    a line break is not pasted there: paste it with Cmd+V.
   - **Esc** leaves pick mode. A second **Esc** closes the list.
   - From any app, press **Ctrl+Alt+V** (⌃⌥V on a Mac) until you change it.
     The list opens in pick mode on every chat, with the search cleared. When

@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
+	"github.com/chemaclass/agnostic-ai/internal/macos"
 )
 
 // SendReply is the answer to a send request. Sent is true only when the
@@ -187,7 +188,7 @@ func send(ctx context.Context, c Conversation, text string, source sendSource, p
 	case errors.Is(err, errAutomationDenied):
 		return SendReply{Message: allowControl("typing into", app, "then send again") + maybeSet}
 	case errors.Is(err, errAccessibilityDenied):
-		return SendReply{Message: fmt.Sprintf("macOS blocked pasting into %s. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › Accessibility, then send again.", app) + pasteSet}
+		return SendReply{Message: fmt.Sprintf("macOS blocked pasting into %s. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › %s, then send again.", app, keyAccessPage(macOSVersion())) + pasteSet}
 	case errors.Is(err, context.DeadlineExceeded):
 		return SendReply{Message: fmt.Sprintf("macOS is waiting for you to allow control of %s. Answer its prompt, then send again.", app) + maybeSet}
 	case errors.Is(err, errClipboardChanged):
@@ -271,6 +272,25 @@ func pasteByHand(ctx context.Context, c Conversation, processes Processes, launc
 
 func sizeOf(bytes int) string {
 	return fmt.Sprintf("%d KB", (bytes+1023)/1024)
+}
+
+// macOSVersion reads this Mac's system version. Tests pin it.
+var macOSVersion = macos.Version
+
+// keyAccessPage names the page of Privacy & Security that lets an app
+// press keys, which pasting into Terminal needs. Apple renamed it in macOS
+// 27.0 and again in 27.3. An unreadable version gets the oldest name.
+func keyAccessPage(version string) string {
+	var major, minor int
+	_, _ = fmt.Sscanf(version, "%d.%d", &major, &minor)
+	switch {
+	case major > 27 || major == 27 && minor >= 3:
+		return "System & App Protection Override"
+	case major == 27:
+		return "Device Control and Data Access"
+	default:
+		return "Accessibility"
+	}
 }
 
 // pasteKey is the shortcut that pastes in a terminal on this system.
