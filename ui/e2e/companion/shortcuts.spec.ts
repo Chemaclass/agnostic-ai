@@ -36,6 +36,15 @@ test('the menu opens the shared list and Escape restores its visible action', as
   await expect(opener).toBeFocused()
 })
 
+test('the open sheet leaves the clear margin around the card clear', async ({ page }) => {
+  await openPanel(page)
+  const { width, height } = page.viewportSize()!
+  const margin = () => page.screenshot({ clip: { x: 0, y: height - 16, width, height: 16 }, omitBackground: true, animations: 'disabled' })
+  const before = await margin()
+  await openFromMenu(page)
+  expect((await margin()).equals(before)).toBe(true)
+})
+
 test('Shift question mark opens from a row and restores that row after a redraw', async ({ page }) => {
   await openPanel(page)
   const row = firstRow(page)

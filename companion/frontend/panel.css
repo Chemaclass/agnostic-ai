@@ -2746,11 +2746,13 @@ button:focus-visible {
   border: 0;
   padding: 12px;
   gap: 12px;
-  box-shadow: inset 0 0 0 1px var(--hairline-strong), 0 12px 28px rgba(0, 0, 0, 0.5);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
 
+/* The sheet covers the card, so a dimmed page or a shadow of its own would
+   show only in the window's clear margin, as a square around the card. */
 .shortcuts-sheet::backdrop {
-  background: rgba(0, 0, 0, 0.4);
+  background: none;
 }
 
 .shortcuts-sheet h2 {
