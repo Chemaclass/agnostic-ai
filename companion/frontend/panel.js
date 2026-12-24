@@ -2743,9 +2743,10 @@ function revealRow(key) {
 card.addEventListener('animationend', (event) => {
   if (event.target === card) card.classList.remove('is-opening')
 })
-// An opening left over would play again when animation is turned back on.
 document.addEventListener('motion', () => {
+  // An opening left over would play again when animation is turned back on.
   if (document.documentElement.dataset.motion === 'off') card.classList.remove('is-opening')
+  else holdWorkPhase(list)
 })
 
 drawPlaces()
