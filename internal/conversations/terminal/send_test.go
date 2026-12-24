@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -52,5 +53,22 @@ func TestTypeInTabArgs_SayWhetherToSetTheClipboard(t *testing.T) {
 	}
 	if args := typeInTabArgs("Terminal", "/dev/ttys018", "hi", false); args[len(args)-1] != "check" {
 		t.Errorf("args end %q, want check", args[len(args)-1])
+	}
+}
+
+func TestTypedIn_SaysWhatKeptTheTextOut(t *testing.T) {
+	for answer, tc := range map[string]struct {
+		sent bool
+		err  error
+	}{
+		"ok":      {sent: true},
+		"missing": {},
+		"behind":  {err: ErrNotInFront},
+		"changed": {err: ErrClipboardChanged},
+		"refused": {err: ErrSystemEventsDenied},
+	} {
+		if sent, err := typedIn(answer); sent != tc.sent || !errors.Is(err, tc.err) {
+			t.Errorf("answer %q: %v, %v; want %v, %v", answer, sent, err, tc.sent, tc.err)
+		}
 	}
 }

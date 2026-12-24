@@ -186,11 +186,17 @@ func send(ctx context.Context, c Conversation, text string, source sendSource, p
 	}
 	switch {
 	case errors.Is(err, errAutomationDenied):
-		return SendReply{Message: allowControl("typing into", app, "then send again") + maybeSet}
+		return SendReply{Message: allowControl("typing into "+app, app, "then send again") + maybeSet}
+	case errors.Is(err, errSystemEventsDenied):
+		return SendReply{Message: allowControl("pasting into "+app, "System Events", "then send again") + pasteSet}
 	case errors.Is(err, errAccessibilityDenied):
 		return SendReply{Message: fmt.Sprintf("macOS blocked pasting into %s. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, in System Settings › Privacy & Security › %s, then send again.", app, keyAccessPage(macOSVersion())) + pasteSet}
 	case errors.Is(err, context.DeadlineExceeded):
-		return SendReply{Message: fmt.Sprintf("macOS is waiting for you to allow control of %s. Answer its prompt, then send again.", app) + maybeSet}
+		controlled := app
+		if app == "Terminal" {
+			controlled = "Terminal or System Events"
+		}
+		return SendReply{Message: fmt.Sprintf("macOS is waiting for you to allow control of %s. Answer its prompt, then send again.", controlled) + maybeSet}
 	case errors.Is(err, errClipboardChanged):
 		return SendReply{Message: "The copied text changed, so nothing was pasted. Check the new text, then send again."}
 	case errors.Is(err, errNotInFront):

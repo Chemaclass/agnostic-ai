@@ -98,6 +98,10 @@ func (l *noRunLauncher) TypeInTab(context.Context, string, string, string, bool)
 // terminal app; the person allows it once per app in System Settings.
 var ErrAutomationDenied = errors.New("macOS blocked controlling the app")
 
+// ErrSystemEventsDenied means macOS refused to let the server control
+// System Events, which pastes into Terminal and has its own Automation switch.
+var ErrSystemEventsDenied = errors.New("macOS blocked controlling System Events")
+
 // linkSchemes are the only schemes the server opens.
 var linkSchemes = map[string]bool{"cursor": true, "vscode": true, "vscode-insiders": true, "vscodium": true, "claude": true, "codex": true, "t3code": true}
 

@@ -195,15 +195,23 @@ func (l *macLauncher) TypeInTab(ctx context.Context, app, tty, text string, setC
 		return false, ErrNotHere
 	}
 	out, err := run(ctx, "osascript", typeInTabArgs(app, tty, text, setClipboard)...)
-	switch {
-	case err != nil:
+	if err != nil {
 		return false, err
-	case out == "behind":
+	}
+	return typedIn(out)
+}
+
+// typedIn reads the answer of a typeIn script.
+func typedIn(answer string) (bool, error) {
+	switch answer {
+	case "behind":
 		return false, ErrNotInFront
-	case out == "changed":
+	case "changed":
 		return false, ErrClipboardChanged
+	case "refused":
+		return false, ErrSystemEventsDenied
 	default:
-		return out == "ok", nil
+		return answer == "ok", nil
 	}
 }
 
