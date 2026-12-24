@@ -21,7 +21,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/authority"
-	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 	webui "github.com/chemaclass/agnostic-ai/ui"
@@ -949,8 +948,8 @@ func TestView_HealthNamesTheRootVersion(t *testing.T) {
 		t.Errorf("health version = %q, want 0.92.0", got.Version)
 	}
 	// A test binary is no published release.
-	if want := companionapp.DevBuild(); want == "" || got.DevBuild != want {
-		t.Errorf("health devBuild = %q, want %q", got.DevBuild, want)
+	if !strings.HasPrefix(got.DevBuild, "dev") {
+		t.Errorf("health devBuild = %q, want a development build", got.DevBuild)
 	}
 }
 

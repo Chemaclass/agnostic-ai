@@ -11,7 +11,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -20,6 +19,7 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/buildstamp"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/macos"
 )
@@ -262,31 +262,6 @@ func companionFile(dir, goos string) string {
 	return filepath.Join(companionFolder(dir), companionProgramName(goos))
 }
 
-// buildModuleVersion is the version Go stamped on this agnostic-ai: the
-// tag for a release build, a pseudo-version for any other commit.
-func buildModuleVersion() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return ""
-	}
-	return info.Main.Version
-}
-
-// buildRevision is the commit this agnostic-ai was built from; empty
-// when the build does not record one.
-func buildRevision() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return ""
-	}
-	for _, setting := range info.Settings {
-		if setting.Key == "vcs.revision" {
-			return setting.Value
-		}
-	}
-	return ""
-}
-
 func runCompanion(ctx context.Context, out io.Writer, tools companionTools, dir, goos, version, revision string) error {
 	installed, found, err := Installed(dir, goos)
 	if err != nil {
@@ -357,7 +332,7 @@ func NewCommand(updateStatus *cobra.Command) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runCompanion(cmd.Context(), cmd.OutOrStdout(), tools, dir, runtime.GOOS, cmd.Root().Version, buildRevision())
+			return runCompanion(cmd.Context(), cmd.OutOrStdout(), tools, dir, runtime.GOOS, cmd.Root().Version, buildstamp.Revision())
 		},
 	}
 	cmd.AddCommand(newCompanionInstallCmd(tools), newCompanionStopCmd(tools), newCompanionUninstallCmd(tools))
@@ -402,15 +377,14 @@ func newCompanionInstallCmd(tools companionTools) *cobra.Command {
 			return checkCompanionSource(abs)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			build := companionBuild{goos: runtime.GOOS, version: cmd.Root().Version, devBuild: DevBuild(), revision: buildRevision(), module: buildModuleVersion()}
 			if source != "" {
 				abs, err := filepath.Abs(source)
 				if err != nil {
 					return fmt.Errorf("--source: %w", err)
 				}
-				build.source = abs
-				build.devBuild = devBuildFrom(abs)
+				source = abs
 			}
+			build := newCompanionBuild(cmd.Root().Version, source)
 			dir, err := Dir()
 			if err != nil {
 				return err

@@ -1789,7 +1789,8 @@ export function installedVersionOf(update) {
   const version = runningVersionOf(update)
   if (!version) return { text: 'dev', spoken: 'agnostic-ai Companion development build' }
   if (update.devBuild) {
-    return { text: `v${version}`, mark: 'dev', spoken: `agnostic-ai Companion version ${version}, development build`, title: `Development build ${update.devBuild}, not a published release` }
+    const named = update.devBuild === 'dev' ? '' : ` ${update.devBuild}`
+    return { text: `v${version}`, mark: 'dev', spoken: `agnostic-ai Companion version ${version}, development build`, title: `Development build${named}, not a published release` }
   }
   return { text: `v${version}`, spoken: `agnostic-ai Companion version ${version}` }
 }

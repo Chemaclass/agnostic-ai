@@ -7,13 +7,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
-	"runtime/debug"
 	"strings"
 	"sync"
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/buildstamp"
 	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -76,7 +75,7 @@ func requirementsFor(cmd *cobra.Command) requirementOptions {
 // or go run as (devel), which the check does not place. A release
 // candidate built from an untagged commit sets candidateVersion instead:
 // go build -ldflags "-X github.com/chemaclass/agnostic-ai/internal/cli.candidateVersion=0.74.0"
-var runningVersion = candidateOr(candidateVersion, buildVersion(debug.ReadBuildInfo()))
+var runningVersion = candidateOr(candidateVersion, buildstamp.Version())
 
 // candidateVersion is the release a local build stands for, set only by
 // -ldflags -X so that a plain source build stays unplaced.
@@ -92,22 +91,6 @@ func candidateOr(candidate, build string) string {
 // runningExecutable locates the binary, so an unmet requires can name
 // the install command of the package manager that put it there.
 var runningExecutable = os.Executable
-
-// taggedBuildRE matches a tag with build metadata and no pre-release
-// part. The release hook's go mod tidy can leave the tagged tree dirty,
-// which stamps vX.Y.Z+dirty; that binary is still release X.Y.Z. A
-// pseudo-version carries a pre-release part, so it does not match.
-var taggedBuildRE = regexp.MustCompile(`^(v\d+\.\d+\.\d+)\+[0-9A-Za-z.-]+$`)
-
-func buildVersion(info *debug.BuildInfo, ok bool) string {
-	if !ok {
-		return ""
-	}
-	if m := taggedBuildRE.FindStringSubmatch(info.Main.Version); m != nil {
-		return m[1]
-	}
-	return info.Main.Version
-}
 
 // requireUserVersionWithOptions is requireVersion for the home configs, where a
 // requires in local/agnostic-ai.yaml replaces the shared one and a null

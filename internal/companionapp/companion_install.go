@@ -8,17 +8,22 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/buildstamp"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
 // The companion sets this for an upgrade whose output is kept in its update log.
 const envCompanionUpdate = "AGNOSTIC_AI_COMPANION_UPDATE"
+
+const sourceCommitTimeout = 5 * time.Second
 
 // companionBuild is one build of the companion for this machine.
 type companionBuild struct {
@@ -36,6 +41,24 @@ type companionBuild struct {
 	module string
 	// into is the folder the built program is written to.
 	into string
+}
+
+// newCompanionBuild is the build for this machine from the checkout folder
+// source, or with none, from the commit this agnostic-ai came from.
+func newCompanionBuild(version, source string) companionBuild {
+	build := companionBuild{
+		goos:     runtime.GOOS,
+		version:  version,
+		devBuild: buildstamp.DevBuild(),
+		source:   source,
+		revision: buildstamp.Revision(),
+		module:   buildstamp.Version(),
+	}
+	if source != "" {
+		head, _ := gitquery.RunWithin(source, sourceCommitTimeout, nil, true, "rev-parse", "HEAD")
+		build.devBuild = buildstamp.DevBuildAt(strings.TrimSpace(head))
+	}
+	return build
 }
 
 // goArgs are the arguments of the Go command that builds b, and the

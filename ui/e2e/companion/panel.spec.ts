@@ -359,13 +359,15 @@ test('a new reading updates the tokens of a row and the total', async ({ page })
 })
 
 test('the footer marks a build that is no release, without narrowing the summary', async ({ page }) => {
+  const update = { state: 'unavailable', current: '0.106.0' }
+  await page.route('**/api/update', (route) => route.fulfill({ json: update }))
   await openPanel(page, 'cpu-usage')
   const summary = page.locator('#summary')
   await expect(summary).toHaveText('agents CPU 62%')
   await expect(page.locator('#companion-version-mark')).toBeHidden()
   const room = await summary.evaluate(node => node.clientWidth)
 
-  await page.route('**/api/update', (route) => route.fulfill({ json: { state: 'unavailable', current: '0.106.0', devBuild: 'dev-4804ee2' } }))
+  Object.assign(update, { devBuild: 'dev-4804ee2' })
   await openPanel(page, 'cpu-usage')
   await expect(page.locator('#companion-version-text')).toHaveText('v0.106.0')
   await expect(page.locator('#companion-version-mark')).toHaveText('dev')

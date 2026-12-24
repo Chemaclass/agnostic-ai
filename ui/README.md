@@ -153,7 +153,7 @@ Conversations is the default page with a server or mock data. Static snapshots o
 
 The desktop rail shows the project, Setup health, and each page's question and summary (`sectionSummary` in `src/model/rail.ts`). Its foot holds Search, the configuration switch, theme, GitHub links, version, and Overview JSON. At 900px and below, a top bar and one row of page links replace the rail; Menu opens its contents in a side sheet. Mock data and snapshots display one notice at the top of the page.
 
-The version comes from `/api/health`. Releases link to their GitHub notes; any other build shows the last release and `dev`, such as `v0.106.0 dev`, without a link, and names its commit on hover. Mock data and snapshots show no version.
+The version comes from `/api/health`. Releases link to their GitHub notes; any other build shows the last release and `dev`, such as `v0.106.0 dev`, without a link, and names its commit, when known, on hover. Mock data and snapshots show no version.
 
 Each section starts with a summary sentence and a facts line (`src/model/verdict.ts`). The facts identify unsupported configuration, such as "Kiro ignores permissions", and count findings on the section and its rows. Errors appear before the tabs; **Review** opens the warnings list or focuses the first affected row. **Tool support** opens a dialog with `supportSummary`, tool names and logos, and links to each type's tab and heading (`entry=kind:<kind>`). **Docs** opens the relevant documentation.
 
