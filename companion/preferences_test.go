@@ -168,6 +168,26 @@ func TestRegisterShortcuts_ARefusedSendShortcutSaysWhyAndLeavesTheOpenOne(t *tes
 	}
 }
 
+func TestShortcutAnswered_TellsTheMenusAboutTheKeysInUse(t *testing.T) {
+	s := shellWith(t, &fakeShortcuts{})
+	var told preferences
+	s.tellPreferences = func(prefs preferences) { told = prefs }
+	s.registerShortcuts()
+
+	s.shortcutAnswered(defaultSendShortcut, errors.New("your desktop did not allow it"))
+	s.shortcutAnswered("Ctrl+Alt+J", errors.New("too late, for keys no longer chosen"))
+
+	if told.SendShortcutProblem != defaultSendShortcut+" is not active: your desktop did not allow it" || told.ShortcutProblem != "" {
+		t.Errorf("after a refusal the menus show %+v", told)
+	}
+
+	s.shortcutAnswered(defaultSendShortcut, nil)
+
+	if told.SendShortcutProblem != "" {
+		t.Errorf("after an approval the menus still say %q", told.SendShortcutProblem)
+	}
+}
+
 func TestRegisterShortcuts_KeysSavedForBothStayWithTheOpenShortcut(t *testing.T) {
 	keys := &fakeShortcuts{}
 	s := shellWith(t, keys)
