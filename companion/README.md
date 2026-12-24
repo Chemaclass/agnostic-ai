@@ -72,7 +72,7 @@ The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log 
 | Confirmed release changed or could not be checked | `release-changed`, `release-unconfirmed` |
 | Download or verification failed | `download-failed`, `checksum-list-invalid`, `checksum-mismatch`, `provenance-invalid`, `signature-invalid`, `installed-signer-unpinned`, `signer-mismatch`, `version-mismatch` |
 | Package manager could not update | `package-not-published`, `package-manager-unavailable`, `npm-not-started` |
-| App could not be written or installed | `app-location-unwritable`, `install-failed`, `cli-upgraded-companion-failed` |
+| App could not be written or installed | `app-location-unwritable`, `app-needs-administrator`, `install-failed`, `cli-upgraded-companion-failed` |
 | Replacement or restart failed | `replacement-kept`, `restore-failed`, `updated-app-start-failed`, `updated-app-restored`, `earlier-app-start-failed`, `cli-upgraded-companion-start-failed`, `current-cli-companion-start-failed` |
 | Other command failure | `failed` |
 

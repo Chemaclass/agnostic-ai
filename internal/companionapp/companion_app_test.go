@@ -411,6 +411,44 @@ func TestCompanionUpdateApp_RefusesAFolderItCannotWriteBeforeDownloading(t *test
 	}
 }
 
+func TestCompanionUpdateApp_AsksForAnAdministratorOnlyInAnApplicationsFolderItCannotWrite(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a folder this user cannot write")
+	}
+	previous := applicationsFolder
+	t.Cleanup(func() { applicationsFolder = previous })
+	for _, tc := range []struct {
+		name           string
+		inApplications bool
+		want           string
+	}{
+		{"in Applications", true, "app-needs-administrator"},
+		{"elsewhere", false, "app-location-unwritable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parent, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			applicationsFolder = parent
+			if !tc.inApplications {
+				applicationsFolder = t.TempDir()
+			}
+			app := testDownloadableApp(t, parent)
+			if err := os.Chmod(parent, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+
+			err = updateCompanionApp(t.Context(), io.Discard, app, "2.0.0", builtTools(t), companionAppDeps{})
+
+			if got := companionOutcome(err); got != tc.want {
+				t.Errorf("outcome %q (%v); want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestPinnedRequirement_ReadsOnlyARequirementThatPinsACertificate(t *testing.T) {
 	pinned := `identifier "dev.agnostic-ai.companion" and certificate leaf = H"0e01a50348aa6d59f2ccc808b8ca966bdcd25585"`
 	for _, tc := range []struct {

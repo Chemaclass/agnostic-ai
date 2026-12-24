@@ -274,6 +274,10 @@ func sameCompanionSigner(ctx context.Context, installed, built string) error {
 	return runCompanionAppTool(ctx, "codesign", "--verify", "--deep", "--strict", "-R="+requirement, built)
 }
 
+// applicationsFolder is the one all accounts of a Mac share, which only
+// administrators can change. Tests replace it.
+var applicationsFolder = "/Applications"
+
 func updateCompanionApp(ctx context.Context, out io.Writer, app, version string, tools companionTools, deps companionAppDeps) (err error) {
 	// Both flags are checked before the app is looked at, so a bad
 	// version is named whether or not the app is there.
@@ -299,6 +303,9 @@ func updateCompanionApp(ctx context.Context, out io.Writer, app, version string,
 		return err
 	}
 	staging, err := os.MkdirTemp(filepath.Dir(app), ".companion-update-")
+	if errors.Is(err, fs.ErrPermission) && filealias.IsBelow(applicationsFolder, app) {
+		return UpdateError("app-needs-administrator", fmt.Errorf("%s: this account cannot change it (%w). An administrator has to install the new version from the release page", app, err))
+	}
 	if err != nil {
 		return UpdateError("app-location-unwritable", fmt.Errorf("%s cannot be updated where it is (%w). Move the app to Applications, open it from there, then update", app, err))
 	}

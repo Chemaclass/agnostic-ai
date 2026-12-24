@@ -1735,8 +1735,8 @@ export function updateMessageOf(update) {
   if (update.state === 'failed') {
     const text = `The update did not finish: ${update.reason}.`
     if (needsCheck) return { text: `${text} Check for updates again to see the current options.`, log: update.log, releasePage: true }
-    const failed = { text: update.result === 'unreachable' ? `${text} ${unreachable}` : text, retry: true, log: update.log }
-    return update.command ? { ...failed, command: update.command, releasePage: true } : failed
+    const failed = { text: update.result === 'unreachable' ? `${text} ${unreachable}` : text, retry: true, log: update.log, releasePage: true }
+    return update.command ? { ...failed, command: update.command } : failed
   }
   return note
 }

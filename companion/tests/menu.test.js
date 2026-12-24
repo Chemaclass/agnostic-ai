@@ -299,11 +299,13 @@ test('the panel says each update step in plain words', () => {
     text: 'The update did not finish: the download did not match its checksum.',
     retry: true,
     log: '/tmp/companion-update.log',
+    releasePage: true,
   })
   assert.deepEqual(updateMessageOf({ state: 'failed', version: '0.97.0', result: 'unreachable', reason: 'the download did not match its checksum', log: '/tmp/companion-update.log', current }), {
     text: 'The update did not finish: the download did not match its checksum. Could not check for updates. Check your connection and try again.',
     retry: true,
     log: '/tmp/companion-update.log',
+    releasePage: true,
   })
 })
 

@@ -610,6 +610,7 @@ test('a failed update names the reason and the log, and Retry starts it again', 
   const status = page.getByRole('region', { name: 'Update' })
   await expect(status.getByRole('status')).toHaveText('The update did not finish: the download did not match its checksum.')
   await expect(status).toContainText('Details: /Users/you/Library/Application Support/agnostic-ai/companion-update.log')
+  await expect(status.getByRole('button', { name: 'Release page' })).toBeVisible()
   const starts = sent(page, '/api/update/start')
 
   await status.getByRole('button', { name: 'Retry' }).click()
