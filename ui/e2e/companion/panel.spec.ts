@@ -358,6 +358,24 @@ test('a new reading updates the tokens of a row and the total', async ({ page })
   expect(await first.evaluate((node, earlier) => node.onclick === earlier, press)).toBe(true)
 })
 
+test('the footer marks a build that is no release, without narrowing the summary', async ({ page }) => {
+  const update = { state: 'unavailable', current: '0.106.0' }
+  await page.route('**/api/update', (route) => route.fulfill({ json: update }))
+  await openPanel(page, 'cpu-usage')
+  const summary = page.locator('#summary')
+  await expect(summary).toHaveText('agents CPU 62%')
+  await expect(page.locator('#companion-version-mark')).toBeHidden()
+  const room = await summary.evaluate(node => node.clientWidth)
+
+  Object.assign(update, { devBuild: 'dev-4804ee2' })
+  await openPanel(page, 'cpu-usage')
+  await expect(page.locator('#companion-version-text')).toHaveText('v0.106.0')
+  await expect(page.locator('#companion-version-mark')).toHaveText('dev')
+  await expect(page.locator('#companion-version')).toHaveAttribute('title', 'Development build dev-4804ee2, not a published release')
+  await expect(summary).toHaveText('agents CPU 62%')
+  expect(await summary.evaluate(node => node.clientWidth)).toBe(room)
+})
+
 test('the footer names the installed Companion version before a check and after reopening', async ({ page }) => {
   let current = '0.101.0'
   await page.route('**/api/update', (route) => route.fulfill({ json: { state: 'idle', current } }))

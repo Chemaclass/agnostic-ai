@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -70,32 +69,21 @@ func assertAbsent(t *testing.T, paths ...string) {
 	}
 }
 
-func TestBuildVersion_OnlyATaggedBuildIsARelease(t *testing.T) {
+func TestRequirement_PlacesOnlyATaggedBuild(t *testing.T) {
 	t.Parallel()
 	req, err := config.ParseRequirement(">=0.69.0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct {
-		name    string
-		info    *debug.BuildInfo
-		ok      bool
-		release bool
-	}{
-		{"no build info", nil, false, false},
-		{"go run", &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, true, false},
-		{"tagged release", &debug.BuildInfo{Main: debug.Module{Version: "v0.69.0"}}, true, true},
-		{"tagged release the tidy hook dirtied", &debug.BuildInfo{Main: debug.Module{Version: "v0.69.0+dirty"}}, true, true},
-		{"commit after a tag", &debug.BuildInfo{Main: debug.Module{Version: "v0.69.1-0.20260927082917-5d5f7ecd4f49"}}, true, false},
-		{"dirty checkout", &debug.BuildInfo{Main: debug.Module{Version: "v0.69.1-0.20260927082917-5d5f7ecd4f49+dirty"}}, true, false},
-	}
-	for _, c := range cases {
-		version := buildVersion(c.info, c.ok)
-		if _, release := req.Allows(version); release != c.release {
-			t.Errorf("%s: %q release = %v, want %v", c.name, version, release, c.release)
-		}
-		if c.release && version != "v0.69.0" {
-			t.Errorf("%s: version = %q, want v0.69.0", c.name, version)
+	for version, want := range map[string]bool{
+		"":                                      false,
+		"(devel)":                               false,
+		"v0.69.0":                               true,
+		"v0.69.1-0.20260927082917-5d5f7ecd4f49": false,
+		"v0.69.1-0.20260927082917-5d5f7ecd4f49+dirty": false,
+	} {
+		if _, release := req.Allows(version); release != want {
+			t.Errorf("%q release = %v, want %v", version, release, want)
 		}
 	}
 }

@@ -4,6 +4,7 @@ import { createUserSetup, USER_SETUP_BODY, UserSetupError, userSetupCreated, par
 describe('switch between project and global', () => {
   it('reads the configuration a server reads, with the project a user-level server started in', () => {
     expect(parseServedConfig({ ok: true, root: '/repo', global: false, ui: true })).toEqual({ root: '/repo', userLevel: false })
+    expect(parseServedConfig({ root: '/repo', version: '0.106.0', devBuild: 'dev-4804ee2' })).toEqual({ root: '/repo', userLevel: false, version: '0.106.0', devBuild: 'dev-4804ee2' })
     expect(parseServedConfig({ ok: true, root: '/home/.agnostic-ai', global: true, projectRoot: '/repo' }))
       .toEqual({ root: '/home/.agnostic-ai', userLevel: true, projectRoot: '/repo' })
     expect(parseServedConfig({ ok: true, root: '/home', global: true, projectRoot: '' })).toEqual({ root: '/home', userLevel: true })

@@ -127,6 +127,7 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | `internal/approvals/` | decides whether a tool call may be approved without the person |
 | `internal/atomicfile/` | replaces a file whole, so a stop mid-write never leaves it short |
 | `internal/authority/` | builds the view of which subject may perform which action on which target |
+| `internal/buildstamp/` | reads the version and commit Go recorded in the running build, and tells a published release from any other build |
 | `internal/builtins/` | the built-in specs embedded in the binary, and their cached copies |
 | `internal/chromeidb/` | reads one record from a Chromium app's IndexedDB folder |
 | `internal/cli/` | builds the command tree and holds each command's own logic (sync, watch, gitignore, import, lint, doctor, serve); reusable helpers go to leaf packages |

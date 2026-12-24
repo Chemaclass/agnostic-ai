@@ -7,9 +7,10 @@ describe('serving release', () => {
     expect(servingRelease('v0.92.0-rc.1')).toEqual({ kind: 'release', label: 'v0.92.0-rc.1', notesUrl: 'https://github.com/Chemaclass/agnostic-ai/releases/tag/v0.92.0-rc.1' })
   })
 
-  it('shows a checkout build as it is, with no release to link', () => {
-    expect(servingRelease('main@b434c92e1a2b')).toEqual({ kind: 'build', label: 'main@b434c92e1a2b' })
-    expect(servingRelease('(devel)')).toEqual({ kind: 'build', label: '(devel)' })
+  it('marks a build past a release as dev, with no release to link', () => {
+    expect(servingRelease('0.106.0', 'dev-4804ee2')).toEqual({ kind: 'build', label: 'v0.106.0 dev', title: 'v0.106.0 development build dev-4804ee2, not a published release' })
+    expect(servingRelease('0.106.0', 'dev')).toMatchObject({ label: 'v0.106.0 dev', title: 'v0.106.0 development build, not a published release' })
+    expect(servingRelease('(devel)')).toEqual({ kind: 'build', label: '(devel)', title: '(devel) development build' })
   })
 })
 
@@ -32,6 +33,11 @@ describe('required release', () => {
       state: 'met',
       title: 'The user setup needs agnostic-ai >=0.81.0; v0.81.0 meets it.',
     })
+  })
+
+  it('names a build past a release as such when it is placed', () => {
+    expect(requiredRelease({ userLevel: false, version: '0.106.0', devBuild: 'dev-4804ee2', requires: '>=0.81.0', requiresMet: true })?.title)
+      .toBe('This project needs agnostic-ai >=0.81.0; v0.106.0 dev meets it.')
   })
 
   it('says a source build is not checked without naming the release it reports', () => {

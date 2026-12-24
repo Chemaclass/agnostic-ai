@@ -911,25 +911,26 @@ func TestView_HealthNamesTheRootVersion(t *testing.T) {
 	writeFile(t, filepath.Join(project, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	health := make(chan string, 1)
+	type identity struct {
+		Version  string `json:"version"`
+		DevBuild string `json:"devBuild"`
+	}
+	health := make(chan identity, 1)
 	view := newViewCmdWithPorts(func(url string) error {
 		url = openedPage(url)
 		go func() {
 			defer cancel()
-			var got struct {
-				Version string `json:"version"`
-			}
+			var got identity
+			defer func() { health <- got }()
 			resp, err := http.Get(url + "api/health")
 			if err != nil {
-				health <- "error: " + err.Error()
+				t.Errorf("read health: %v", err)
 				return
 			}
 			defer func() { _ = resp.Body.Close() }()
 			if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
-				health <- "error: " + err.Error()
-				return
+				t.Errorf("decode health: %v", err)
 			}
-			health <- got.Version
 		}()
 		return nil
 	}, func(string, time.Duration) *viewServer { return nil }, freeLoopbackAddrs(t, 1), time.Now)
@@ -942,8 +943,13 @@ func TestView_HealthNamesTheRootVersion(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if got := <-health; got != "0.92.0" {
-		t.Errorf("health version = %q, want 0.92.0", got)
+	got := <-health
+	if got.Version != "0.92.0" {
+		t.Errorf("health version = %q, want 0.92.0", got.Version)
+	}
+	// A test binary is no published release.
+	if !strings.HasPrefix(got.DevBuild, "dev") {
+		t.Errorf("health devBuild = %q, want a development build", got.DevBuild)
 	}
 }
 

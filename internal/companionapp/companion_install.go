@@ -8,23 +8,30 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/buildstamp"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
 // The companion sets this for an upgrade whose output is kept in its update log.
 const envCompanionUpdate = "AGNOSTIC_AI_COMPANION_UPDATE"
 
+const sourceCommitTimeout = 5 * time.Second
+
 // companionBuild is one build of the companion for this machine.
 type companionBuild struct {
 	goos string
 	// version is this agnostic-ai's release, which the companion is built for.
 	version string
+	// devBuild names a build that is no release; empty for a release.
+	devBuild string
 	// source is a checkout's companion folder to build from; empty builds
 	// the commit this agnostic-ai came from, fetched by Go.
 	source string
@@ -36,10 +43,31 @@ type companionBuild struct {
 	into string
 }
 
+// newCompanionBuild is the build for this machine from the checkout folder
+// source, or with none, from the commit this agnostic-ai came from.
+func newCompanionBuild(version, source string) companionBuild {
+	build := companionBuild{
+		goos:     runtime.GOOS,
+		version:  version,
+		devBuild: buildstamp.DevBuild(),
+		source:   source,
+		revision: buildstamp.Revision(),
+		module:   buildstamp.Version(),
+	}
+	if source != "" {
+		head, _ := gitquery.RunWithin(source, sourceCommitTimeout, nil, true, "rev-parse", "HEAD")
+		build.devBuild = buildstamp.DevBuildAt(strings.TrimSpace(head))
+	}
+	return build
+}
+
 // goArgs are the arguments of the Go command that builds b, and the
 // folder to run it in.
 func (b companionBuild) goArgs() (args []string, dir string) {
 	linker := "-s -w -X main.version=" + b.version
+	if b.devBuild != "" {
+		linker += " -X main.devBuild=" + b.devBuild
+	}
 	if b.goos == "windows" {
 		// A windowed program: Windows opens no console for it.
 		linker += " -H windowsgui"

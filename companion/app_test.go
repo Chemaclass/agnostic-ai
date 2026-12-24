@@ -238,6 +238,24 @@ func TestGetUpdate_ReportsTheRunningCompanionVersion(t *testing.T) {
 	}
 }
 
+func TestUpdateStatus_NamesADevelopmentBuild(t *testing.T) {
+	withVersion(t, "0.106.0")
+	previous := devBuild
+	t.Cleanup(func() { devBuild = previous })
+	devBuild = "dev-4804ee2"
+
+	var told updateStatus
+	s := &shell{tellUpdate: func(status updateStatus) { told = status }}
+	s.appCommands = &appCommands{shell: s}
+	s.appCommands.setStatus(updateStatus{State: updateIdle})
+
+	for name, got := range map[string]updateStatus{"read": s.updateStatus(), "event": told} {
+		if got.Current != "0.106.0" || got.DevBuild != "dev-4804ee2" {
+			t.Errorf("the %s names %q %q, want 0.106.0 dev-4804ee2", name, got.Current, got.DevBuild)
+		}
+	}
+}
+
 func TestTerminalUpdate_OffersTheLatestReleaseTheCommandReports(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

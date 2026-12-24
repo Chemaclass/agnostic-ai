@@ -1237,7 +1237,7 @@ export interface ConversationOpenReply {
 //   POST /api/conversations/mark                          → 204 (body: ConversationMarkRequest)
 //   POST /api/conversations/rename                        → 204 (body: ConversationRenameRequest); 400 for an empty or unsafe name, 403 without proof for an online conversation, 409 while another rename of it runs
 //   POST /api/conversations/delete                        → ConversationDeleteReply (body: ConversationDeleteRequest); 403 without the companion secret or session key, 404 when not listed, else ConversationDeleteRefusal
-//   GET  /api/health                                      → { ok, root, global, ui, projectRoot?, version?, requires?, requiresMet?, scanningSince? }; scanningSince is when the running conversation read began, set only while one runs
+//   GET  /api/health                                      → { ok, root, global, ui, projectRoot?, version?, devBuild?, requires?, requiresMet?, scanningSince? }; scanningSince is when the running conversation read began, set only while one runs
 //   POST /api/switch                                      → SwitchReply (body: {}); 409 { missing, root } when there is no user setup
 //   POST /api/global/create                               → UserCreateReply (body: { git })
 //   POST /api/edit/spec/move                              → SpecMovePreview (body: SpecMoveRequest); 409 { missing, root } when there is no user setup

@@ -9,6 +9,7 @@
 review internal/cli
 review internal/importer
 review internal/atomicfile
+review internal/buildstamp
 review internal/chromeidb
 review internal/companionapp
 review internal/conversations

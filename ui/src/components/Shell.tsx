@@ -192,9 +192,9 @@ export function Header({
   )
 }
 
-// A published release links its notes; a checkout build shows its label as it is.
+// A published release links its notes; any other build has none and names its commit on hover.
 function ReleaseBadge({ served, version }: { served: ServedConfig; version: string }) {
-  const release = servingRelease(version)
+  const release = servingRelease(version, served.devBuild)
   const required = requiredRelease(served)
   const text = (
     <span className="release-text">
@@ -215,7 +215,7 @@ function ReleaseBadge({ served, version }: { served: ServedConfig; version: stri
     </span>
   )
   if (release.kind === 'build') {
-    return <div className="release-badge release-badge-build" title={`${release.label} development build · by Chemaclass`}>{text}</div>
+    return <div className="release-badge release-badge-build" title={`${release.title} · by Chemaclass`}>{text}</div>
   }
   return (
     <a className="release-badge" href={release.notesUrl} target="_blank" rel="noopener noreferrer" title={`${release.label} release notes · by Chemaclass`}>

@@ -51,6 +51,9 @@ type HandlerOptions struct {
 	// Version is the agnostic-ai release that serves, as --version
 	// prints it, so the page can name it. Empty leaves it out.
 	Version string
+	// DevBuild names a serving build that is no release, such as
+	// dev-4804ee2. Empty leaves it out.
+	DevBuild string
 	// Requires reads the config's requires as written, and whether the
 	// running build is inside it, on each health request: nil met when
 	// the build is not a release the check can place. An empty requires,
@@ -96,6 +99,8 @@ type serverIdentity struct {
 	ProjectRoot string `json:"projectRoot,omitempty"`
 	// Version is the agnostic-ai release that serves this page.
 	Version string `json:"version,omitempty"`
+	// DevBuild is set only when the serving build is no release.
+	DevBuild string `json:"devBuild,omitempty"`
 	// Requires and RequiresMet are set only when the config sets
 	// requires; RequiresMet is null when the build cannot be placed.
 	Requires    string          `json:"requires,omitempty"`
@@ -152,7 +157,7 @@ func ServerRoutes(load Loader, opts HandlerOptions) ([]Route, http.Handler) {
 }
 
 func newHandler(load Loader, opts HandlerOptions) *handler {
-	h := &handler{load: load, opts: opts, identity: serverIdentity{OK: true, Root: absoluteRoot(opts.Root), UserLevel: opts.UserLevel, UI: opts.UIDir != "" || opts.UIFiles != nil, Version: opts.Version}}
+	h := &handler{load: load, opts: opts, identity: serverIdentity{OK: true, Root: absoluteRoot(opts.Root), UserLevel: opts.UserLevel, UI: opts.UIDir != "" || opts.UIFiles != nil, Version: opts.Version, DevBuild: opts.DevBuild}}
 	if opts.UserLevel && opts.ProjectRoot != "" {
 		h.identity.ProjectRoot = absoluteRoot(opts.ProjectRoot)
 	}
