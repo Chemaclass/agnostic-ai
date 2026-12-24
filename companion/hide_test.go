@@ -1126,6 +1126,31 @@ func TestPanelLostFocus_WaitsForTheKeysOfAListThatJustOpened(t *testing.T) {
 	}
 }
 
+func TestPanelLostFocus_WaitsForTheKeysWhileTheShortcutIsHeld(t *testing.T) {
+	for name, keysCome := range map[string]bool{"the list gets the keys after": true, "another app gets them": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, _ := placedShell(t)
+				windowsSettleLate(t, true)
+				s.shortcutsHeld.Add(1)
+				s.togglePanel()
+				panel := s.panel.(*fakeWindow)
+				panel.focused = false
+				time.AfterFunc(3*keysGuard, func() { s.shortcutsHeld.Add(-1) })
+				if keysCome {
+					time.AfterFunc(3*keysGuard+keysGuard/2, panel.Focus)
+				}
+
+				s.panelLostFocus()
+
+				if panel.IsVisible() != keysCome {
+					t.Errorf("the list is open %v, want %v", panel.IsVisible(), keysCome)
+				}
+			})
+		})
+	}
+}
+
 func TestPanelLostFocus_ClosesAfterANonKeyBubbleDrag(t *testing.T) {
 	s, _ := placedShell(t)
 	s.togglePanel()

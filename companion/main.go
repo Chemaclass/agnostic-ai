@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -211,6 +212,9 @@ type shell struct {
 	// openedForKeysAt is when the list last opened to take the keys. It is
 	// guarded by placing.
 	openedForKeysAt time.Time
+	// shortcutsHeld counts the shortcuts held down, where no window gets the
+	// keys before they are up.
+	shortcutsHeld atomic.Int32
 	// panelAsked is whether the panel was last asked to show. A window
 	// asked to hide still reads as visible for a moment.
 	panelAsked bool
@@ -844,11 +848,14 @@ func (s *shell) keysReachPanel() bool {
 	if !settlesLate {
 		return false
 	}
-	for time.Since(s.openedForKeysAt) < keysGuard {
+	for due := s.openedForKeysAt; time.Since(due) < keysGuard; {
 		if s.panel.IsFocused() {
 			return true
 		}
 		time.Sleep(10 * time.Millisecond)
+		if s.shortcutsHeld.Load() > 0 {
+			due = time.Now()
+		}
 	}
 	return false
 }
