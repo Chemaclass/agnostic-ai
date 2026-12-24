@@ -704,9 +704,11 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
       emit('preferences', state.preferences)
     },
     'GET /api/update': (request, response) => sendJSON(response, 200, state.update),
+    // Like the shell: after a failed update a check ends with the question about the newest release.
     'POST /api/update': (request, response) => {
       logCall('/api/update')
       noContent(response)
+      if (state.update.state === 'failed' && !state.update.manual) emit('update-asked', 'bottom-right')
     },
     'POST /api/update/release-page': (request, response) => {
       logCall('/api/update/release-page')

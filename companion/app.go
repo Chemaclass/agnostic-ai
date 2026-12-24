@@ -303,16 +303,16 @@ func (s *shell) updateStatus() updateStatus {
 }
 
 // runUpdate answers the update entry in the right-click menu: the list
-// opens on the question when a release is known, and shows the check otherwise.
+// opens on the question when a release is known, and shows the check
+// otherwise. After a failed update a newer release may be out, so it checks.
 func (s *shell) runUpdate() {
 	if s.appCommands == nil {
 		return
 	}
-	status := s.appCommands.status()
-	switch {
-	case status.offersUpdate():
+	switch s.appCommands.status().State {
+	case updateAvailable:
 		s.appCommands.ask()
-	case status.State == updateIdle || status.State == updateFailed:
+	case updateIdle, updateFailed:
 		if s.appCommands.begin(func() { s.appCommands.check(context.Background(), true) }) {
 			s.comeBackOpenedOn(eventPanelShown)
 		} else {
@@ -548,13 +548,11 @@ func shellQuote(path string) string {
 // someone asked for says what it found, and asks before updating.
 func (c *appCommands) check(ctx context.Context, asked bool) {
 	known := c.status()
-	// A failure stays until someone retries or checks again.
-	if !asked && known.State == updateFailed {
-		c.noteOlderCLI(ctx)
-		c.setStatus(known)
-		return
+	failed := known.State == updateFailed
+	// A failure stays on screen while the companion looks on its own.
+	if asked || !failed {
+		c.setStatus(updateStatus{State: updateChecking, Version: known.Version})
 	}
-	c.setStatus(updateStatus{State: updateChecking, Version: known.Version})
 	c.noteOlderCLI(ctx)
 	next, err := c.latest(ctx, asked)
 	if ctx.Err() != nil {
@@ -571,6 +569,15 @@ func (c *appCommands) check(ctx context.Context, asked bool) {
 			log.Print(err)
 		}
 		c.setStatus(known)
+		return
+	}
+	// A manual failure tells the person to check again, for what can be done now.
+	checksAgain := asked && known.Manual
+	if failed && !checksAgain && !newerRelease(next.Version, known.Version) {
+		c.setStatus(known)
+		if asked {
+			c.ask()
+		}
 		return
 	}
 	if next.Version == "" {

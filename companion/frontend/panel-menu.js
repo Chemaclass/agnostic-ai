@@ -108,7 +108,8 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
     keyboardShortcuts: (event) => openShortcutHelp(event.currentTarget).catch(sayFailure),
     update: () => {
       closeMenu()
-      if (offersUpdate(settings.update)) openUpdateConfirm()
+      // After a failed update a newer release may be out, so the check comes first and then asks.
+      if (settings.update.state === 'available') openUpdateConfirm()
       else checkForUpdates().catch(sayFailure)
     },
     hide: () => hideCompanion().catch(sayFailure),

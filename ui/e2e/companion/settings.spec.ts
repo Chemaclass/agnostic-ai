@@ -619,6 +619,25 @@ test('a failed update names the reason and the log, and Retry starts it again', 
   expect(starts).toEqual(['/api/update/start'])
 })
 
+test('after a failed update the entry looks for a newer release and asks about that one', async ({ page }) => {
+  const reset = await page.request.post('/dev/fixture', { data: { name: 'update-failed' } })
+  expect(reset.ok()).toBe(true)
+  const checks = sent(page, '/api/update')
+  await page.route('**/api/update', (route) => {
+    const found = route.request().method() === 'GET' && checks.length > 0
+    return found ? route.fulfill({ json: { state: 'available', version: '0.98.0', current: '0.96.0' } }) : route.fallback()
+  })
+  await page.goto('/panel.html')
+  await page.getByRole('button', { name: 'Settings: update to v0.97.0 available', exact: true }).click()
+  await openUpdates(page)
+
+  await settingsMenu(page).getByRole('button', { name: 'Update to v0.97.0', exact: true }).click()
+
+  await expect(page.getByRole('alertdialog', { name: 'Update to v0.98.0 and restart?' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Update' })).toBeHidden()
+  expect(checks).toEqual(['/api/update'])
+})
+
 test('Dismiss hides the update message until the update changes', async ({ page }) => {
   const reset = await page.request.post('/dev/fixture', { data: { name: 'update-failed' } })
   expect(reset.ok()).toBe(true)
