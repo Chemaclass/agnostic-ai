@@ -417,11 +417,9 @@ func (s *shell) showPanelToSend() {
 }
 
 // appReopened answers macOS reopening the running app, from Finder or
-// `open`. Wails would show the hidden windows itself, behind the shell's back.
+// `open`, like a second start. macOS counts no panel as a visible window, so
+// Wails would show the hidden list itself, away from the circle.
 func (s *shell) appReopened(cancel func()) {
-	if s.presenceNow() == shown {
-		return
-	}
 	cancel()
 	go s.bringBack()
 }
