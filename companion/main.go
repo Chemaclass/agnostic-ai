@@ -121,6 +121,11 @@ const (
 // arrives after; without the guard it would open again.
 const reopenGuard = 250 * time.Millisecond
 
+// keysGuard is how long a list that just opened may wait for the keys. An X11
+// window manager can take them from the circle some milliseconds before it
+// gives them to the list, so neither has them for a moment.
+const keysGuard = 300 * time.Millisecond
+
 // savePause is how long the bubble must rest before its place is saved.
 const savePause = 500 * time.Millisecond
 
@@ -135,6 +140,8 @@ type shell struct {
 
 	settingsPath  string
 	bubblePressed func() bool
+	// claimKeys, when set, lets the list take the keys as it shows.
+	claimKeys func()
 
 	// screens lists the displays.
 	screens func() []*application.Screen
@@ -201,6 +208,9 @@ type shell struct {
 	sendShortcutProblem string
 	// hiddenByFocusAt is when the panel last hid because it lost focus.
 	hiddenByFocusAt time.Time
+	// openedForKeysAt is when the list last opened to take the keys. It is
+	// guarded by placing.
+	openedForKeysAt time.Time
 	// panelAsked is whether the panel was last asked to show. A window
 	// asked to hide still reads as visible for a moment.
 	panelAsked bool
@@ -342,9 +352,9 @@ func (s *shell) bubbleOnScreen() (bubble, work rect, ok bool) {
 	return bubble, rect{}, false
 }
 
-// settlesLate is true where a window manager can place a window some time
-// after the companion shows it. Until then the window reports the place it
-// had before.
+// settlesLate is true where a window manager can place a window, and give it
+// the keys, some time after the companion shows it. Until then the window
+// reports the place it had before.
 var settlesLate = runtime.GOOS == "linux"
 
 // placeShown puts a window that was just shown at x and y. A window manager
@@ -570,6 +580,12 @@ func (s *shell) showPanelOpening(event string, focus bool, opening panelOpening)
 	s.mu.Lock()
 	s.panelAsked = true
 	s.mu.Unlock()
+	if focus {
+		s.openedForKeysAt = time.Now()
+		if s.claimKeys != nil {
+			s.claimKeys()
+		}
+	}
 	s.panel.Show()
 	if placed {
 		placeShown(s.panel, x, y)
@@ -813,10 +829,28 @@ func (s *shell) panelLostFocus() {
 		s.panel.Focus()
 		return
 	}
+	if s.keysReachPanel() {
+		return
+	}
 	s.hidePanelLocked()
 	s.mu.Lock()
 	s.hiddenByFocusAt = time.Now()
 	s.mu.Unlock()
+}
+
+// keysReachPanel waits for the keys of a list that just opened, and tells
+// whether they came.
+func (s *shell) keysReachPanel() bool {
+	if !settlesLate {
+		return false
+	}
+	for time.Since(s.openedForKeysAt) < keysGuard {
+		if s.panel.IsFocused() {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return false
 }
 
 // hidePanel hides the list because the page or the person asked.
@@ -990,6 +1024,7 @@ func (s *shell) createWindows(saved settings) {
 	}))
 
 	s.bubblePressed = func() bool { return mousePressedOver(s.bubble.NativeWindow()) }
+	s.claimKeys = func() { claimKeys(s.panel.NativeWindow()) }
 
 	s.bubble.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
 	s.panel.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
