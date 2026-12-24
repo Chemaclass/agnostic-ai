@@ -969,7 +969,7 @@ func (s *shell) createWindows(saved settings) {
 	if err := s.bubbleMenu(); err != nil {
 		log.Fatal(err)
 	}
-	s.bubble = s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
+	s.bubble = inPoints(s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
 		Name:   "bubble",
 		Title:  appName,
 		Width:  saved.bubbleSide(),
@@ -977,9 +977,9 @@ func (s *shell) createWindows(saved settings) {
 		Hidden: bubbleStartsHidden,
 		// The bubble is index.html: Wails serves pages only from a folder that has one.
 		URL: "/",
-	}))
+	})))
 	s.prepareStartupBubble(saved.Bubble)
-	s.panel = s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
+	s.panel = inPoints(s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
 		Name:   "panel",
 		Title:  appName + " conversations",
 		Width:  panelWidth,
@@ -987,7 +987,7 @@ func (s *shell) createWindows(saved settings) {
 		URL:    s.appCommands.panelPage(),
 		Hidden: true,
 		// The page handles Escape: it first closes its menu or a rename.
-	}))
+	})))
 
 	s.bubblePressed = func() bool { return mousePressedOver(s.bubble.NativeWindow()) }
 
@@ -1105,7 +1105,7 @@ func main() {
 		s.settings = saved
 	}
 
-	s.screens = s.app.Screen.GetAll
+	s.screens = func() []*application.Screen { return listScreens(s.app) }
 	s.shortcuts = s.systemShortcuts()
 	s.login = systemAutostart(s.app.Autostart)
 	s.tellPreferences = func(prefs preferences) {
