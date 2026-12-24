@@ -466,6 +466,42 @@ func TestDesktopShortcuts_CountsHeldKeysAsOnePress(t *testing.T) {
 	})
 }
 
+func TestDesktopShortcuts_TellsANewPressFromARepeatByTheKeyboardsDelay(t *testing.T) {
+	const delay, next, busy = 600 * time.Millisecond, 30 * time.Millisecond, time.Second
+	desktop := &fakeDesktop{}
+	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, _ *heardLines) {
+		var ran heardLines
+		shortcuts.keyRepeat = func() time.Duration {
+			time.Sleep(busy)
+			return delay
+		}
+		_ = shortcuts.Register(openShortcut("Ctrl+Alt+Space", func() { ran.add("open") }))
+		passes(time.Minute)
+		press := func() { desktop.press("/session/1", "open-list-ctrl-alt-space") }
+
+		press()
+		passes(busy + time.Second)
+		press()
+		passes(busy)
+		ran.takes(t, "two presses with no release reported ran", "open", "open")
+
+		passes(time.Second)
+		press()
+		passes(delay)
+		press()
+		for range 100 {
+			passes(next)
+			press()
+		}
+		ran.takes(t, "held keys ran", "open")
+
+		passes(time.Second)
+		press()
+		passes(busy)
+		ran.takes(t, "a press after held keys with no release reported ran", "open")
+	})
+}
+
 func TestDesktopShortcuts_APressCanWaitUntilItsKeysAreUp(t *testing.T) {
 	desktop := &fakeDesktop{}
 	askDesktop(t, desktop, func(shortcuts *desktopShortcuts, _ *heardLines) {
