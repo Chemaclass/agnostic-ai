@@ -151,7 +151,7 @@ func TestTagFromReleaseLocation(t *testing.T) {
 // network. Say why instead.
 func TestStandalonePlatformError_WindowsInstallerGuidance(t *testing.T) {
 	err := StandalonePlatformError("windows")
-	if err == nil || !strings.Contains(err.Error(), "irm "+windowsInstallerURL+" | iex") {
+	if err == nil || !strings.Contains(err.Error(), "irm "+WindowsInstallerURL+" | iex") {
 		t.Errorf("Windows guidance = %v, want runnable installer command", err)
 	}
 }

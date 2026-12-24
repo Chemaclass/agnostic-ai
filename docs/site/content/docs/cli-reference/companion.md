@@ -89,6 +89,7 @@ In either menu, choose **App > Updates > Check for updates**. Automatic checks r
 |---|---|
 | macOS disk image | Choose **Update to vX.Y.Z**, then **Update and restart**. This updates the app and its bundled CLI together. |
 | Terminal | Run [`agnostic-ai upgrade`](@/docs/cli-reference/upgrades.md), or use **Update and restart** when offered. |
+| Windows install script | Choose **Copy command** and run it in PowerShell. It installs the new CLI and then the companion. |
 | CLI updated directly through Homebrew or npm | Run `agnostic-ai companion install` with the updated CLI to match versions. |
 
 If the menu offers a manual update, use **Release page** or **Copy command** where available. If npm is missing from the app's `PATH`, run the copied command in a terminal where npm works. If the app cannot verify the npm installation, update through your package manager, then run `agnostic-ai companion install`.

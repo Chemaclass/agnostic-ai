@@ -110,6 +110,18 @@ func TestCompanionUpdateStatus_OneClickFollowsWhatUpgradeCanRun(t *testing.T) {
 	}
 }
 
+func TestCompanionUpdateStatus_NamesTheInstallerForAWindowsBinary(t *testing.T) {
+	info := upgradeInfo{Method: installBinary, Version: "0.96.0", Latest: "0.97.0", Path: `C:\owner's tools\agnostic-ai.exe`}
+	want := ""
+	if runtime.GOOS == "windows" {
+		want = `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Chemaclass/agnostic-ai/main/scripts/install.ps1))) -InstallDir 'C:\owner''s tools'; & 'C:\owner''s tools\agnostic-ai.exe' companion install`
+	}
+	status, err := companionUpdateStatusOf(info, companionImage{})
+	if err != nil || status.Command != want {
+		t.Errorf("status = %+v, %v; want command %q", status, err, want)
+	}
+}
+
 func TestCompanionUpdateStatus_SaysWhetherTheLatestReleaseHasADiskImage(t *testing.T) {
 	status, err := companionUpdateStatusOf(upgradeInfo{Method: installHomebrew, Version: "0.96.0", Latest: "0.97.0"}, companionImage{Listed: true})
 	if err != nil || !status.Image {

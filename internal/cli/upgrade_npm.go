@@ -15,7 +15,7 @@ import (
 
 const npmUpgradeGuidance = "Could not verify a global npm prefix for this CLI. Update it with the package manager that installed it."
 
-var npmPowerShellQuotes = strings.NewReplacer(
+var powerShellQuotes = strings.NewReplacer(
 	"'", "''",
 	"\U00002018", "\U00002018\U00002018",
 	"\U00002019", "\U00002019\U00002019",
@@ -23,9 +23,11 @@ var npmPowerShellQuotes = strings.NewReplacer(
 	"\U0000201b", "\U0000201b\U0000201b",
 )
 
+func powerShellWord(s string) string { return "'" + powerShellQuotes.Replace(s) + "'" }
+
 func npmUpgradeStatusCommand(path string) string {
 	if runtime.GOOS == "windows" {
-		return "& '" + npmPowerShellQuotes.Replace(path) + "' upgrade"
+		return "& " + powerShellWord(path) + " upgrade"
 	}
 	return shellquote.POSIX(path) + " upgrade"
 }

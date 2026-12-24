@@ -84,6 +84,26 @@ jobs:
         shell: powershell
         run: .\scripts\install.ps1 -InstallDir "$env:RUNNER_TEMP\agnostic-ai"
 
+      # The companion's server and an open dashboard run this file, and
+      # Windows does not replace the file of a running program.
+      - name: Installs while the command runs, and cleans up afterwards
+        shell: powershell
+        run: |
+          # Where a path is not literal, PowerShell reads the brackets as a pattern.
+          $dir = "$env:RUNNER_TEMP\agnostic-ai [1]"
+          .\scripts\install.ps1 -InstallDir $dir
+          $server = [Diagnostics.Process]::Start("$dir\agnostic-ai.exe", 'serve --scope user --api-only --no-installed --addr 127.0.0.1:0')
+          Start-Sleep -Seconds 5
+          .\scripts\install.ps1 -InstallDir $dir
+          if ($server.HasExited) { throw 'the server ended before the install did' }
+          if (-not (Get-ChildItem -LiteralPath $dir -Filter '*.replaced-*')) { throw 'the running file was not moved aside' }
+          & "$dir\agnostic-ai.exe" --version
+          Stop-Process -InputObject $server
+          $server.WaitForExit()
+          .\scripts\install.ps1 -InstallDir $dir
+          $left = @(Get-ChildItem -LiteralPath $dir | Where-Object { $_.Name -ne 'agnostic-ai.exe' })
+          if ($left) { throw "left behind: $($left.Name -join ', ')" }
+
   npm:
     name: npm wrapper (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

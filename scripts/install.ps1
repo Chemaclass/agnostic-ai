@@ -206,6 +206,24 @@ function Test-Attestation($archive, $tag, $pinned) {
     Write-Step 'build provenance verified'
 }
 
+# Windows does not replace the file of a running program, such as the
+# companion's server or an open dashboard, but it lets the file be renamed.
+# The program goes on with it until it ends.
+function Install-Binary($source, $target) {
+    $old = "$target.replaced-$([guid]::NewGuid().ToString('N'))"
+    $installed = $false
+    if (Test-Path -LiteralPath $target) { Move-Item -LiteralPath $target -Destination $old }
+    try {
+        Copy-Item -LiteralPath $source -Destination $target
+        $installed = $true
+    } finally {
+        if (-not $installed -and (Test-Path -LiteralPath $old)) { Move-Item -LiteralPath $old -Destination $target -Force }
+    }
+    # A file that still runs stays until a later install.
+    Get-ChildItem -LiteralPath (Split-Path -Parent $target) -Filter "$(Split-Path -Leaf $target).replaced-*" |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+}
+
 function Add-ToUserPath($directory) {
     $current = [Environment]::GetEnvironmentVariable('Path', 'User')
     $entries = @()
@@ -238,7 +256,7 @@ try {
 
     Expand-Archive -Path $archive -DestinationPath $workDir -Force
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
-    Copy-Item -Path (Join-Path $workDir $binary) -Destination (Join-Path $InstallDir $binary) -Force
+    Install-Binary (Join-Path $workDir $binary) (Join-Path $InstallDir $binary)
 } finally {
     Remove-Item -Path $workDir -Recurse -Force -ErrorAction SilentlyContinue
 }
@@ -247,3 +265,7 @@ Add-ToUserPath $InstallDir
 
 Write-Step "installed: $(Join-Path $InstallDir $binary)"
 & (Join-Path $InstallDir $binary) --version
+
+if (Test-Path -LiteralPath (Join-Path $env:APPDATA 'agnostic-ai\companion\agnostic-companion.exe')) {
+    Write-Step 'update the companion to this release: agnostic-ai companion install'
+}

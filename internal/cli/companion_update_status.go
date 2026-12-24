@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"time"
 
@@ -46,18 +47,29 @@ func companionUpdateStatusOf(info upgradeInfo, image companionImage) (companionU
 	}
 	oneClick := info.Method != installUnknown && (info.Method != installBinary || companionapp.StandalonePlatformError(runtime.GOOS) == nil)
 	command := info.Command
-	if info.Method == installNPM {
+	switch {
+	case info.Method == installNPM:
 		oneClick = info.NPMPrefix != ""
 		command = ""
 		if oneClick {
 			command = npmUpgradeStatusCommand(info.Path)
 		}
+	case info.Method == installBinary && runtime.GOOS == "windows":
+		command = windowsInstallerCommand(info.Path)
 	}
 	status := companionUpdateStatus{Installed: info.Version, Latest: latest, Method: info.Method.String(), Command: command, OneClick: oneClick, ConfirmsRelease: true, Image: image.Listed}
 	if image.Err != nil {
 		status.ImageError = image.Err.Error()
 	}
 	return status, nil
+}
+
+// windowsInstallerCommand updates the command at path, then the companion.
+// It names the folder: without it the installer would put a second copy in
+// its default one.
+func windowsInstallerCommand(path string) string {
+	return "& ([scriptblock]::Create((irm " + companionapp.WindowsInstallerURL + "))) -InstallDir " + powerShellWord(filepath.Dir(path)) +
+		"; & " + powerShellWord(path) + " companion install"
 }
 
 func writeCompanionUpdateStatus(out io.Writer, info upgradeInfo, image companionImage) error {
@@ -136,11 +148,11 @@ failed, it names the release the last successful check found instead.`,
 				return err
 			}
 			guidance := "Upgrade with: agnostic-ai upgrade"
-			if info.Method == installNPM {
+			switch {
+			case info.Method == installNPM && status.Command == "":
 				guidance = npmUpgradeGuidance
-				if status.Command != "" {
-					guidance = "Upgrade with: " + status.Command
-				}
+			case info.Method == installNPM, info.Method == installBinary && status.Command != "":
+				guidance = "Upgrade with: " + status.Command
 			}
 			// A dev or pre-release build keeps the guidance: nothing says it is current.
 			// So does an npm install that could not be verified: that failure must show.

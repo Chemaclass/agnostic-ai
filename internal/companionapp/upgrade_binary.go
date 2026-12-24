@@ -23,12 +23,12 @@ const (
 	maxReleaseArchive   = 64 << 20
 	maxReleaseBinary    = 128 << 20
 	maxChecksumsFile    = 1 << 20
-	windowsInstallerURL = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/scripts/install.ps1"
+	WindowsInstallerURL = "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName + "/main/scripts/install.ps1"
 )
 
 func StandalonePlatformError(goos string) error {
 	if goos == "windows" {
-		return fmt.Errorf("standalone binary updates on Windows require the installer: irm %s | iex", windowsInstallerURL)
+		return fmt.Errorf("standalone binary updates on Windows require the installer: irm %s | iex", WindowsInstallerURL)
 	}
 	if goos != "darwin" && goos != "linux" {
 		return fmt.Errorf("standalone binary updates are unsupported on %s", goos)

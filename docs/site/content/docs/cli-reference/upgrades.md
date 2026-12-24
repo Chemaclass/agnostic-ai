@@ -109,7 +109,7 @@ The config needs one root setting per line and a single-line `requires`. Before 
 | `*\Microsoft\WinGet\*` | `winget upgrade Chemaclass.agnostic-ai` |
 | Verified global npm package | `npm install -g --prefix "<prefix>" agnostic-ai@latest`, using the prefix that contains the running CLI |
 | Standalone binary on macOS or Linux | `upgrade` downloads the release, checks its checksum and its [build provenance](@/docs/verify-a-release.md#build-provenance), and replaces the binary. |
-| Standalone binary on Windows | Use the [PowerShell install script](@/docs/installation.md). Windows cannot replace a running program. |
+| Standalone binary on Windows | Run the [PowerShell install script](@/docs/installation.md) again, with the same `-InstallDir` if you chose a folder. It also works while a companion or a dashboard is open. They keep the old version until they restart. |
 {% </details> %}
 
 {% <details summary="PATH copies and companion upgrades"> %}

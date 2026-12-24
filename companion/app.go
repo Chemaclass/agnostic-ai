@@ -278,14 +278,17 @@ func cliRelease(ctx context.Context, command, current string, refresh, app bool)
 	}
 	_, stable := stableReleaseVersion(status.Installed)
 	next.Manual = !stable || !status.OneClick || !status.ConfirmsRelease || !terminalOneClick
-	if status.Method == "npm" && status.Command != legacyNPMCommand {
+	switch {
+	case status.Method == "npm" && status.Command != legacyNPMCommand:
 		next.Command = status.Command
 		next.Manual = next.Manual || next.Command == ""
-		if next.Command != "" && runtime.GOOS == "windows" {
-			next.CommandShell = "PowerShell"
-		}
-	} else if next.Manual {
+	case status.Method == "binary" && status.Command != "":
+		next.Command = status.Command
+	case next.Manual:
 		next.Command = upgradeCommand
+	}
+	if next.Command != "" && next.Command != upgradeCommand && runtime.GOOS == "windows" {
+		next.CommandShell = "PowerShell"
 	}
 	return next, nil
 }
