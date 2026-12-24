@@ -15,7 +15,7 @@ Later that day the companion moved to XWayland on both Wayland desktops ([#5481]
 | The circle is round with a see-through background, and one click opens the list | Pass | Pass |
 | The list opens beside the circle, and a hidden circle comes back where it was | Pass, also at 200% scaling and on a second monitor | Pass, also at 150% and 200%, and at 125% on Plasma |
 | The circle stays over a maximized window, and the app in front keeps the keyboard at start and after **Hide** | Pass | Pass |
-| A dragged circle is in its place after a restart | Pass | Pass on Plasma |
+| A dragged circle is in its place after a restart | Pass | Pass |
 | Text copied in a terminal shows in the list with `Ctrl+Alt+V` | Pass on Plasma | Pass |
 | Text copied in the list pastes into a terminal | Not run | Pass |
 | The monitor with the circle is unplugged | Pass: the circle is on the remaining one | Pass |

@@ -31,7 +31,6 @@ import (
 func listScreens(*application.App) []*application.Screen {
 	return application.InvokeSyncWithResult(func() []*application.Screen {
 		zoom := float64(C.pageZoom())
-		points := func(length C.int) int { return int(float64(length) / zoom) }
 		monitors := C.gdk_display_get_monitors(C.gdk_display_get_default())
 		screens := make([]*application.Screen, C.g_list_model_get_n_items(monitors))
 		for i := range screens {
@@ -41,7 +40,7 @@ func listScreens(*application.App) []*application.Screen {
 			C.g_object_unref(monitor)
 			screens[i] = &application.Screen{
 				IsPrimary: i == 0,
-				WorkArea:  application.Rect{X: points(area.x), Y: points(area.y), Width: points(area.width), Height: points(area.height)},
+				WorkArea:  inPagePoints(application.Rect{X: int(area.x), Y: int(area.y), Width: int(area.width), Height: int(area.height)}, zoom),
 			}
 		}
 		return screens
@@ -69,7 +68,24 @@ func inPoints(window application.Window) application.Window {
 	}}
 }
 
+func inPagePoints(area application.Rect, zoom float64) application.Rect {
+	points := func(length int) int { return int(float64(length) / zoom) }
+	return application.Rect{X: points(area.X), Y: points(area.Y), Width: points(area.Width), Height: points(area.Height)}
+}
+
 func scaled(length int, by float64) int { return int(math.Round(float64(length) * by)) }
+
+// GetScreen is the window's screen, counted as listScreens counts it.
+func (w pointsWindow) GetScreen() (*application.Screen, error) {
+	screen, err := w.Window.GetScreen()
+	if err != nil || screen == nil {
+		return screen, err
+	}
+	_, zoom := w.scale()
+	counted := *screen
+	counted.WorkArea = inPagePoints(screen.WorkArea, zoom)
+	return &counted, nil
+}
 
 func (w pointsWindow) Position() (x, y int) {
 	x, y = w.Window.Position()

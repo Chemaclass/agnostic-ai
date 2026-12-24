@@ -32,9 +32,9 @@ static GdkSurface *aboutToShow(GtkWidget *window, gboolean wantsKeys) {
 #endif
 
 #ifdef GDK_WINDOWING_X11
-// keepHeight holds list at its full height where every screen has room. Plasma
-// on Wayland reports the free area at half its size on a 200% screen, and GTK
-// cuts a window without a minimum down to that.
+// keepHeight holds list at its full height, or at most of the lowest screen's.
+// Plasma on Wayland reports the free area at half its size on a 200% screen, and
+// GTK cuts a window without a minimum down to that.
 static void keepHeight(GtkWidget *list) {
 	int height;
 	gtk_window_get_default_size(GTK_WINDOW(list), NULL, &height);
@@ -44,9 +44,7 @@ static void keepHeight(GtkWidget *list) {
 		GdkRectangle area;
 		gdk_monitor_get_geometry(monitor, &area);
 		g_object_unref(monitor);
-		if (area.height < height) {
-			height = -1;
-		}
+		height = MIN(height, area.height * 9 / 10);
 	}
 	gtk_widget_set_size_request(list, -1, height);
 }
