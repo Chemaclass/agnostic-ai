@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -44,6 +45,13 @@ func TestTypeInTabLines_TerminalSetsTheClipboardOnlyOnceTheTabIsInFront(t *testi
 	}
 	if activate := strings.Index(lines, "activate"); !strings.Contains(lines[activate:strings.Index(lines, "if frontmost")], "delay 0.3") {
 		t.Errorf("Terminal's script must wait for the send keys to be let go before it pastes:\n%s", lines)
+	}
+}
+
+func TestTypeInTabLines_TerminalAsksForSystemEventsWithAHarmlessEvent(t *testing.T) {
+	want := []string{"try", `tell application "System Events" to count processes`, "on error number -1743", `return "refused"`, "end try"}
+	if first := typeInTabLines["Terminal"][:len(want)]; !slices.Equal(first, want) {
+		t.Errorf("Terminal's script starts with %q; want %q: macOS delivers the first event after a late answer, when the script and its checks are gone", first, want)
 	}
 }
 
