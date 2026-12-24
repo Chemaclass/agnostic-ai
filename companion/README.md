@@ -289,8 +289,10 @@ and **Quit** while permission and mailbox settings load.
   setting. On macOS the app shows under System Settings > General > Login Items,
   in Open at Login, with its name and icon. Elsewhere it points at the
   companion where it is now, so turn it off and on again after you move the
-  file. On Windows it also follows the switch under Settings > Apps > Startup. A change made in System Settings shows in the right-click menu once
-  the ⋯ menu was opened or another setting changed.
+  file. On Windows it also follows the switch under Settings > Apps > Startup,
+  and on Linux the one in the desktop's own startup settings. A change made in
+  System Settings shows in the right-click menu once the ⋯ menu was opened or
+  another setting changed.
 - Click the shield beside Home to choose **Supervised**, **Auto-accept edits**, **Auto-review** or **Auto-approve**. Hover or focus a choice for details. Confirm before enabling automatic answers. [Check which edits qualify](https://agnostic-ai.org/docs/approvals/#modes).
 - **Ask me before an agent sends a message** holds each mailbox message an
   agent sends until you approve it. It is on by default, and only the list's
