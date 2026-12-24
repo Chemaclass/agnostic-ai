@@ -48,6 +48,15 @@ type fakeWindow struct {
 	// dropsHiddenMoves ignores a move while the window is off the screen,
 	// as an X11 window does before the system first shows it.
 	dropsHiddenMoves bool
+	// managedAt, when set, is where a window manager puts the window once
+	// it gets to it, unless a move followed the showing.
+	managedAt *point
+	// movedShown is true once the window was moved after it last showed.
+	movedShown bool
+	// reports, when set, is the place the window reports while its window
+	// manager is still moving it.
+	reports *point
+	onTop   bool
 }
 
 func newFakeWindow() *fakeWindow {
@@ -67,6 +76,7 @@ func (w *fakeWindow) Show() application.Window {
 	defer w.mu.Unlock()
 	w.shows++
 	w.visible = true
+	w.movedShown = false
 	if w.onShow != nil {
 		w.onShow(point{X: w.x, Y: w.y})
 	}
@@ -74,6 +84,11 @@ func (w *fakeWindow) Show() application.Window {
 		w.x, w.y = w.showsAt.X, w.showsAt.Y
 		w.reportedMoves++
 	}
+	return w
+}
+
+func (w *fakeWindow) SetAlwaysOnTop(on bool) application.Window {
+	w.onTop = on
 	return w
 }
 
@@ -98,6 +113,9 @@ func (w *fakeWindow) IsFocused() bool {
 func (w *fakeWindow) Position() (int, int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.reports != nil {
+		return w.reports.X, w.reports.Y
+	}
 	return w.x, w.y
 }
 
@@ -125,8 +143,19 @@ func (w *fakeWindow) SetPosition(x, y int) {
 	if w.dropsHiddenMoves && !w.visible {
 		return
 	}
+	w.movedShown = w.visible
 	w.x, w.y = x, y
 }
+
+// manage is the window manager getting to a window that showed.
+func (w *fakeWindow) manage() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.movedShown {
+		w.x, w.y = w.managedAt.X, w.managedAt.Y
+	}
+}
+
 func (w *fakeWindow) OnWindowEvent(kind events.WindowEventType, listen func(*application.WindowEvent)) func() {
 	if kind == events.Common.WindowDidMove {
 		w.moveListeners = append(w.moveListeners, listen)
@@ -152,6 +181,7 @@ func (w *fakeWindow) GetScreen() (*application.Screen, error) {
 // records what the pages are told.
 func placedShell(t *testing.T) (*shell, *[]appearance) {
 	t.Helper()
+	windowsSettleLate(t, false)
 	s := shellWith(t, &fakeShortcuts{})
 	s.server = newServer()
 	s.inbox = newInbox(s.server, "", func() {})
@@ -172,6 +202,15 @@ func placedShell(t *testing.T) (*shell, *[]appearance) {
 		told = append(told, looks)
 	}
 	return s, &told
+}
+
+// windowsSettleLate makes the test run as on a system whose window manager
+// places a window after it shows, or as on one that keeps its place.
+func windowsSettleLate(t *testing.T, late bool) {
+	t.Helper()
+	before := settlesLate
+	settlesLate = late
+	t.Cleanup(func() { settlesLate = before })
 }
 
 // listWaiting is a list where the conversations named by ids wait for the person.
@@ -261,6 +300,39 @@ func TestShowingAgain_UndoesASystemThatMovedTheCircle(t *testing.T) {
 	}
 }
 
+func TestShowingAgain_KeepsTheCircleFromAWindowManagerThatPlacesItLater(t *testing.T) {
+	s, _ := placedShell(t)
+	windowsSettleLate(t, true)
+	bubble := s.bubble.(*fakeWindow)
+	bubble.x, bubble.y = 300, 200
+	bubble.managedAt = &point{X: 594, Y: 370}
+
+	s.setPresence(hidden)
+	s.comeBack()
+	bubble.manage()
+
+	if bubble.x != 300 || bubble.y != 200 {
+		t.Errorf("circle at %d,%d; want back at 300,200", bubble.x, bubble.y)
+	}
+}
+
+func TestShowingAgain_KeepsThePlaceOfACircleHiddenBeforeItArrived(t *testing.T) {
+	s, _ := placedShell(t)
+	windowsSettleLate(t, true)
+	bubble := s.bubble.(*fakeWindow)
+	bubble.x, bubble.y = 300, 200
+	s.setPresence(hidden)
+	s.comeBack()
+	bubble.x, bubble.y = 0, 0
+
+	s.setPresence(hidden)
+	s.comeBack()
+
+	if bubble.x != 300 || bubble.y != 200 {
+		t.Errorf("circle at %d,%d; want back at 300,200", bubble.x, bubble.y)
+	}
+}
+
 func TestPresence_IsNeverSaved(t *testing.T) {
 	for _, p := range []presence{hidden, fadedBack} {
 		t.Run(string(p), func(t *testing.T) {
@@ -314,6 +386,34 @@ func TestHidden_ANewWaitingConversationBringsTheCircleBackFadedWithoutTheList(t 
 	}
 	if last := (*told)[len(*told)-1]; last.Presence != fadedBack {
 		t.Errorf("the pages were last told %+v; want faded", last)
+	}
+}
+
+func TestHidden_ACircleThatComesBackLeavesTheKeysWhereItCan(t *testing.T) {
+	for name, can := range map[string]bool{"X11": true, "Wayland": false} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := placedShell(t)
+			bubble := s.bubble.(*fakeWindow)
+			quietly := 0
+			s.showQuietly = func() bool {
+				if can {
+					quietly++
+					bubble.visible = true
+				}
+				return can
+			}
+			s.listRead(listWaiting(0))
+			s.setPresence(hidden)
+
+			s.listRead(listWaiting(1, "new"))
+
+			if !bubble.IsVisible() || (quietly == 1) != can || (bubble.shows == 0) != can {
+				t.Errorf("circle visible %v, shown %d times quietly and %d times as any window", bubble.IsVisible(), quietly, bubble.shows)
+			}
+			if can && !bubble.onTop {
+				t.Error("the circle no longer stays on top")
+			}
+		})
 	}
 }
 
@@ -556,6 +656,42 @@ func TestShortcut_KeepsTheListOpenThoughTheReturningCircleReportsMoves(t *testin
 	}
 }
 
+func TestShortcut_OpensTheListBesideAReturningCircleStillOnItsWay(t *testing.T) {
+	for name, tc := range map[string]struct{ circle, list point }{
+		"on the first screen":  {circle: point{X: 200, Y: 100}, list: point{X: 296, Y: 100}},
+		"on the second screen": {circle: point{X: 1640, Y: 100}, list: point{X: 1736, Y: 100}},
+		"on an unplugged one":  {circle: point{X: 9000, Y: 9000}, list: point{X: 888, Y: 252}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := placedShell(t)
+			windowsSettleLate(t, true)
+			bubble := s.bubble.(*fakeWindow)
+			bubble.SetPosition(tc.circle.X, tc.circle.Y)
+			s.setPresence(hidden)
+			bubble.reports = &point{}
+
+			s.togglePanel()
+
+			if x, y := s.panel.Position(); x != tc.list.X || y != tc.list.Y {
+				t.Errorf("list at (%d, %d), want %v beside the circle", x, y, tc.list)
+			}
+		})
+	}
+}
+
+func TestPutShownBubble_BringsAListThatOpenedBeforeTheCircle(t *testing.T) {
+	s, _ := placedShell(t)
+	windowsSettleLate(t, true)
+	s.bubble.(*fakeWindow).reports = &point{}
+	s.togglePanel()
+
+	s.putShownBubble(point{X: 200, Y: 100})
+
+	if x, y := s.panel.Position(); x != 296 || y != 100 {
+		t.Errorf("list at (%d, %d), want (296, 100) beside the circle", x, y)
+	}
+}
+
 func TestBubbleMoved_KeepsAnOpenListBesideTheCircle(t *testing.T) {
 	s, _ := placedShell(t)
 	s.togglePanel()
@@ -582,6 +718,21 @@ func TestTogglePanel_OpensTheListBesideTheCircleWhereAHiddenWindowCannotMove(t *
 	s.bubble.SetPosition(200, 100)
 
 	s.togglePanel()
+
+	if x, y := panel.Position(); x != 296 || y != 100 {
+		t.Errorf("list at (%d, %d), want (296, 100) beside the circle", x, y)
+	}
+}
+
+func TestTogglePanel_KeepsTheListFromAWindowManagerThatPlacesItLater(t *testing.T) {
+	s, _ := placedShell(t)
+	windowsSettleLate(t, true)
+	panel := s.panel.(*fakeWindow)
+	panel.managedAt = &point{X: 424, Y: 104}
+	s.bubble.SetPosition(200, 100)
+
+	s.togglePanel()
+	panel.manage()
 
 	if x, y := panel.Position(); x != 296 || y != 100 {
 		t.Errorf("list at (%d, %d), want (296, 100) beside the circle", x, y)
@@ -655,6 +806,24 @@ func TestShowRoute_LeavesAHiddenOrFadedCompanionAlone(t *testing.T) {
 	}
 	if s.presenceNow() != hidden || len(*told) != toldBefore {
 		t.Error("showing the list brought a hidden companion back")
+	}
+}
+
+func TestShowPanel_ClaimsTheKeysFirstUnlessItLeavesThem(t *testing.T) {
+	s, _ := placedShell(t)
+	claims, claimsAtShow := 0, 0
+	s.claimKeys = func() { claims++ }
+	s.panel.(*fakeWindow).onShow = func(point) { claimsAtShow = claims }
+
+	s.togglePanel()
+
+	if claimsAtShow != 1 {
+		t.Errorf("the list showed after %d claims of the keys, want 1", claimsAtShow)
+	}
+	s.hidePanel()
+	s.showPanelFocused(eventPanelShown, false)
+	if claims != 1 {
+		t.Error("a list that leaves the keys where they are claimed them")
 	}
 }
 
@@ -966,6 +1135,52 @@ func TestPanelLostFocus_KeepsTheListOnlyWhileUsingTheCompanion(t *testing.T) {
 			if s.hiddenByFocusAt.IsZero() != tc.visible {
 				t.Errorf("focus dismissal recorded at %v, want dismissal %v", s.hiddenByFocusAt, !tc.visible)
 			}
+		})
+	}
+}
+
+func TestPanelLostFocus_WaitsForTheKeysOfAListThatJustOpened(t *testing.T) {
+	for name, late := range map[string]bool{"where they can come later": true, "not where they come at once": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, _ := placedShell(t)
+				windowsSettleLate(t, late)
+				s.togglePanel()
+				panel := s.panel.(*fakeWindow)
+				panel.focused = false
+				time.AfterFunc(keysGuard/2, panel.Focus)
+
+				s.panelLostFocus()
+
+				if panel.IsVisible() != late {
+					t.Errorf("the list is open %v, want %v", panel.IsVisible(), late)
+				}
+			})
+		})
+	}
+}
+
+func TestPanelLostFocus_WaitsForTheKeysWhileTheShortcutIsHeld(t *testing.T) {
+	for name, keysCome := range map[string]bool{"the list gets the keys after": true, "another app gets them": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, _ := placedShell(t)
+				windowsSettleLate(t, true)
+				s.shortcutsHeld.Add(1)
+				s.togglePanel()
+				panel := s.panel.(*fakeWindow)
+				panel.focused = false
+				time.AfterFunc(3*keysGuard, func() { s.shortcutsHeld.Add(-1) })
+				if keysCome {
+					time.AfterFunc(3*keysGuard+keysGuard/2, panel.Focus)
+				}
+
+				s.panelLostFocus()
+
+				if panel.IsVisible() != keysCome {
+					t.Errorf("the list is open %v, want %v", panel.IsVisible(), keysCome)
+				}
+			})
 		})
 	}
 }

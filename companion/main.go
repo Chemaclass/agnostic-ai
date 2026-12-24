@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -121,6 +122,11 @@ const (
 // arrives after; without the guard it would open again.
 const reopenGuard = 250 * time.Millisecond
 
+// keysGuard is how long a list that just opened may wait for the keys. An X11
+// window manager can take them from the circle some milliseconds before it
+// gives them to the list, so neither has them for a moment.
+const keysGuard = 300 * time.Millisecond
+
 // savePause is how long the bubble must rest before its place is saved.
 const savePause = 500 * time.Millisecond
 
@@ -135,6 +141,11 @@ type shell struct {
 
 	settingsPath  string
 	bubblePressed func() bool
+	// claimKeys, when set, lets the list take the keys as it shows.
+	claimKeys func()
+	// showQuietly, when set, shows the circle and leaves the keys with the app
+	// in front. It is false when it cannot.
+	showQuietly func() bool
 
 	// screens lists the displays.
 	screens func() []*application.Screen
@@ -172,6 +183,9 @@ type shell struct {
 	placing sync.Mutex
 	// hiddenAt is where the circle was when it was hidden.
 	hiddenAt point
+	// putAt is where the circle was put when it was shown, at shownAt.
+	putAt   point
+	shownAt time.Time
 	// waitingSeen is what waited in the last list read; known is false
 	// until one was read.
 	waitingSeen      waiting
@@ -198,6 +212,12 @@ type shell struct {
 	sendShortcutProblem string
 	// hiddenByFocusAt is when the panel last hid because it lost focus.
 	hiddenByFocusAt time.Time
+	// openedForKeysAt is when the list last opened to take the keys. It is
+	// guarded by placing.
+	openedForKeysAt time.Time
+	// shortcutsHeld counts the shortcuts held down, where no window gets the
+	// keys before they are up.
+	shortcutsHeld atomic.Int32
 	// panelAsked is whether the panel was last asked to show. A window
 	// asked to hide still reads as visible for a moment.
 	panelAsked bool
@@ -270,16 +290,24 @@ func (s *shell) changePresenceLocked(from, to presence) bool {
 	s.tell(looks)
 	switch {
 	case to == hidden:
-		x, y := s.bubble.Position()
-		s.hiddenAt = point{X: x, Y: y}
+		s.hiddenAt = s.bubblePlace()
 		s.hidePanelLocked()
 		s.bubble.Hide()
 	case was == hidden:
-		s.bubble.Show()
+		s.showBubble()
 		s.placeReturningBubble()
 	}
 	s.refreshNative()
 	return true
+}
+
+// showBubble shows the circle without taking the keys, where the system lets it.
+func (s *shell) showBubble() {
+	if s.showQuietly != nil && s.showQuietly() {
+		s.bubble.SetAlwaysOnTop(true)
+		return
+	}
+	s.bubble.Show()
 }
 
 // placeReturningBubble puts a circle shown again where it was hidden.
@@ -287,15 +315,69 @@ func (s *shell) changePresenceLocked(from, to presence) bool {
 // screen shows any more, such as on a display unplugged meanwhile,
 // gives way to the default one.
 func (s *shell) placeReturningBubble() {
+	place := s.hiddenAt
 	areas := s.workAreas()
 	side := s.bubbleSide()
-	if len(areas) > 0 && !onScreen(rect{X: s.hiddenAt.X, Y: s.hiddenAt.Y, Width: side, Height: side}, areas) {
-		x, y := defaultBubblePosition(areas[0], side)
-		s.bubble.SetPosition(x, y)
-		return
+	if len(areas) > 0 && !onScreen(rect{X: place.X, Y: place.Y, Width: side, Height: side}, areas) {
+		place.X, place.Y = defaultBubblePosition(areas[0], side)
 	}
-	if x, y := s.bubble.Position(); x != s.hiddenAt.X || y != s.hiddenAt.Y {
-		s.bubble.SetPosition(s.hiddenAt.X, s.hiddenAt.Y)
+	s.putShownBubble(place)
+}
+
+// putShownBubble puts a circle that was just shown at place, and an open list
+// beside it.
+func (s *shell) putShownBubble(place point) {
+	s.putAt, s.shownAt = place, time.Now()
+	placeShown(s.bubble, place.X, place.Y)
+	s.keepPanelBeside()
+}
+
+// placingTime is how long a window manager may take to put a shown circle in
+// its place.
+const placingTime = 300 * time.Millisecond
+
+// bubbleSettling is true until a circle that was just shown is in its place.
+// It reports others before, such as (0, 0).
+func (s *shell) bubbleSettling() bool {
+	return settlesLate && time.Since(s.shownAt) < placingTime
+}
+
+// bubblePlace is where the circle is, or where it was just sent.
+func (s *shell) bubblePlace() point {
+	if s.bubbleSettling() {
+		return s.putAt
+	}
+	x, y := s.bubble.Position()
+	return point{X: x, Y: y}
+}
+
+// bubbleOnScreen is the circle's place and the usable part of its screen. It
+// is false when no screen is listed.
+func (s *shell) bubbleOnScreen() (bubble, work rect, ok bool) {
+	bubble = windowRect(s.bubble)
+	if !s.bubbleSettling() {
+		work, ok = s.workArea()
+		return bubble, work, ok
+	}
+	bubble.X, bubble.Y = s.putAt.X, s.putAt.Y
+	for _, area := range s.workAreas() {
+		if onScreen(bubble, []rect{area}) {
+			return bubble, area, true
+		}
+	}
+	return bubble, rect{}, false
+}
+
+// settlesLate is true where a window manager can place a window, and give it
+// the keys, some time after the companion shows it. Until then the window
+// reports the place it had before.
+var settlesLate = runtime.GOOS == "linux"
+
+// placeShown puts a window that was just shown at x and y. A window manager
+// keeps to a move that follows the showing, not to one that came before.
+func placeShown(window application.Window, x, y int) {
+	if atX, atY := window.Position(); settlesLate || atX != x || atY != y {
+		window.SetPosition(x, y)
 	}
 }
 
@@ -505,19 +587,24 @@ func (s *shell) showPanelFocused(event string, focus bool) {
 
 func (s *shell) showPanelOpening(event string, focus bool, opening panelOpening) {
 	nearest := corner("")
-	work, placed := s.workArea()
+	bubble, work, placed := s.bubbleOnScreen()
 	var x, y int
 	if placed {
-		x, y, nearest = placePanel(windowRect(s.bubble), work, panelWidth, panelHeight)
+		x, y, nearest = placePanel(bubble, work, panelWidth, panelHeight)
 		s.panel.SetPosition(x, y)
 	}
 	s.mu.Lock()
 	s.panelAsked = true
 	s.mu.Unlock()
+	if focus {
+		s.openedForKeysAt = time.Now()
+		if s.claimKeys != nil {
+			s.claimKeys()
+		}
+	}
 	s.panel.Show()
-	// On X11 a window the system has not shown yet ignores a move.
-	if px, py := s.panel.Position(); placed && (px != x || py != y) {
-		s.panel.SetPosition(x, y)
+	if placed {
+		placeShown(s.panel, x, y)
 	}
 	if focus {
 		s.panel.Focus()
@@ -687,8 +774,7 @@ func (s *shell) keepPanelBeside() {
 	if !s.panel.IsVisible() {
 		return
 	}
-	if work, ok := s.workArea(); ok {
-		bubble := windowRect(s.bubble)
+	if bubble, work, ok := s.bubbleOnScreen(); ok {
 		x, y, _ := placePanelOn(s.panelHalves(bubble, work), bubble, work, panelWidth, panelHeight)
 		s.panel.SetPosition(x, y)
 	}
@@ -759,10 +845,31 @@ func (s *shell) panelLostFocus() {
 		s.panel.Focus()
 		return
 	}
+	if s.keysReachPanel() {
+		return
+	}
 	s.hidePanelLocked()
 	s.mu.Lock()
 	s.hiddenByFocusAt = time.Now()
 	s.mu.Unlock()
+}
+
+// keysReachPanel waits for the keys of a list that just opened, and tells
+// whether they came.
+func (s *shell) keysReachPanel() bool {
+	if !settlesLate {
+		return false
+	}
+	for due := s.openedForKeysAt; time.Since(due) < keysGuard; {
+		if s.panel.IsFocused() {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+		if s.shortcutsHeld.Load() > 0 {
+			due = time.Now()
+		}
+	}
+	return false
 }
 
 // hidePanel hides the list because the page or the person asked.
@@ -915,7 +1022,7 @@ func (s *shell) createWindows(saved settings) {
 	if err := s.bubbleMenu(); err != nil {
 		log.Fatal(err)
 	}
-	s.bubble = s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
+	s.bubble = inPoints(s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
 		Name:   "bubble",
 		Title:  appName,
 		Width:  saved.bubbleSide(),
@@ -923,9 +1030,9 @@ func (s *shell) createWindows(saved settings) {
 		Hidden: bubbleStartsHidden,
 		// The bubble is index.html: Wails serves pages only from a folder that has one.
 		URL: "/",
-	}))
+	})))
 	s.prepareStartupBubble(saved.Bubble)
-	s.panel = s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
+	s.panel = inPoints(s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
 		Name:   "panel",
 		Title:  appName + " conversations",
 		Width:  panelWidth,
@@ -933,9 +1040,11 @@ func (s *shell) createWindows(saved settings) {
 		URL:    s.appCommands.panelPage(),
 		Hidden: true,
 		// The page handles Escape: it first closes its menu or a rename.
-	}))
+	})))
 
 	s.bubblePressed = func() bool { return mousePressedOver(s.bubble.NativeWindow()) }
+	s.claimKeys = func() { claimKeys(s.panel.NativeWindow()) }
+	s.showQuietly = func() bool { return showQuietly(s.bubble.NativeWindow()) }
 
 	s.bubble.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
 	s.panel.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
@@ -980,6 +1089,7 @@ func main() {
 	}
 
 	takeFirstClick()
+	preferX11()
 	s := &shell{settingsPath: path, settings: saved, server: newServer(), sayAloud: sayAloud}
 	s.inbox = newInbox(s.server, version, func() {
 		s.app.Event.Emit(eventInbox, s.inbox.version())
@@ -1016,7 +1126,7 @@ func main() {
 			ActivationPolicy: application.ActivationPolicyAccessory,
 		},
 		// Existing Sway rules match this ID.
-		Linux:   application.LinuxOptions{ApplicationID: "org.wails.agnostic-ai_companion"},
+		Linux:   application.LinuxOptions{ApplicationID: linuxAppID},
 		Windows: application.WindowsOptions{WebviewUserDataPath: webviewDataPath(path)},
 		Assets:  application.AssetOptions{Handler: s.routes(in, pages)},
 		// One companion at a time. Starting it again brings back the one
@@ -1051,8 +1161,8 @@ func main() {
 		s.settings = saved
 	}
 
-	s.screens = s.app.Screen.GetAll
-	s.shortcuts = s.app.GlobalShortcut
+	s.screens = func() []*application.Screen { return listScreens(s.app) }
+	s.shortcuts = s.systemShortcuts()
 	s.login = systemAutostart(s.app.Autostart)
 	s.tellPreferences = func(prefs preferences) {
 		s.app.Event.Emit(eventPreferences, prefs)

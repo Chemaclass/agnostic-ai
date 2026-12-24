@@ -404,7 +404,7 @@ Global Flags:
 
 Use "agnostic-ai companion [command] --help" for more information about a command.
 === agnostic-ai companion install --help ===
-On macOS, downloads the companion this release built, checks it against the release's checksums and build provenance, and installs it in your configuration folder; a download that does not verify stops the install. A release without a built companion, an agnostic-ai built from any commit but a release tag, --source, and other systems build it from the same commit as this agnostic-ai instead. The build needs Go, and on macOS the Xcode Command Line Tools, on Linux a C compiler with the GTK 4, WebKitGTK 6.0 and X11 development packages; it names what is missing. On macOS it installs an app with the agnostic-ai icon, signed on this machine, and replaces a bare program an earlier release installed. `agnostic-ai upgrade` updates an installed companion; run this after external upgrades or to retry a failed update. A companion that runs is stopped for the install and started again after it.
+On macOS, downloads the companion this release built, checks it against the release's checksums and build provenance, and installs it in your configuration folder; a download that does not verify stops the install. A release without a built companion, an agnostic-ai built from any commit but a release tag, --source, and other systems build it from the same commit as this agnostic-ai instead. The build needs Go, and on macOS the Xcode Command Line Tools, on Linux a C compiler with the GTK 4, WebKitGTK 6.0 and X11 development packages; it names what is missing. On macOS it installs an app with the agnostic-ai icon, signed on this machine, and replaces a bare program an earlier release installed. On Linux it adds the companion to your app menu, which a Wayland desktop needs before it lets the companion have shortcuts. `agnostic-ai upgrade` updates an installed companion; run this after external upgrades or to retry a failed update. A companion that runs is stopped for the install and started again after it.
 
 Usage:
   agnostic-ai companion install [flags]
@@ -506,7 +506,7 @@ Global Flags:
   -q, --quiet            Suppress non-error output
   -v, --verbose count    Increase output verbosity
 === agnostic-ai companion uninstall --help ===
-Ends the companion, turns off start at login, and deletes the built program, its place and its shortcut. The read and archive marks stay, because `agnostic-ai serve` uses them too. `agnostic-ai companion install` builds it again.
+Ends the companion, turns off start at login, and deletes the built program, its app menu entry on Linux, its place and its shortcut. The read and archive marks stay, because `agnostic-ai serve` uses them too. `agnostic-ai companion install` builds it again.
 
 Usage:
   agnostic-ai companion uninstall [flags]

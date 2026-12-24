@@ -188,7 +188,7 @@ The [comparison and local proof](experiments/caveman-source-decision.md) record 
 
 **Decision:** Ghostty gets the text through `input text ... to t`. Terminal gets a Cmd+V from System Events, sent only once its tab is selected in the front window. Plain text is pasted only when the clipboard already holds it exactly, so the person's clipboard never changes; only Markdown is put there first. The server types only into a live session that holds its terminal in front, checked right before typing, and removes control characters and bracketed paste markers first.
 
-**Why:** Ghostty's `input text` is a paste: measured on Ghostty 1.4.0, a program that asks for bracketed paste gets every line inside one paste, and the server adds no markers of its own, which would wrap the text twice. Terminal has no such command: `do script` always presses Enter, which would submit the text. A Cmd+V goes to whatever app is in front, so the script checks the front window first and refuses when Terminal did not come forward. It also asks System Events for something harmless before anything else: macOS holds the first event until the person allows it and delivers it even when the script has ended (measured on macOS 27.2.1, [#5440](https://github.com/Chemaclass/agnostic-ai/issues/5440)), so a Cmd+V sent first could paste into another app.
+**Why:** Ghostty's `input text` is a paste: measured on Ghostty 1.4.0, a program that asks for bracketed paste gets every line inside one paste, and the server adds no markers of its own, which would wrap the text twice. Terminal has no such command: `do script` always presses Enter, which would submit the text. A Cmd+V goes to whatever app is in front, so the script checks the front window first and refuses when Terminal did not come forward. It also asks System Events for something harmless before anything else: macOS holds the first event until the person allows it and delivers it even when the script has ended (measured on macOS 27.2.1, [#5440](https://github.com/Chemaclass/agnostic-ai/issues/5440)), so a Cmd+V sent first could paste into another app. Since macOS 27.3 a person allows each app that the companion may control, and macOS drops keys for any other app without an error (measured on 27.3.1, [#5483](https://github.com/Chemaclass/agnostic-ai/issues/5483)). Reading that app's windows needs the same permission and does fail, so the script reads Terminal's windows after the paste, and a refusal means that the text did not arrive. The read comes after the key press because only the key press makes macOS ask.
 
 **Accepted limits:** Pasting into Terminal needs macOS Accessibility access. A program that does not ask for bracketed paste reads each newline as Enter in both apps; Claude Code and Codex ask for it. cursor-agent is never typed into: it was not checked, and it does not say when it waits for an answer. macOS may refuse to bring Terminal forward, and the send then says to paste by hand.
 
@@ -697,3 +697,19 @@ The conversations list shows one figure for the whole list: the share of the pla
 **Accepted limits:** no Codex record names the account (checked on 0.175.0 and 0.179.0, with one login each time), so with two Codex logins on one machine the figure is the share of whichever ran last, and the page says so. A session started two or more days ago that is not listed is not read. A Codex session that last wrote more than a day ago shows nothing even when its window has not reset.
 
 **Revisit when:** a local Codex or Claude Code record carries a reliable account key, which allows one figure per account, or Claude Code writes its limit to a file.
+
+## 040: The companion runs through XWayland on GNOME and Plasma
+
+2026-12-24 · [#5481](https://github.com/Chemaclass/agnostic-ai/issues/5481)
+
+On a Wayland session of GNOME or KDE Plasma, the companion asks GTK for X11 windows first. Without XWayland it starts as a Wayland app, and so it does on every other desktop. `GDK_BACKEND` in the environment wins.
+
+**Why:** a floating circle has to keep its place, stay over other windows and leave the keyboard to the app in front. Wayland gives an app none of the three, and neither desktop offers an extension for it that GTK 4 can use on both. Measured in a virtual machine (GNOME 48.7, Plasma 6.3.6): native, the circle opened in the middle of the screen, went behind other windows and took the keyboard; through XWayland it did none of that.
+
+- The choice is made with `gdk_set_allowed_backends`, not with `GDK_BACKEND`: a variable set by the companion would reach each browser and terminal it opens.
+- Sway 1.10 stays native. It places X11 windows itself too, and at 200% it enlarges them, so the circle was pixelated.
+- Shortcuts still come from the desktop: an X11 app sees no keys while a Wayland app has the keyboard.
+
+**Accepted limits:** after a live change of the display scale the text is blurry until a restart. On GNOME, a shortcut held for longer than 0.3 seconds can cost the first space typed after it.
+
+**Revisit when:** GNOME and Plasma both let a Wayland app place a window and keep it on top, or one of them drops XWayland.
