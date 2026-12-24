@@ -39,7 +39,7 @@ function button(label, action, clicked, className = 'confirm-cancel') {
   const control = element('button', className, label)
   control.type = 'button'
   control.dataset.mailboxControl = action
-  control.addEventListener('click', clicked)
+  control.onclick = clicked
   return control
 }
 
@@ -299,12 +299,12 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
     targetStatus.textContent = draft.typed.note ?? ''
   }
 
-  function markRows() {
+  function markRows(root) {
     const marking = Boolean(dragged) || Boolean(draft && !draft.thread)
     const fromKey = dragged ? dragged.from : draft && keyOf(draft.from)
     const toKey = dragged ? dragged.to : marking && receiverOf().to?.tool ? keyOf(receiverOf().to) : undefined
     const byKey = new Map(rows().map((conversation) => [keyOf(conversation), conversation]))
-    for (const row of shownRows()) {
+    for (const row of shownRows(root)) {
       const key = row.dataset.key
       const conversation = byKey.get(key)
       const end = marking && key === fromKey ? 'From' : marking && key === toKey ? 'To' : ''
@@ -317,7 +317,7 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
       if (!tag) {
         shown?.remove()
       } else if (shown) {
-        shown.textContent = tag
+        if (shown.textContent !== tag) shown.textContent = tag
       } else {
         row.querySelector(':scope > .text')?.prepend(element('span', 'mailbox-tag', tag))
       }
@@ -841,6 +841,7 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
         recipient, recipientTool: waiting?.to.tool, recipientLive: waiting?.recipientLive, setup: waiting?.setup, summary: true,
       })
       const line = element('div', 'mailbox-summary-line')
+      line.dataset.part = thread.id
       const control = button('', 'open', () => {
         if (opened?.pending || claimsFor?.pending || rowDeliveryInFlight || draftBlocksAction()) return
         closeClaims(false)
@@ -867,7 +868,7 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
       line.append(control)
       const delivery = waitingDeliveryOf(thread)
       if (delivery) {
-        const action = actionButton(delivery.how, () => deliverFromRow(conversation, thread.id, delivery, action, control.id), delivery.n)
+        const action = actionButton(delivery.how, (event) => deliverFromRow(conversation, thread.id, delivery, event.currentTarget, control.id), delivery.n)
         action.id = `${control.id}-${delivery.how}-${delivery.n}`
         line.append(action)
       }

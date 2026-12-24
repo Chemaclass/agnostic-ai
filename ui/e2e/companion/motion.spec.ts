@@ -46,7 +46,7 @@ test('both motion controls leave a still, readable working state', async ({ page
   await expect(mark).toBeVisible()
 })
 
-test('redrawing a working row keeps its orbital phase', async ({ page }) => {
+test('a redraw keeps the orbital phase, on a mark that stays and on one drawn again', async ({ page }) => {
   // The page clock time at which the orbit was at zero. It does not move while the orbit runs,
   // so how busy the machine is between two reads cannot change it.
   const origin = async () => page.locator('.work-cage').evaluate((element) => {
@@ -59,10 +59,15 @@ test('redrawing a working row keeps its orbital phase', async ({ page }) => {
   await expect.poll(() => page.locator('.work-cage').evaluate((element) => Number(element.getAnimations()[0].currentTime))).toBeGreaterThan(100)
   const before = await origin()
   const oldCage = await page.locator('.work-cage').elementHandle()
-  // A new arrival replaces every row, so the working row's mark is drawn again.
   await page.request.post('/dev/arrive')
-  await expect.poll(() => oldCage?.evaluate((element) => element.isConnected)).toBe(false)
-  await expect(page.locator('.work-cage')).toHaveCount(1)
+  await expect(page.locator('.row').filter({ hasText: 'Answer the review comments' })).toBeVisible()
+  expect(await oldCage?.evaluate((element) => element.isConnected)).toBe(true)
+  expect(Math.abs(await origin() - before)).toBeLessThan(1)
+
+  // Folding the group takes the mark away, so unfolding it draws a new one.
+  await page.locator('.group-title.is-working').click()
+  await expect(page.locator('.work-cage')).toHaveCount(0)
+  await page.locator('.group-title.is-working').click()
   await expect.poll(() => page.locator('.work-cage').evaluate((element) => Number(element.getAnimations()[0].currentTime))).toBeGreaterThan(100)
   // A restart would move the origin by the whole time between the two draws, at least 100 ms.
   expect(Math.abs(await origin() - before)).toBeLessThan(1)
