@@ -15,3 +15,7 @@
 #### Claude Code
 
 - `import claude` reads the rules in a subdirectory's `.claude/rules` and keeps them limited to that directory (#5499).
+
+#### CodeBuddy
+
+- `sync` treats CodeBuddy as a reader of `.agents/skills`, so agents are no longer written there as skills beside it, and it notes a command CodeBuddy lists twice (#5500).

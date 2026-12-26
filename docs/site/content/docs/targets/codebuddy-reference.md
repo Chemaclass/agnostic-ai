@@ -24,6 +24,14 @@ agnostic-ai lint
 
 Import reads root and scoped instructions, modular rules, agents, skill folders and resources, commands, settings, command and prompt hooks, and root MCP files. Project settings can include line comments, block comments, and trailing commas.
 
+## The shared skills folder
+
+CodeBuddy Code 2.192.0 and later also read `.agents/skills` ([skills](https://www.codebuddy.ai/docs/cli/skills)). Sync still writes CodeBuddy skills to `.codebuddy/skills`, but CodeBuddy sees what other tools put in the shared folder:
+
+- A skill limited to another tool, such as Codex, is visible in CodeBuddy too.
+- A command another tool gets as a skill is listed twice. Sync prints a note.
+- `outputs.<target>.agents: skill` stays off where it would write to `.agents/skills`, since CodeBuddy has subagents.
+
 - Native fields with no portable equivalent stay under `x-codebuddy`.
 - Top-level environment and credential settings stay in the native file.
 - Import rejects nested credentials and literal credentials in inline agent MCP servers. The error names the field, not the value. Use native environment references in supported MCP fields.
