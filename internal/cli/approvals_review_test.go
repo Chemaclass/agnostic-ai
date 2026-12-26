@@ -275,7 +275,14 @@ func TestApprovalsStatus_CodexReviewStaysAskWithTheKeyUnset(t *testing.T) {
 
 	codex := toolStatus(t, a.statusJSON(), "codex")
 
-	if codex.Effective != config.ApprovalsAsk || len(codex.Notes) != 1 || !strings.Contains(codex.Notes[0], `write "auto_review"`) {
+	if codex.Effective != config.ApprovalsAsk || len(codex.Notes) != 1 || !strings.Contains(codex.Notes[0], `write "auto_review"`) ||
+		!strings.Contains(codex.Notes[0], "on only in trusted projects with Codex 0.180.0 or later") {
 		t.Errorf("codex: %+v", codex)
+	}
+
+	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approval_policy = \"never\"\n")
+	codex = toolStatus(t, a.statusJSON(), "codex")
+	if len(codex.Notes) == 0 || !strings.Contains(codex.Notes[0], "is off") {
+		t.Errorf("codex with approval_policy never: %q", codex.Notes)
 	}
 }

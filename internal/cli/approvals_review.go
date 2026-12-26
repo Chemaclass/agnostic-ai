@@ -304,6 +304,8 @@ func (rs reviewerState) notes(tool, mode, homeMode string, getenv func(string) s
 	want := settingsValueText(r.key, r.value)
 	var notes []string
 	switch {
+	case mode == config.ApprovalsReview && !rs.present && r.reviewNeedsKey && !rs.stopped:
+		notes = append(notes, fmt.Sprintf("%s is on only in trusted projects with Codex 0.180.0 or later while %s is unset in %s; run sync --scope user to write %s", r.name, r.key, rs.path, want))
 	case mode == config.ApprovalsReview && !rs.present && (r.defaultOn == "" || r.reviewNeedsKey):
 		notes = append(notes, fmt.Sprintf("%s is off: %s is not set in %s; run sync --scope user to write %s", r.name, r.key, rs.path, want))
 	case mode == config.ApprovalsReview && rs.stopped:
