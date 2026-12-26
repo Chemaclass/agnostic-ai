@@ -68,9 +68,15 @@ func (im Importer) ImportFromCodebuddy(root string, cfg *config.Config) error {
 			return err
 		}
 		// In the shared folder, a skill sync wrote for another tool
-		// already has its spec, with the targets this copy lacks.
+		// already has its spec, with the targets this copy lacks. A fresh
+		// clone has no record of the write, so the spec decides too.
 		skillOpts.SkipSkill = func(path string, data []byte) bool {
-			return header.Has(string(data)) && im.unchangedSinceSync(path, string(data))
+			if !header.Has(string(data)) {
+				return false
+			}
+			dir := im.importSourcePath(root, src.Skills)
+			spec := skillImportPath(dir, filepath.Base(filepath.Dir(path)), im.flatSkillPaths(dir, ""))
+			return projectfs.FileExists(spec) || im.unchangedSinceSync(path, string(data))
 		}
 	}
 	commands := out.CommandsDir

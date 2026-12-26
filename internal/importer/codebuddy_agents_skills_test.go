@@ -79,3 +79,22 @@ func TestImportFromCodebuddy_LeavesASharedSkillSyncWroteForAnotherTool(t *testin
 		t.Errorf("skills/cx = %q, want it untouched", got)
 	}
 }
+
+// A fresh clone has the committed shared skill but no sync state.
+func TestImportFromCodebuddy_KeepsTheSpecOfASharedSkillWithoutSyncState(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	source := "---\nname: cx\ndescription: Codex only.\ntargets: [codex]\n---\n\nbody\n"
+	writeFile(t, filepath.Join(dir, "skills", "cx", "SKILL.md"), source)
+	written := "---\nname: cx\ndescription: Codex only.\n---\n\n" + header.Line(header.FormatMarkdown) + "\n\nbody\n"
+	writeFile(t, filepath.Join(dir, ".agents", "skills", "cx", "SKILL.md"), written)
+
+	if err := newImporterForTest(importTestOutput(io.Discard)).ImportFromCodebuddy(dir, &config.Config{Sources: rootSources()}); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+
+	if got := readFile(t, filepath.Join(dir, "skills", "cx", "SKILL.md")); got != source {
+		t.Errorf("skills/cx = %q, want it untouched", got)
+	}
+}
