@@ -41,9 +41,9 @@ func (im Importer) noteNestedClaudeEntryFile(root string) {
 }
 
 // noteNestedClaudeMainFiles tells the user to delete each nested
-// CLAUDE.md a rule now holds, which `doctor --fix` does. Sync writes that
-// rule to the Claude rules directory, and Claude Code would load both
-// copies.
+// CLAUDE.md or rules file a rule now holds; `doctor --fix` deletes the
+// former. Sync writes that rule to the Claude rules directory, and Claude
+// Code would load both copies.
 func (im Importer) noteNestedClaudeMainFiles(root string, files []importedNestedClaudeFile) {
 	if len(files) == 0 {
 		return
@@ -53,7 +53,11 @@ func (im Importer) noteNestedClaudeMainFiles(root string, files []importedNested
 		return
 	}
 	for _, f := range files {
-		im.output().Summaryf("  ! delete %s with `agnostic-ai doctor --fix`: rule %s holds its text, and after the next sync Claude Code would load it twice\n", f.path, f.rule)
+		how := " with `agnostic-ai doctor --fix`"
+		if f.manual {
+			how = ""
+		}
+		im.output().Summaryf("  ! delete %s%s: rule %s holds its text, and after the next sync Claude Code would load it twice\n", f.path, how, f.rule)
 	}
 }
 

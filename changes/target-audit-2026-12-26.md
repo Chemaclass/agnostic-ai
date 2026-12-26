@@ -11,3 +11,7 @@
 #### Kilo Code
 
 - `sync` writes MCP permission keys with the names Kilo gives the tools, so a `deny` or `ask` for a name with a dot or a space now matches, and an agent allowed one server no longer gets the tools of a server such as `github.ent` beside `github` (#5498).
+
+#### Claude Code
+
+- `import claude` reads the rules in a subdirectory's `.claude/rules` and keeps them limited to that directory (#5499).
