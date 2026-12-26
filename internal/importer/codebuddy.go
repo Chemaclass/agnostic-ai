@@ -20,6 +20,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
+// codebuddySharedSkillsDir is the project skill folder CodeBuddy 2.192.0
+// and later read after their own.
+const codebuddySharedSkillsDir = ".agents/skills"
+
 func (im Importer) ImportFromCodebuddy(root string, cfg *config.Config) error {
 	src := cfg.Sources
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.Settings, src.MCPs); err != nil {
@@ -57,8 +61,17 @@ func (im Importer) ImportFromCodebuddy(root string, cfg *config.Config) error {
 	if skills == "" {
 		skills = filepath.Join(dir, "skills")
 	}
-	if _, err := im.importSkillFoldersWith(root, filepath.Join(root, skills), im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &codebuddyMarkdownFields, TransformSkill: func(data []byte) ([]byte, error) { return im.importCodebuddyMarkdown(data, "", spec.KindSkill) }}); err != nil {
-		return err
+	seenSkills := map[string]bool{}
+	skillOpts := skillFolderImportOpts{SkipNames: seenSkills, Fields: &codebuddyMarkdownFields, TransformSkill: func(data []byte) ([]byte, error) { return im.importCodebuddyMarkdown(data, "", spec.KindSkill) }}
+	for _, folder := range []string{skills, codebuddySharedSkillsDir} {
+		if _, err := im.importSkillFoldersWith(root, filepath.Join(root, folder), im.importSourcePath(root, src.Skills), skillOpts); err != nil {
+			return err
+		}
+		// In the shared folder, a skill sync wrote for another tool
+		// already has its spec, with the targets this copy lacks.
+		skillOpts.SkipSkill = func(path string, data []byte) bool {
+			return header.Has(string(data)) && im.unchangedSinceSync(path, string(data))
+		}
 	}
 	commands := out.CommandsDir
 	if commands == "" {

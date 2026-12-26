@@ -24,6 +24,8 @@ agnostic-ai lint
 
 Import reads root and scoped instructions, modular rules, agents, skill folders and resources, commands, settings, command and prompt hooks, and root MCP files. Project settings can include line comments, block comments, and trailing commas.
 
+Skills come from `.codebuddy/skills`, then `.agents/skills`. A name in both keeps the `.codebuddy/skills` copy. A skill sync wrote from an agent or a command stays with that spec.
+
 ## The shared skills folder
 
 CodeBuddy Code 2.192.0 and later also read `.agents/skills` ([skills](https://www.codebuddy.ai/docs/cli/skills)). Sync still writes CodeBuddy skills to `.codebuddy/skills`, but CodeBuddy sees what other tools put in the shared folder:
