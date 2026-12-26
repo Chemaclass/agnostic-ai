@@ -143,11 +143,9 @@ func translateRule(rule string) (tool, pattern string, ok bool) {
 	// name, so the same syntax works for built-ins, custom tools, and
 	// MCP tools" (docs.opencode.ai/docs/agents), and "MCP server tools are
 	// registered with server name as prefix"
-	// (docs.opencode.ai/docs/mcp-servers). The server name passes through
-	// verbatim, hyphens included: the same page's glob section reads
-	// `"my-mcp*"` matches `my-mcp_search`. Same join kilo makes.
+	// (docs.opencode.ai/docs/mcp-servers).
 	if server, name, isMCP := spec.SplitMCPPermissionRule(rule); isMCP {
-		return server + "_" + name, catchAllPattern, true
+		return mcpKeyPart(server) + "_" + mcpKeyPart(name), catchAllPattern, true
 	}
 	scope, arg, scoped := spec.SplitPermissionRule(rule)
 	if !scoped {
@@ -162,6 +160,26 @@ func translateRule(rule string) (tool, pattern string, ok bool) {
 		return "", "", false
 	}
 	return key, translatePattern(arg), true
+}
+
+// mcpKeyPart spells a server or tool name as it appears in OpenCode's tool
+// name: `value.replace(/[^a-zA-Z0-9_-]/g, "_")`
+// (packages/opencode/src/mcp/catalog.ts, v1.19.6). The regex has no `u`
+// flag, so a character outside the basic plane becomes two `_`. A rule's
+// `*` stays as its wildcard.
+func mcpKeyPart(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r == '_' || r == '-' || r == '*' || 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9':
+			b.WriteRune(r)
+		case r > 0xFFFF:
+			b.WriteString("__")
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
 }
 
 // translatePattern converts a rule argument into OpenCode's glob.

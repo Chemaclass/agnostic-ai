@@ -48,7 +48,7 @@ const agentToolsUntranslatedReason = "tool name(s) outside Kilo Code's own permi
 //	Bash(cmd)         -> bash,     "cmd"
 //	WebFetch(pattern) -> webfetch, pattern
 //	Read/Bash/...     -> read/bash/..., "*"
-//	mcp__srv__tool    -> srv_tool, "*"
+//	mcp__srv__tool    -> srv_tool, "*" (spelled by mcpKeyPart)
 //
 // Claude's `:*` prefix marker becomes Kilo's trailing ` *`: "`git *` |
 // `git`, `git status`, `git log --oneline`, and other `git` commands".
@@ -61,7 +61,7 @@ const agentToolsUntranslatedReason = "tool name(s) outside Kilo Code's own permi
 // would match no URL and the rule would be inert. It drops instead.
 func permissionRule(rule string) (tool, pattern string, ok bool) {
 	if server, name, found := spec.SplitMCPPermissionRule(rule); found {
-		return server + "_" + name, anyPattern, true
+		return mcpKeyPart(server) + "_" + mcpKeyPart(name), anyPattern, true
 	}
 	if scope, arg, found := spec.SplitPermissionRule(rule); found {
 		key, known := emit.CapabilityTool(toolCapabilities, scope, true)
@@ -86,6 +86,14 @@ func permissionRule(rule string) (tool, pattern string, ok bool) {
 	}
 	return "", "", false
 }
+
+// mcpKeyPartUnsafe is what Kilo replaces with `_` in a server or tool name:
+// `value.replace(/[^a-zA-Z0-9_-]/gu, "_")`
+// (packages/opencode/src/kilocode/mcp/tool-id.ts, v7.11.3), less `*`,
+// which a rule keeps as its wildcard.
+var mcpKeyPartUnsafe = regexp.MustCompile(`[^a-zA-Z0-9_*-]`)
+
+func mcpKeyPart(name string) string { return mcpKeyPartUnsafe.ReplaceAllString(name, "_") }
 
 // settingsPermission builds the `permission` map from the portable
 // allow, deny, and ask lists across every settings spec, and reports
@@ -233,7 +241,8 @@ func agentPermission(tools []string, project []flatRule, servers []string) (perm
 		if !whole {
 			continue
 		}
-		for _, other := range servers {
+		for _, name := range servers {
+			other := mcpKeyPart(name)
 			sibling := other + "_" + anyPattern
 			if other != server && strings.HasPrefix(other, server+"_") && allowed[sibling] == nil && !slices.Contains(denied, sibling) {
 				denied = append(denied, sibling)

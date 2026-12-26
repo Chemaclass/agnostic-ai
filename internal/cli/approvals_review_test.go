@@ -247,3 +247,42 @@ func TestApprovalsStatus_OffValueMakesReviewAsk(t *testing.T) {
 		t.Errorf("codex: %+v", codex)
 	}
 }
+
+func TestApprovalsStatus_CodexAutoReviewIsItsDefaultInTrustedProjects(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"ask", "edits", "yolo"} {
+		a := newApprovalsRun(t, "")
+		home := a.home
+		writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  mode: "+mode+"\n")
+		writeFile(t, filepath.Join(home, ".codex", "config.toml"), "model = \"gpt-5.2\"\n")
+
+		codex := toolStatus(t, a.statusJSON(), "codex")
+
+		if !slices.ContainsFunc(codex.Notes, func(note string) bool {
+			return strings.Contains(note, "by default in trusted projects with Codex 0.180.0 or later") &&
+				strings.Contains(note, "approvals_reviewer") && strings.Contains(note, `run sync --scope user to write "user"`)
+		}) {
+			t.Errorf("codex notes under %s: %q", mode, codex.Notes)
+		}
+	}
+}
+
+func TestApprovalsStatus_CodexReviewStaysAskWithTheKeyUnset(t *testing.T) {
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
+	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  mode: review\n")
+
+	codex := toolStatus(t, a.statusJSON(), "codex")
+
+	if codex.Effective != config.ApprovalsAsk || len(codex.Notes) != 1 || !strings.Contains(codex.Notes[0], `write "auto_review"`) ||
+		!strings.Contains(codex.Notes[0], "on only in trusted projects with Codex 0.180.0 or later") {
+		t.Errorf("codex: %+v", codex)
+	}
+
+	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approval_policy = \"never\"\n")
+	codex = toolStatus(t, a.statusJSON(), "codex")
+	if len(codex.Notes) == 0 || !strings.Contains(codex.Notes[0], "is off") {
+		t.Errorf("codex with approval_policy never: %q", codex.Notes)
+	}
+}

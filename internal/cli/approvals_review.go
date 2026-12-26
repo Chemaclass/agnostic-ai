@@ -27,6 +27,12 @@ type nativeReviewer struct {
 	// versionedDefault says only newer releases run the reviewer with the
 	// key unset, so status still names the sync that writes it.
 	versionedDefault bool
+	// reviewNeedsKey says the default covers only some sessions, so
+	// review counts as off until the key is written.
+	reviewNeedsKey bool
+	// askUnderYolo writes askValue under yolo too, so the calls the yolo
+	// hook leaves open reach the user, not the reviewer.
+	askUnderYolo bool
 	// legacyKey is an older key the tool copies into key when key is
 	// unset, so a value there is the user's mode too.
 	legacyKey string
@@ -61,6 +67,8 @@ var nativeReviewers = map[string]nativeReviewer{
 	"codebuddy": {name: "CodeBuddy auto mode", key: "permissions.defaultMode", value: "auto", overrideEnvs: []string{"CODEBUDDY_CONFIG_DIR"},
 		off: &reviewerOff{key: "permissions.disableAutoMode", value: "disable", why: "CodeBuddy starts in default instead"}},
 	"codex": {name: "Codex Auto-review", key: "approvals_reviewer", value: "auto_review",
+		defaultOn: "by default in trusted projects with Codex 0.180.0 or later", askValue: "user",
+		reviewNeedsKey: true, askUnderYolo: true,
 		off: &reviewerOff{key: "approval_policy", value: "never", why: "it reviews only prompts, so use on-request or a granular policy"}},
 	"windsurf": {name: "Devin smart mode", key: "permission_mode", value: "smart", overrideEnvs: []string{"DEVIN_PERMISSION_MODE"},
 		off: &reviewerOff{key: "permission_mode", value: "dangerous", why: "Devin approves every call instead"}},
@@ -105,10 +113,15 @@ func (p *userPlan) loadPlanApprovals() error {
 	return nil
 }
 
+// asksUser reports that mode writes askValue, on a tool that has one.
+func (r nativeReviewer) asksUser(mode string) bool {
+	return mode == config.ApprovalsAsk || mode == config.ApprovalsEdits || mode == config.ApprovalsYolo && r.askUnderYolo
+}
+
 // approvalsReviewSetting adds the native reviewer key to want when the
-// home config sets review for target, or sets ask or edits explicitly for a tool
-// whose own default is auto mode: the key then holds the value that shows
-// prompts. A settings spec that sets the key wins, and a value set
+// home config sets review for target, or sets a mode that asks for a tool
+// whose own default runs the reviewer: the key then holds the value that
+// shows prompts. A settings spec that sets the key wins, and a value set
 // outside agnostic-ai stays unowned: under review a different one with a
 // warning, under ask silently, the same one so removing the mode keeps it.
 func (p *userPlan) approvalsReviewSetting(target, path, format string, want []userSetting, previous map[string]any) ([]userSetting, map[string]any, error) {
@@ -117,7 +130,7 @@ func (p *userPlan) approvalsReviewSetting(target, path, format string, want []us
 	if !ok {
 		return want, previous, nil
 	}
-	asking := mode == config.ApprovalsAsk || mode == config.ApprovalsEdits
+	asking := reviewer.asksUser(mode)
 	set := reviewer.value
 	switch {
 	case mode == config.ApprovalsReview:
@@ -246,6 +259,12 @@ func readReviewerState(tool, userHome, cwd string, state userState, getenv func(
 	return rs, true, nil
 }
 
+// onForReview reports that the reviewer answers in every session review
+// covers.
+func (rs reviewerState) onForReview() bool {
+	return rs.on && (rs.present || !rs.reviewer.reviewNeedsKey)
+}
+
 // offSet reports that the file holds the value that keeps the reviewer
 // from running.
 func (rs reviewerState) offSet(format string) bool {
@@ -285,7 +304,9 @@ func (rs reviewerState) notes(tool, mode, homeMode string, getenv func(string) s
 	want := settingsValueText(r.key, r.value)
 	var notes []string
 	switch {
-	case mode == config.ApprovalsReview && !rs.present && r.defaultOn == "":
+	case mode == config.ApprovalsReview && !rs.present && r.reviewNeedsKey && !rs.stopped:
+		notes = append(notes, fmt.Sprintf("%s is on only in trusted projects with Codex 0.180.0 or later while %s is unset in %s; run sync --scope user to write %s", r.name, r.key, rs.path, want))
+	case mode == config.ApprovalsReview && !rs.present && (r.defaultOn == "" || r.reviewNeedsKey):
 		notes = append(notes, fmt.Sprintf("%s is off: %s is not set in %s; run sync --scope user to write %s", r.name, r.key, rs.path, want))
 	case mode == config.ApprovalsReview && rs.stopped:
 		// The note on the value that turns the reviewer off says why.
@@ -300,7 +321,7 @@ func (rs reviewerState) notes(tool, mode, homeMode string, getenv func(string) s
 	case mode != config.ApprovalsReview && rs.on && !rs.present && rs.noFolder:
 		// The tool has left no trace on this machine, so its default
 		// mode is not worth a note.
-	case mode != config.ApprovalsReview && rs.on && !rs.present && (homeMode == config.ApprovalsAsk || homeMode == config.ApprovalsEdits) && r.askValue != nil:
+	case mode != config.ApprovalsReview && rs.on && !rs.present && r.asksUser(homeMode) && r.askValue != nil:
 		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; run sync --scope user to write %s",
 			r.name, r.defaultOn, r.key, rs.path, settingsValueText(r.key, r.askValue)))
 	case mode != config.ApprovalsReview && rs.on && !rs.present:

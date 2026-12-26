@@ -172,7 +172,7 @@ Each generated skill is `<skills-dir>/<agent>/SKILL.md`, with the agent's `name`
 {% <details summary="Details: references, limits and name clashes"> %}
 - An [agent reference](@/docs/spec-format/shared-features.md#agent-and-skill-references) in skills, agents, and commands becomes that tool's skill phrase. A rule in a shared entry-point file such as `AGENTS.md` keeps the neutral phrase.
 - An agent and a skill with the same name would share a folder, so `validate` fails on them.
-- These four tools write `.agents/skills/`. Codex, Copilot, Gemini, Cline, Cursor, OpenCode, Junie, and Qwen read it too, and several other tools with subagents write there.
+- These four tools write `.agents/skills/`. CodeBuddy, Codex, Copilot, Gemini, Cline, Cursor, OpenCode, Junie, and Qwen read it too, and several other tools with subagents write there.
 - When one of those tools is enabled, sync keeps the agents out of that directory and names the tool. Set `outputs.<target>.skills-dir` to a separate directory to use this option beside them.
 - The key cannot be combined with `rules-file` or, on Warp, `workflows-dir`. Other targets reject the key.
 {% </details> %}

@@ -4,8 +4,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -55,5 +58,25 @@ func TestAgentsAsSkills_GoldenSnapshot(t *testing.T) {
 			}
 			testutil.AssertGoldenTree(t, dir, filepath.Join(packageDir, "testdata", "agents-as-skills", target))
 		})
+	}
+}
+
+// CodeBuddy 2.192.0 reads .agents/skills beside its own skills folder.
+func TestCodeBuddy_ReadsTheSharedSkillsTree(t *testing.T) {
+	cfg := &config.Config{
+		Targets: []string{"zed", "codex", "codebuddy"},
+		Outputs: map[string]config.Output{"zed": {Agents: AgentsAsSkills}},
+	}
+	if ok, conflicts := agentsAsSkills(cfg, "zed"); ok || !slices.Contains(conflicts, "codebuddy") {
+		t.Errorf("agentsAsSkills = %v, %v, want codebuddy to keep the agents out", ok, conflicts)
+	}
+
+	var out strings.Builder
+	notes := emit.NewNotes(&out)
+	noteCommandSkillReaders(notes, cfg, "codex", []spec.Entry{{Kind: spec.KindSkill, Name: "deploy"}})
+	notes.FlushCoverageNotes()
+
+	if want := "codebuddy also reads .agents/skills, so it lists deploy both as its own command"; !strings.Contains(out.String(), want) {
+		t.Errorf("notes = %q, want %q", out.String(), want)
 	}
 }

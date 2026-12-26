@@ -223,7 +223,7 @@ func readApprovalsStatus(env runEnv, routes approvalRouteTable, warn io.Writer) 
 		} else if native {
 			homeMode, _ := homeToolMode(home, tool)
 			status.Notes = append(status.Notes, rs.notes(tool, decision.Mode, homeMode, getenv)...)
-			if status.Effective == config.ApprovalsReview && !rs.on {
+			if status.Effective == config.ApprovalsReview && !rs.onForReview() {
 				status.Effective, status.Route = config.ApprovalsAsk, ""
 				status.Reason = rs.stopReason()
 			}

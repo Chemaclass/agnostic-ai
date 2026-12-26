@@ -259,7 +259,8 @@ func agentPermission(tools []string, project *agentProject) (perms map[string]an
 	perms = map[string]any{catchAllPattern: "deny"}
 	// `<server>_*` also matches the tools of a server whose name starts
 	// with `<server>_`, so each one the list leaves out is denied after it.
-	for _, other := range project.servers {
+	for _, name := range project.servers {
+		other := mcpKeyPart(name)
 		for key := range grants {
 			server, whole := strings.CutSuffix(key, "_"+catchAllPattern)
 			if !whole || !strings.HasPrefix(other, server+"_") {
@@ -371,7 +372,7 @@ func orderedActions(rules *emit.OrderedJSON) (any, error) {
 // agentRule is the permission key and pattern one agent tool name becomes.
 func agentRule(name string) (key, pattern string, ok bool) {
 	if server, whole := wholeMCPServer(name); whole {
-		return server + "_" + catchAllPattern, catchAllPattern, true
+		return mcpKeyPart(server) + "_" + catchAllPattern, catchAllPattern, true
 	}
 	return translateRule(name)
 }

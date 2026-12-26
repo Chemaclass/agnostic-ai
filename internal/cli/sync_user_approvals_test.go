@@ -268,3 +268,63 @@ func TestSyncUser_ApprovalsHookOutlastsTheCompanionHold(t *testing.T) {
 		t.Errorf("Codex hook timeout = %v, status %q; want 70 and a line naming the companion", got, status)
 	}
 }
+
+// Codex 0.180.0 and later answer approval requests with Auto-review in
+// trusted projects when approvals_reviewer is unset.
+func TestSyncUser_ApprovalsKeepCodexPromptsWithTheUser(t *testing.T) {
+	for _, mode := range []string{"ask", "edits", "yolo"} {
+		t.Run(mode, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			t.Setenv(config.EnvApprovals, "")
+			path := filepath.Join(home, ".codex", "config.toml")
+			writeFile(t, path, handWrittenCodexConfig)
+			sync := func(block string) {
+				t.Helper()
+				writeHomeApprovals(t, source, block)
+				if _, warnings, err := runUserAgentTest("--only", "codex"); err != nil {
+					t.Fatalf("sync: %v\n%s", err, warnings)
+				}
+			}
+			block := "approvals:\n  mode: " + mode + "\n"
+
+			sync(block)
+			if got := readFile(t, path); !strings.Contains(got, `approvals_reviewer = "user"`) {
+				t.Errorf("%s wrote no reviewer key:\n%s", mode, got)
+			}
+			sync("approvals:\n  mode: review\n")
+			if got := readFile(t, path); !strings.Contains(got, `approvals_reviewer = "auto_review"`) {
+				t.Errorf("review did not replace the key:\n%s", got)
+			}
+			sync(block)
+			sync("")
+			if got := readFile(t, path); got != handWrittenCodexConfig {
+				t.Errorf("removing approvals left:\n%s\nwant:\n%s", got, handWrittenCodexConfig)
+			}
+		})
+	}
+}
+
+func TestSyncUser_ApprovalsAskLeavesACodexReviewerSetElsewhere(t *testing.T) {
+	for name, c := range map[string]struct{ file, spec, want string }{
+		"by hand": {file: "approvals_reviewer = \"auto_review\"\n", want: `approvals_reviewer = "auto_review"`},
+		"x-codex": {spec: "x-codex:\n  approvals_reviewer: auto_review\n", want: `approvals_reviewer = "auto_review"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			path := filepath.Join(home, ".codex", "config.toml")
+			writeFile(t, path, c.file)
+			if c.spec != "" {
+				writeFile(t, filepath.Join(source, "settings", "defaults.yaml"), c.spec)
+			}
+			writeHomeApprovals(t, source, "approvals:\n  mode: ask\n")
+
+			if _, warnings, err := runUserAgentTest("--only", "codex"); err != nil {
+				t.Fatalf("sync: %v\n%s", err, warnings)
+			}
+
+			if got := readFile(t, path); !strings.Contains(got, c.want) {
+				t.Errorf("config.toml:\n%s", got)
+			}
+		})
+	}
+}

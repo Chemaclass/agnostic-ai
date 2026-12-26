@@ -233,7 +233,7 @@ At 5 MB the log rotates to `decisions.jsonl.1`. It keeps one older file and asks
 |---|---|---|---|
 | Claude Code (`claude`) | Claude Code auto mode | PermissionRequest hook | Claude Code 2.0.45 or later, with workspace trust |
 | CodeBuddy (`codebuddy`) | CodeBuddy auto mode | asks | |
-| Codex (`codex`) | Codex Auto-review | PermissionRequest hook | Trust the hook in `/hooks`. Auto-review needs an `approval_policy` that prompts. |
+| Codex (`codex`) | Codex Auto-review | PermissionRequest hook | Trust the hook in `/hooks`. Auto-review needs an `approval_policy` that prompts. It is on by default in trusted projects with Codex 0.180.0 or later, so `ask`, `edits` and `yolo` [write `approvals_reviewer = "user"`](@/docs/global-configuration-reference.md#global-approvals-review). |
 | Cursor (`cursor`) | cursor-agent Auto-review | asks | A classifier-capable model and team permission for cursor-agent. Set Auto-review in the desktop app by hand. |
 | Devin CLI (`windsurf`) | Devin smart mode | asks | Your `deny` and `ask` rules come first. `--permission-mode` and `DEVIN_PERMISSION_MODE` replace the mode for one launch. |
 | Kiro (`kiro`) | Kiro Approve for me | PermissionRequest hook | For `review`, IDE or interactive CLI V3 2.36 or later where offered. For `yolo`, CLI V3 3.4.0 or later or IDE 1.4.236 or later. |

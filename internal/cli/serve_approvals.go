@@ -558,7 +558,7 @@ func approvalsActivated(tool, mode, home string) bool {
 		return false
 	}
 	rs, native, err := readReviewerState(tool, home, "", userState{}, os.Getenv)
-	if err != nil || !native || !rs.on {
+	if err != nil || !native || !rs.onForReview() {
 		return false
 	}
 	return !slices.ContainsFunc(rs.reviewer.overrideEnvs, func(env string) bool { return strings.TrimSpace(os.Getenv(env)) != "" })

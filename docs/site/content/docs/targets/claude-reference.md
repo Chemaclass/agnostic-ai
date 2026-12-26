@@ -218,6 +218,7 @@ A project or local `bashEditDiffEnabled: true` cannot enable Bash change recordi
 | Source | Becomes |
 |--------|---------|
 | `.claude/rules/**/*.md` (preferred) | `<rules>/<sub>/<name>.md` (unchanged copy) |
+| `<dir>/.claude/rules/**/*.md` (nested) | one rule per file in `<rules>/`, limited to `<dir>`: each `paths` pattern gets the `<dir>/` prefix, and a file without `paths` gets `scope: <dir>`. A name already in use becomes `<dir>-<name>.md` |
 | `CLAUDE.md` rules block written by `sync` | `<rules>/<name>.md` per rule (only when `.claude/rules/` is absent) |
 | `CLAUDE.md` (any form) | `.agnostic-ai/AGNOSTIC_AI.md` (unchanged copy) |
 | `AGENTS.md` or `.claude/AGENTS.md` | `.agnostic-ai/AGNOSTIC_AI.md` (only when no `CLAUDE.md` exists) |
@@ -232,9 +233,11 @@ A project or local `bashEditDiffEnabled: true` cannot enable Bash change recordi
 | `.claude/settings.json` other non-hook keys | `.agnostic-ai/overlays/claude.settings.json` |
 | `.mcp.json` (`mcpServers.<name>`) | `<mcps>/<name>.yaml` (one spec per server) |
 
-**Instructions.** A hand-written `CLAUDE.md` imports whole, not split into rules, since each section would then load twice. When `.claude/rules/` exists (even empty), rule files come only from it. Import follows Claude Code's lookup order: `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `.claude/AGENTS.md`. Only one importer may slice the root `AGENTS.md`, so import skips it when `codex`, `amp`, `warp`, `crush`, `kiro`, or `opencode` imports too. Delete `.claude/CLAUDE.md` after the next sync, as import says, or Claude Code loads both it and the root file.
+**Instructions.** A hand-written `CLAUDE.md` imports whole, not split into rules, since each section would then load twice. When the root `.claude/rules/` exists (even empty), `CLAUDE.md` files become no rules. Import follows Claude Code's lookup order: `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `.claude/AGENTS.md`. Only one importer may slice the root `AGENTS.md`, so import skips it when `codex`, `amp`, `warp`, `crush`, `kiro`, or `opencode` imports too. Delete `.claude/CLAUDE.md` after the next sync, as import says, or Claude Code loads both it and the root file.
 
 **Nested `CLAUDE.md`.** Sync writes nested rules to `.claude/rules/<dir>/`, so import tells you to delete each nested `CLAUDE.md` it read. `doctor --fix` deletes one still matching its rule and keeps one you edited. Once `.claude/rules/` holds a directory's scoped rules, `sync` itself deletes a nested `CLAUDE.md` that only imports `@AGENTS.md`. Any other line, or a `sync.unmanaged` entry, keeps the file. `sync --backup` keeps the deleted file as `CLAUDE.md.bak`; `revert` restores it.
+
+**Nested `.claude/rules/`.** Claude Code reads a nested file's `paths` from the directory that holds `.claude`, so import writes them from the project root. It skips ignored directories, linked worktrees, submodules and files sync wrote. It names each file it read, so delete those after the next sync, or Claude Code loads the text twice. `doctor --fix` does not delete them.
 
 **Agents, skills, commands.** `allowed-tools` moves under `x-claude:`, where `lint` accepts it and sync writes it back. Import quotes an unquoted skill description containing a colon followed by a space so the imported skill is valid YAML. An agent `model` naming a Claude model (an alias such as `opus` or `fable`, `inherit`, or a `claude-*` id) imports as `model: {claude: <name>}`, so other targets use their default; sync writes `model: <name>` back.
 

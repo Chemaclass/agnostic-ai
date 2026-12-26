@@ -213,6 +213,9 @@ func buildGoose(event, matcher, root string, in Input) (Payload, error) {
 				doc["tool_input"] = input
 			}
 			doc["tool_name"] = p.Trigger
+			if event == "PostToolUse" {
+				doc["tool_output"] = map[string]any{"content": []any{}, "isError": false}
+			}
 		}
 	}
 	doc["matcher_context"] = p.Trigger

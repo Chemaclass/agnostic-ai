@@ -31,14 +31,37 @@ type hierarchicalFile struct {
 // Callers read each match through readEntryFile.
 func (im Importer) findHierarchicalMainFiles(root, filename string, src config.Sources, alternatives ...string) ([]hierarchicalFile, error) {
 	var out []hierarchicalFile
+	err := im.walkHierarchy(root, src, nil, func(path, rel string, d fs.DirEntry) {
+		if d.Name() != filename && !slices.Contains(alternatives, d.Name()) {
+			return
+		}
+		dir := filepath.ToSlash(filepath.Dir(rel))
+		var globs string
+		if dir != "." {
+			globs = dir + "/**"
+		}
+		out = append(out, hierarchicalFile{path: path, globs: globs})
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
+	return out, nil
+}
+
+// walkHierarchy walks the project folders findHierarchicalMainFiles
+// describes. onDir, when set, gets each folder below root that the walk
+// enters, and onFile each file and folder link, with its root-relative
+// slash path.
+func (im Importer) walkHierarchy(root string, src config.Sources, onDir func(path, rel string), onFile func(path, rel string, d fs.DirEntry)) error {
+	tree := im.importTreeFor(root)
 	skipDirs := map[string]bool{"vendor": true}
 	for _, p := range []string{src.Agents, src.Skills, src.Rules, src.Hooks, src.MCPs} {
 		if p != "" {
 			skipDirs[firstSegment(im.importSourceRelativePath(root, p))] = true
 		}
 	}
-	tree := im.importTreeFor(root)
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -61,26 +84,16 @@ func (im Importer) findHierarchicalMainFiles(root, filename string, src config.S
 				if strings.HasPrefix(name, ".") || skipDirs[name] || tree.skipsDir(rel) {
 					return fs.SkipDir
 				}
+				if onDir != nil {
+					onDir(path, rel)
+				}
 				return nil
 			}
 			skip = fs.SkipDir
 		}
-		if d.Name() != filename && !slices.Contains(alternatives, d.Name()) {
-			return skip
-		}
-		dir := filepath.ToSlash(filepath.Dir(rel))
-		var globs string
-		if dir != "." {
-			globs = dir + "/**"
-		}
-		out = append(out, hierarchicalFile{path: path, globs: globs})
+		onFile(path, rel, d)
 		return skip
 	})
-	if err != nil {
-		return nil, err
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
-	return out, nil
 }
 
 // hierarchicalRulesText returns the part of main file f that holds

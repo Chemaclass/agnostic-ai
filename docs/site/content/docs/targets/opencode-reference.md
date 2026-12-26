@@ -117,7 +117,7 @@ Portable `allow`, `deny`, and `ask` lists become [OpenCode's `permission` map](h
 - `Write` and `Edit` both land on `edit`, which covers edit, write, and patch.
 - If two lists claim one tool and pattern, the stricter wins.
 - OpenCode takes the last match, so inside one tool sync writes allow, then ask, then deny, each group with the `*` catch-all first. A narrower allow never bypasses a broader deny, as on Claude Code.
-- `mcp__<server>__<tool>` becomes `<server>_<tool>` (`mcp__github__create_issue` becomes `github_create_issue: deny`), the key OpenCode uses for MCP tools ([agents docs](https://opencode.ai/v1/docs/agents/)). The server name keeps its hyphens.
+- `mcp__<server>__<tool>` becomes `<server>_<tool>` (`mcp__github__create_issue` becomes `github_create_issue: deny`), the key OpenCode uses for MCP tools ([agents docs](https://opencode.ai/v1/docs/agents/)). In both names, letters, digits, `_` and `-` stay, and any other character becomes `_`, as OpenCode names the tool (`mcp__my.server__delete` becomes `my_server_delete`). A `*` stays a wildcard. Rules that end up with one key take the stricter action.
 - Scoped `WebFetch` or `WebSearch` rules (those keys take a bare action) and denying a whole MCP server (`github_*` has no portable spelling) raise a sync note.
 - `x-opencode.permission` writes OpenCode's own map and replaces the translated rules for that tool.
 - Sync owns only the tool keys your specs produce. A key you wrote in `permission` that no spec sets, such as `"edit": "ask"`, stays, and a bare `"permission": "ask"` stays as the `"*"` entry. A tool key leaves with its spec while you have not edited it. When a spec starts setting a key you wrote, sync saves the file as `opencode.json.bak` first.

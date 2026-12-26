@@ -18,25 +18,40 @@ import (
 
 // importedNestedClaudeFile is a nested CLAUDE.md whose text a rule now
 // holds, so Claude Code would load that text twice once sync writes it.
-type importedNestedClaudeFile struct{ path, rule string }
+type importedNestedClaudeFile struct {
+	path, rule string
+	// manual marks a rules file, which `doctor --fix` does not delete.
+	manual bool
+}
 
 // importClaudeRules imports rules from a Claude Code project. Prefers
 // `.claude/rules/*.md` (each file becomes one rule, byte-identical
 // copy). Without that directory, only a rules block sync wrote into the
 // root CLAUDE.md becomes rules, and each nested `<dir>/CLAUDE.md`
-// becomes one rule scoped to its directory.
+// becomes one rule scoped to its directory. Each nested
+// `<dir>/.claude/rules` file becomes one rule either way.
 func (im Importer) importClaudeRules(root, dstDir string, src config.Sources, layout claudeLayout) (int, []importedNestedClaudeFile, error) {
 	rulesDir := filepath.Join(root, layout.rules)
+	var count int
+	var leftBehind []importedNestedClaudeFile
+	var err error
 	if im.dirExists(rulesDir) {
-		n, err := im.copyMarkdownTree(rulesDir, dstDir)
-		return n, nil, err
+		if count, err = im.copyMarkdownTree(rulesDir, dstDir); err != nil {
+			return count, nil, err
+		}
+	} else {
+		if count, err = im.importRootClaudeRules(root, dstDir); err != nil {
+			return count, nil, err
+		}
+		var nested int
+		nested, leftBehind, err = im.importNestedClaudeRules(root, dstDir, src)
+		count += nested
+		if err != nil {
+			return count, leftBehind, err
+		}
 	}
-	count, err := im.importRootClaudeRules(root, dstDir)
-	if err != nil {
-		return count, nil, err
-	}
-	nested, leftBehind, err := im.importNestedClaudeRules(root, dstDir, src)
-	return count + nested, leftBehind, err
+	n, files, err := im.importNestedClaudeRuleDirs(root, dstDir, src, layout)
+	return count + n, append(leftBehind, files...), err
 }
 
 func (im Importer) importRootClaudeRules(root, dstDir string) (int, error) {
