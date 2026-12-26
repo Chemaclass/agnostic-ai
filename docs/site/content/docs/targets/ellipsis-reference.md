@@ -38,8 +38,8 @@ The prompt comes only from review specs. A `prompt` inside `x-ellipsis.reviewer`
 
 | `type` | Other keys the Ellipsis page lists | Source |
 |--------|------------------------------------|--------|
-| `claude_code` | `effort` (`low` to `max`), `max_turns`, `fallback_model`, `settings` (with `path` and optional `repository`) | [Claude Code](https://www.ellipsis.dev/docs/claude) |
-| `codex` | `effort` (`none`, `low` to `max`) | [Codex](https://www.ellipsis.dev/docs/codex) |
+| `claude_code` | `effort` (`low` to `max`), `max_turns`, `fallback_model`, `settings` (the keys of a Claude Code `settings.json`, or a `path` and optional `repository`) | [Claude Code](https://www.ellipsis.dev/docs/claude) |
+| `codex` | `effort` (`none`, `low` to `max`), `settings` (the keys of a Codex `config.toml`, or a `path` and optional `repository`) | [Codex](https://www.ellipsis.dev/docs/codex) |
 | `antigravity` | `effort` (`low` to `max`), on Gemini models | [Antigravity](https://www.ellipsis.dev/docs/antigravity) |
 
 The earlier file shape put `prompt` and `model` inside a `claude_code`, `codex`, or `gemini` block, which the Ellipsis schema no longer lists. Sync does not convert it, because the keys moved differently per engine. A spec in that shape writes no file, keeps the file already deployed, and prints a note that names the new shape. To migrate, replace the block with `harness: {type: <claude_code|codex|antigravity>, model: ...}` (`gemini` becomes `antigravity`), keep `effort` and the other keys that block held under `harness`, and move a `combine` or `recheck` prompt to a `prompt` key beside `harness`. The reviewer's prompt stays in the review specs. [Import](#import) of a file in the earlier shape stops with the same instruction.
@@ -129,7 +129,16 @@ A variable under a credential name, such as `NPM_TOKEN`, or with a value that lo
 
 ### MCP servers
 
-Ellipsis reads MCP servers from the environment file and ignores a repository's `.mcp.json`, so sync writes the servers there and writes no `.mcp.json` for this target. Each [MCP spec](@/docs/spec-format/mcps.md) becomes an `mcp` entry, sorted by name after any integrations:
+Ellipsis reads MCP servers from the environment file, so sync writes the servers there and writes no `.mcp.json` for this target. A session also loads some files from its first repository, whichever target wrote them. A server in the session's own `mcp` list replaces a repository server of the same name.
+
+| Harness | Repository files it loads | Source |
+|---------|---------------------------|--------|
+| `claude_code` | `CLAUDE.md`, `.claude/settings.json` with its hooks, `.mcp.json` | [Claude Code](https://www.ellipsis.dev/docs/claude.md) |
+| `codex` | `AGENTS.md`, `.codex/config.toml` with its MCP servers, `.codex/hooks.json` | [Codex](https://www.ellipsis.dev/docs/codex.md) |
+
+These pages describe sessions in general. We have not seen a code review session load the files.
+
+Each [MCP spec](@/docs/spec-format/mcps.md) becomes an `mcp` entry, sorted by name after any integrations:
 
 | Spec | Entry |
 |------|-------|
@@ -145,7 +154,7 @@ Sync skips a server it cannot preserve and reports its name and the reason. Unde
 - `cwd` on a stdio server. Write the script path as `/sandbox/<repository>/<path>`.
 - A stdio command or argument that is a path from your machine: `./`, `../`, `~`, a Windows drive, `/Users/...`, `/home/...`, `${workspaceFolder}`, or a script file name with no directory. It must start with `/sandbox/<repository>/`, and may not name another checkout or climb out of it with `..`.
 - A name outside letters, digits, `-`, and `_`, or `slack` or `linear`, which Ellipsis reads as integrations.
-- `disabled: true`. Ellipsis has no switch, so the server is left out, which has the same effect.
+- `disabled: true`. Ellipsis has no switch, so the server is left out. A server of that name in a repository file that Ellipsis loads can still start.
 
 A server's `description`, `timeout`, and `roots` have no key and get a no-effect note. To give a server different values in the sandbox, set them under `x-ellipsis` on the MCP spec, which replaces the top-level key for this target only. An `env` or `headers` value under `x-ellipsis` must be a `${NAME}` reference, because the `!literal` mark works only on the top-level maps; a literal there leaves the server out:
 
