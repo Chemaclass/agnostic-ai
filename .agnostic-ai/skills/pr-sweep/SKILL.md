@@ -28,7 +28,7 @@ If either role is unavailable, use an available reviewer with the corresponding 
 
 A finding is a claim. Reopen its cited file on the current PR head, reproduce behavior claims with a failing test or current binary, and verify vendor claims against current vendor documentation. Record unsupported claims and why they were rejected; report unresolved claims as blockers.
 
-For review-only work, post actionable findings as PR review comments, following the project's attribution rule, then report their links and stop. Otherwise fix confirmed findings within scope. Use a test that fails before the fix for behavior changes; use existing focused checks for prose or data. Findings needing another design or changes to unrelated targets get a follow-up issue assigned to Chemaclass with the appropriate label. Answer rejected findings with their evidence.
+For review-only work, post actionable findings as PR review comments, following the project's attribution rule, then report their links and stop. Otherwise fix confirmed findings within scope. Use a test that fails before the fix for behavior changes; use existing focused checks for prose or data. Findings needing another design or changes to unrelated targets get a follow-up issue assigned to the current user (`--assignee @me`) with the appropriate label. Answer rejected findings with their evidence.
 
 After fixes, post one PR comment with applied commit IDs, follow-up issues, and rejection reasons. Follow the project's comment attribution rule.
 

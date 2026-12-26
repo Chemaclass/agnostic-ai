@@ -27,7 +27,7 @@ For behavior changes, write a test that fails before the fix, implement, then re
 
 For user-visible changes, including documentation corrections, follow repository-root `docs/internal/contributing.md`, section "Documentation checklist". Select generation and validation from the single policy in repository-root `docs/internal/contributing.md`, section "Choose checks for your change". Follow its serial execution, evidence, and reuse rules; complete the selected gate before pushing.
 
-Complete the review passes in `.agnostic-ai/skills/pr-sweep/SKILL.md`, section "Review", before the first push; use the issue and branch diff when no PR exists yet. Review the final diff and commit with a signed Conventional Commit and `Related to #<number>` in the body. Push without rewriting published history. Reuse an existing PR or open one assigned to Chemaclass with the matching label. Write its body to a file and use `gh pr create --body-file <path>`; include the outcome, relevant decisions, validation evidence, and `Closes #<number>`.
+Complete the review passes in `.agnostic-ai/skills/pr-sweep/SKILL.md`, section "Review", before the first push; use the issue and branch diff when no PR exists yet. Review the final diff and commit with a signed Conventional Commit and `Related to #<number>` in the body. Push without rewriting published history. Reuse an existing PR or open one assigned to the current user with the matching label. Write its body to a file and use `gh pr create --assignee @me --body-file <path>`; include the outcome, relevant decisions, validation evidence, and `Closes #<number>`.
 
 ## Review and finish
 
