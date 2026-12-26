@@ -32,10 +32,13 @@ func (im Importer) importNestedClaudeRuleDirs(root, dstDir string, src config.So
 			used[ruleStem(path)] = true
 		}
 	}
-	synced, err := im.syncedClaudeRuleSpecs(filepath.Join(root, layout.rules), dstDir, used)
+	specs, err := im.ruleSpecStems(dstDir)
 	if err != nil {
 		return 0, nil, err
 	}
+	// The import points `.claude/` references at the sources once it has
+	// written every spec, so both sides compare in that form.
+	sources := im.claudeSourceRefs(root, src, layout)
 	var leftBehind []importedNestedClaudeFile
 	count := 0
 	for _, scope := range dirs {
@@ -66,8 +69,16 @@ func (im Importer) importNestedClaudeRuleDirs(root, dstDir string, src config.So
 				if used[strings.ToLower(name)] {
 					return true, nil
 				}
-				existing, ok := synced[strings.ToLower(name)]
-				return ok && !bytes.Equal(existing, out), nil
+				existing, err := im.readRegular(filepath.Join(dstDir, name+".md"))
+				if errors.Is(err, fs.ErrNotExist) {
+					return specs[strings.ToLower(name)], nil
+				}
+				if err != nil {
+					return false, fmt.Errorf("read %s: %w", name, err)
+				}
+				have := []byte(sources.Replace(string(existing)))
+				want := []byte(sources.Replace(string(out)))
+				return !bytes.Equal(have, want) && !sameSpecMarkdown(have, want), nil
 			})
 			if err != nil {
 				return fmt.Errorf("import %s: %w", path, err)
@@ -108,34 +119,36 @@ func (im Importer) findNestedClaudeRuleDirs(root string, src config.Sources, lay
 	return dirs, err
 }
 
-// syncedClaudeRuleSpecs returns, by lowercase name, the source spec of
-// each root rules file the copy left alone because sync wrote it. A nested
-// rule of that name must not overwrite it.
-func (im Importer) syncedClaudeRuleSpecs(rulesDir, dstDir string, written map[string]bool) (map[string][]byte, error) {
-	specs := map[string][]byte{}
-	if !im.dirExists(rulesDir) {
-		return specs, nil
+// ruleSpecStems returns the lowercase file name of every rule spec under
+// dstDir, without its extension.
+func (im Importer) ruleSpecStems(dstDir string) (map[string]bool, error) {
+	stems := map[string]bool{}
+	if !im.dirExists(dstDir) {
+		return stems, nil
 	}
-	err := filepath.WalkDir(rulesDir, func(path string, d fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(dstDir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return fmt.Errorf("%s: %w", path, walkErr)
 		}
-		if d.IsDir() || !strings.HasSuffix(d.Name(), ".md") || written[ruleStem(path)] {
-			return nil
-		}
-		rel, err := filepath.Rel(rulesDir, path)
-		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		for _, candidate := range []string{filepath.Join(dstDir, rel), filepath.Join(dstDir, d.Name())} {
-			if data, err := im.readRegular(candidate); err == nil {
-				specs[ruleStem(path)] = data
-				break
-			}
+		if !d.IsDir() && strings.HasSuffix(d.Name(), ".md") {
+			stems[ruleStem(path)] = true
 		}
 		return nil
 	})
-	return specs, err
+	return stems, err
+}
+
+// claudeSourceRefs rewrites the Claude-native spec paths in a text to the
+// source paths resolveClaudeNativeRefs points them at.
+func (im Importer) claudeSourceRefs(root string, src config.Sources, layout claudeLayout) *strings.Replacer {
+	var pairs []string
+	for name, path := range im.flatSkillPaths(im.importSourcePath(root, src.Skills), "") {
+		pairs = append(pairs, filepath.ToSlash(layout.Skills)+"/"+name+"/SKILL.md", filepath.ToSlash(src.Skills)+"/"+filepath.Base(path))
+	}
+	for _, p := range claudeRefPrefixes(src, layout, nil) {
+		pairs = append(pairs, p.native+"/", p.source+"/")
+	}
+	return strings.NewReplacer(pairs...)
 }
 
 func ruleStem(path string) string {

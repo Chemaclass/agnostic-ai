@@ -64,3 +64,37 @@ func TestImportFromClaude_NestedRulesDirAloneIsImported(t *testing.T) {
 		t.Errorf("want only rules/go.md, got %d files", len(entries))
 	}
 }
+
+func TestImportFromClaude_NestedRulesDirKeepsAnExistingSpecOfTheSameName(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	existing := "---\nname: existing\n---\n\nmine\n"
+	grouped := "---\nname: grouped\n---\n\nmine too\n"
+	writeFile(t, filepath.Join(dir, "rules", "existing.md"), existing)
+	writeFile(t, filepath.Join(dir, "rules", "team", "grouped.md"), grouped)
+	writeFile(t, filepath.Join(dir, "web", ".claude", "rules", "existing.md"), "See .claude/rules/existing.md.\n")
+	writeFile(t, filepath.Join(dir, "web", ".claude", "rules", "grouped.md"), "web grouped\n")
+
+	for range 2 {
+		if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
+			t.Fatalf("import: %v", err)
+		}
+	}
+
+	for path, want := range map[string]string{
+		"existing.md":                       existing,
+		filepath.Join("team", "grouped.md"): grouped,
+		"web-grouped.md":                    "---\nname: web-grouped\nscope: web\n---\n\nweb grouped\n",
+	} {
+		if got := readFile(t, filepath.Join(dir, "rules", path)); got != want {
+			t.Errorf("rules/%s = %q, want %q", path, got, want)
+		}
+	}
+	if got := readFile(t, filepath.Join(dir, "rules", "web-existing.md")); !strings.Contains(got, "name: web-existing\nscope: web\n") {
+		t.Errorf("rules/web-existing.md = %q", got)
+	}
+	if entries := mustReadDir(t, filepath.Join(dir, "rules")); len(entries) != 4 {
+		t.Errorf("want existing, team, web-existing and web-grouped, got %d entries", len(entries))
+	}
+}
