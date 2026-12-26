@@ -3,3 +3,11 @@
 #### Codex
 
 - With `approvals` set to `ask`, `edits` or `yolo` in your home config, `sync --scope user` now writes `approvals_reviewer = "user"`, so Codex 0.180.0 and later do not send your approval requests to Auto-review in trusted projects (#5497).
+
+#### OpenCode
+
+- `sync` writes MCP permission keys with the names OpenCode gives the tools, so a `deny` or `ask` for a server or tool with a dot, a space or a similar character now matches (#5498).
+
+#### Kilo Code
+
+- `sync` writes MCP permission keys with the names Kilo gives the tools, so a `deny` or `ask` for a name with a dot or a space now matches, and an agent allowed one server no longer gets the tools of a server such as `github.ent` beside `github` (#5498).

@@ -117,8 +117,10 @@ Portable `allow`, `deny`, and `ask` lists merge into the `permission` key of `ki
 | `Read(docs/*)` in `allow` | `read: {"docs/*": "allow"}` |
 | Bare `Bash` in `allow` | `bash: {"*": "allow"}` |
 | `mcp__github__list_issues` | `github_list_issues` |
+| `mcp__my.server__delete` | `my_server_delete` |
 
-- A rule in two lists takes the stricter action.
+- In MCP server and tool names, letters, digits, `_` and `-` stay, and any other character becomes `_`, as Kilo names the tool. A `*` stays a wildcard.
+- A rule in two lists, or two rules that end up with one key, take the stricter action.
 - `Write` and `Edit` rules both land under `edit`, the one permission Kilo's edit and write tools check (`packages/opencode/src/tool/write.ts`). So `Edit(.env)` in `deny` blocks writing `.env` even with a `Write` allow, and an agent that lists `Write` can also use the edit tool.
 - Inside one tool, patterns go allow, ask, deny. Kilo takes the last match, so a narrower allow never bypasses a broader deny (as in Claude Code).
 - `WebFetch(domain:example.test)` drops with a sync note, because Kilo matches URLs. Unknown tool names drop too.
