@@ -6,7 +6,7 @@
 
 #### Kiro
 
-- The Kiro reference says to leave `oauth.resource` unset for Microsoft Entra ID, and that session hooks without a matcher run in main sessions only in the IDE too (#5503).
+- The Kiro reference says when to leave `oauth.resource` unset for Microsoft Entra ID, and that session hooks without a matcher run in main sessions only in the IDE too (#5503).
 
 #### Windsurf
 

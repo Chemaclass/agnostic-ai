@@ -826,7 +826,7 @@ func TestEnvironment_ProjectMCPFileIsNotUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); !os.IsNotExist(err) {
-		t.Errorf("Ellipsis ignores .mcp.json, so none may be written (%v)", err)
+		t.Errorf("sync writes the servers to the environment file, so no .mcp.json may be written (%v)", err)
 	}
 }
 
