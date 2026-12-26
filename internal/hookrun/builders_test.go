@@ -3,6 +3,7 @@ package hookrun
 import (
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -103,8 +104,20 @@ func TestBuildGoose_EventsAndTheirFields(t *testing.T) {
 			{"SessionStart with a matcher", "SessionStart", "startup", Input{}, "session", false, nil},
 			{"PreToolUse edit picks write first", "PreToolUse", "", Input{Edit: "a.go"}, "write", true,
 				map[string]any{"tool_name": "write", "tool_input": map[string]any{"path": edit, "content": ""}}},
+			{"PostToolUse shell has a result", "PostToolUse", "", Input{Bash: "ls"}, "shell", true,
+				map[string]any{"tool_name": "shell", "tool_output": map[string]any{"content": []any{}, "isError": false}}},
+			{"PostToolUse edit has a result", "PostToolUse", "", Input{Edit: "a.go"}, "write", true,
+				map[string]any{"tool_name": "write", "tool_output": map[string]any{"content": []any{}, "isError": false}}},
 		}
 	})
+}
+
+func TestBuildGoose_PreToolUseHasNoResult(t *testing.T) {
+	t.Parallel()
+	p, err := buildGoose("PreToolUse", "", t.TempDir(), Input{Bash: "ls"})
+	if err != nil || strings.Contains(string(p.Body), "tool_output") {
+		t.Errorf("PreToolUse payload: %s %v", p.Body, err)
+	}
 }
 
 func TestBuildGoose_RefusesMissingInput(t *testing.T) {

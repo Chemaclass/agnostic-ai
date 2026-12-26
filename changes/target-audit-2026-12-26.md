@@ -20,3 +20,7 @@
 
 - `sync` treats CodeBuddy as a reader of `.agents/skills`, so agents are no longer written there as skills beside it, and it notes a command CodeBuddy lists twice (#5500).
 - `import codebuddy` reads skills from `.agents/skills` as well as `.codebuddy/skills` (#5501).
+
+#### Goose
+
+- `hook run` adds a placeholder `tool_output` to the `PostToolUse` sample payload (#5502).
