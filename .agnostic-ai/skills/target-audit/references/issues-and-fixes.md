@@ -18,7 +18,7 @@ Create the `target-audit` label only if absent:
 gh label create target-audit --description "Drift found by the target-audit skill" --color 5319e7
 ```
 
-File most severe first, assigned to Chemaclass, labeled `target-audit` and `bug` for breaking findings or `enhancement` otherwise. Use a structured body argument or an exact Markdown file with `--body-file`.
+File most severe first, assigned to the current user (`--assignee @me`), labeled `target-audit` and `bug` for breaking findings or `enhancement` otherwise. Use a structured body argument or an exact Markdown file with `--body-file`.
 
 Each issue must explain what changed, why it matters, current support, and the smallest next action. Include the vendor URL and exact quote, repository evidence linked to the audited commit, user impact, and reproduction. Keep evidence detailed enough to act without the ignored report.
 
