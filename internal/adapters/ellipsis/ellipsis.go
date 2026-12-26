@@ -19,8 +19,9 @@
 // Ellipsis starts a session from an environment file under
 // `.ellipsis/environments/`: "the repositories, setup scripts,
 // environment variables, and machine size a session starts with", and
-// its MCP servers, since "a repository's own `.mcp.json` is ignored"
-// (ellipsis.dev/docs/environments). One `x-ellipsis.environment` block
+// its MCP servers (ellipsis.dev/docs/environments). A session also loads
+// the MCP servers its first repository lists (ellipsis.dev/docs/claude,
+// ellipsis.dev/docs/codex). One `x-ellipsis.environment` block
 // selects the one environment and its one repository. Environment specs
 // fill its setup scripts, MCP specs its servers, and the review file
 // names it. Without the block no environment file is written.

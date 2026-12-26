@@ -44,7 +44,7 @@ Claude Code gets the permission in `.claude/settings.json`. Codex gets the model
 | Field | Default | Description |
 |-------|---------|-------------|
 | `permissions.allow` | empty | Rules approved without prompting. |
-| `permissions.deny` | empty | Rules always blocked. |
+| `permissions.deny` | empty | Rules blocked without prompting. On [Devin](@/docs/targets/windsurf-reference.md#settings), a user's own `allow` can lift one. |
 | `permissions.ask` | empty | Rules that prompt before running. |
 | `permissions.default-mode` | unset | Claude Code's starting mode for `sync --scope user`: `default`, `manual`, `acceptEdits`, `plan`, `auto`, `dontAsk`, or `bypassPermissions`. Other tools raise a sync note. |
 | `model` | empty | A string, a map per target with an optional `default` (like [agent `model`](@/docs/spec-format/agents.md#per-target-model-and-effort)), or a [tier](@/docs/spec-format/agents.md#model-tiers) name. A target with no entry and no `default` gets no model. |

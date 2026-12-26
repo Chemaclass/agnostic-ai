@@ -220,7 +220,8 @@ var sessionTypes = map[string]bool{"main": true, "subagent": true, "workflow_ste
 
 // hookMatcher returns the string matcher, or on SessionStart and
 // SessionEnd the `{session_type: [...]}` object Kiro CLI 3.12.0 reads,
-// from the spec or from `x-kiro.matcher`. It returns nil for none.
+// and IDE 1.7.76 on SessionStart only, from the spec or from
+// `x-kiro.matcher`. It returns nil for none.
 func hookMatcher(notes *emit.Notes, h spec.Entry, trigger string) any {
 	if s, ok := h.Meta["matcher"].(string); ok {
 		if s == "" {
