@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# User-level sync plans each listed Claude Code config folder on its own ownership record, with links and renamed folders handled (#5386).
-131072
+# Import reads rules from nested .claude/rules folders, and sync spells MCP permission keys as OpenCode and Kilo do (#5498, #5499).
+32768
