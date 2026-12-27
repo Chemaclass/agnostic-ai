@@ -371,7 +371,7 @@ func userNameClashesWithBuiltins(b spec.Bundle, cfg *config.Config, targets []st
 					if !documented || !hasUserLevelSurface(kind.kind, t) || !sameNameIn(kind.kind, t, p, g) || !p.EmitsTo(t) || !homeLoads(kind.kind, t, g, written) || leftOutOf(kind.kind, t, p, g) {
 						continue
 					}
-					if userWins && !(t == "kilo" && kilo.ProjectSkillsWin(cfg)) {
+					if userWins && (t != "kilo" || !kilo.ProjectSkillsWin(cfg)) {
 						clash.userWins = append(clash.userWins, t)
 					} else {
 						clash.projectWins = append(clash.projectWins, t)
