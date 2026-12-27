@@ -340,6 +340,10 @@ func TestUserNameClashes_KiloLoadsTheUserSkill(t *testing.T) {
 		"home writes kilo and codex":   {userTargets: "kilo, codex", userWins: []string{"kilo"}},
 		"home writes codex only":       {userTargets: "codex"},
 		"project uses .kilo/skills":    {userTargets: "kilo", outputs: "outputs:\n  kilo:\n    skills-dir: .kilo/skills\n", userWins: []string{"kilo"}},
+		"project uses a subfolder":     {userTargets: "kilo", outputs: "outputs:\n  kilo:\n    skills-dir: .agents/skills/kilo\n", userWins: []string{"kilo"}},
+		"project uses .kilocode":       {userTargets: "kilo", outputs: "outputs:\n  kilo:\n    skills-dir: .kilocode/skills\n", userWins: []string{"kilo"}},
+		"kilo.jsonc is unmanaged":      {userTargets: "kilo", outputs: "outputs:\n  kilo:\n    skills-dir: team/skills\nsync:\n  unmanaged: [kilo.jsonc]\n", userWins: []string{"kilo"}},
+		"config goes elsewhere":        {userTargets: "kilo", outputs: "outputs:\n  kilo:\n    skills-dir: team/skills\n    mcp-file: other/kilo.jsonc\n", userWins: []string{"kilo"}},
 		"project uses a listed folder": {userTargets: "kilo", outputs: "outputs:\n  kilo:\n    skills-dir: team/skills\n", projectWins: []string{"kilo"}},
 	} {
 		t.Run(name, func(t *testing.T) {

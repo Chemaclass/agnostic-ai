@@ -55,7 +55,7 @@ Skills go to the shared `.agents/skills/<name>/SKILL.md` tree, which Kilo loads 
 - Kilo also scans `.claude/skills/` (in the VS Code extension, only with Claude Code Compatibility on).
 - Any other `outputs.kilo.skills-dir` is added to `skills.paths` in `kilo.jsonc` ([skills](https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/customize/skills.md)).
 - Your `skills.paths` entries and `skills.urls` stay.
-- A skill in `~/.kilo/skills/` replaces a project skill of the same name, and [sync warns](@/docs/global-configuration-reference.md#global-shared-names). Kilo loads `skills.paths` last, so a skill in a folder listed there wins over both.
+- A skill in `~/.kilo/skills/` replaces a project skill of the same name, and [sync warns](@/docs/global-configuration-reference.md#global-shared-names). A project skill wins when `outputs.kilo.skills-dir` is outside the folders Kilo scans by itself, such as `team/skills`, because Kilo loads `skills.paths` after `~/.kilo/skills/`.
 
 ## Rules
 
