@@ -443,7 +443,7 @@ func TestBuiltins_ProjectAndUserShareOriginWithoutNameClash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if clashes := userNameClashes(b, []string{"claude"}); len(clashes) != 0 {
+	if clashes := userNameClashes(b, &config.Config{Targets: []string{"claude"}}); len(clashes) != 0 {
 		t.Errorf("same builtin origin reported as name clash: %+v", clashes)
 	}
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "handoff.md"), "---\nname: handoff\ndescription: Custom handoff\n---\nMine.\n")
@@ -451,7 +451,7 @@ func TestBuiltins_ProjectAndUserShareOriginWithoutNameClash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clashes := userNameClashes(b, []string{"claude"})
+	clashes := userNameClashes(b, &config.Config{Targets: []string{"claude"}})
 	if len(clashes) != 1 {
 		t.Errorf("custom project override did not clash with user-level builtin: %+v", clashes)
 		return
@@ -472,7 +472,7 @@ func TestBuiltins_ProjectAndUserShareOriginWithoutNameClash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clashes = userNameClashes(b, []string{"claude"})
+	clashes = userNameClashes(b, &config.Config{Targets: []string{"claude"}})
 	if len(clashes) != 1 {
 		t.Fatalf("project builtin did not clash with user-level override: %+v", clashes)
 	}

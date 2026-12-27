@@ -39,6 +39,7 @@ The check covers these targets:
 | Cline | User-level wins ([skills](https://docs.cline.bot/customization/skills.md)) when the project syncs `cline` and the home syncs `cline`, or any target that writes `~/.agents/skills/`, which Cline also reads ([config](https://docs.cline.bot/getting-started/config.md)) | Not checked |
 | Codex | Both can appear in skill selectors, so no warning ([skills](https://learn.chatgpt.com/docs/build-skills)) | Not checked |
 | Gemini CLI | Project wins ([skills](https://geminicli.com/docs/cli/skills/)) | Not checked |
+| Kilo Code | User-level wins when both sync `kilo`: Kilo loads `~/.kilo/skills/` after the project folders ([skills](https://kilo.ai/docs/customize/skills)). Project wins when [`outputs.kilo.skills-dir`](@/docs/targets/kilo-reference.md#skills) is outside the folders Kilo scans by itself | Not checked |
 
 Sync and doctor do not check other tools, though some document what happens:
 

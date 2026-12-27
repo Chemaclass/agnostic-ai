@@ -226,6 +226,26 @@ var scannedSkillTrees = map[string]bool{
 	".claude/skills": true,
 }
 
+// skillTrees are the project folders Kilo Code scans before the
+// user-level ones, subfolders included
+// (packages/opencode/src/skill/index.ts, v7.11.3).
+var skillTrees = []string{".agents/skills", ".claude/skills", ".kilo/skill", ".kilo/skills", ".kilocode/skill", ".kilocode/skills"}
+
+// ProjectSkillsWin reports whether a project skill replaces a user-level
+// one of the same name. Kilo Code scans `skills.paths` after the
+// user-level folders, but a file it already found in skillTrees keeps its
+// place, and the entry counts only in the kilo.jsonc sync writes.
+func ProjectSkillsWin(cfg *config.Config) bool {
+	conf := filepath.ToSlash(config.ProjectPathKey(".", emit.OutputMCPFile(cfg, target, defaultMCPFile)))
+	if conf != defaultMCPFile && conf != ".kilo/"+defaultMCPFile || config.MatchUnmanaged(cfg.Sync.Unmanaged, conf) {
+		return false
+	}
+	dir := filepath.ToSlash(config.ProjectPathKey(".", emit.OutputSkillsDir(cfg, target, defaultSkillsDir)))
+	return !slices.ContainsFunc(skillTrees, func(tree string) bool {
+		return dir == tree || strings.HasPrefix(dir, tree+"/")
+	})
+}
+
 var caps = emit.Capabilities{
 	CommandFields:        emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint"}},
 	Target:               target,
