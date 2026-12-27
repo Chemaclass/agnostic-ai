@@ -49,7 +49,7 @@ func newInitCmd() *cobra.Command {
 			"When stdin is a terminal, init prompts for which targets to enable " +
 			"and whether to keep a managed .gitignore block of every emitted target path (default yes); " +
 			"pipe a comma-separated list to skip the target prompt, or pass --all / -a " +
-			"to skip both prompts and enable every supported target. " +
+			"to skip both prompts and enable every supported target except jules, which closes. " +
 			"The prompt starts with the CLIs the project already uses ticked, else the CLIs found on PATH, " +
 			"else claude and codex. With no terminal and nothing piped, init enables that same set and prints which it picked. " +
 			"In a terminal, when the project has existing tool config, init offers to import it as --from all does. " +
@@ -132,7 +132,7 @@ func newInitCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&flags.memory, "memory", false,
 		"Enable shared memory; use repo mode in Git projects with managed ignores.")
 	cmd.Flags().BoolVarP(&flags.all, "all", "a", false,
-		"Skip the target picker and enable every supported target.")
+		"Skip the target picker and enable every supported target, except jules, which closes.")
 	cmd.Flags().StringVar(&flags.preset, "preset", "",
 		"Seed stack-flavored starter specs (go, ts-react, python). Composes with --demo and --all.")
 	cmd.Flags().BoolVar(&flags.dryRun, "dry-run", false,
@@ -207,7 +207,7 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
 		return err
 	}
-	targets := allTargetNames()
+	targets := openTargetNames()
 	if !flags.all {
 		defaults, kind := initDefaultTargets(".")
 		picked := piped

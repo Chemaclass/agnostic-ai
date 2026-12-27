@@ -19,7 +19,11 @@ set-up-this-tool = "@/docs/targets/jules.md#first-rule"
 
 Google [Jules](https://jules.google/docs) is a cloud agent that reads the root `AGENTS.md`. agnostic-ai writes only the shared instructions that point to source specs and the embedded `## Rules` block there.
 
-Jules has been read-only since November 12, 2026 and closes on December 31, 2026. New tasks cannot start. Save your configuration and history with the [official export instructions](https://jules.google/docs/changelog/#jules-turndown).
+Jules has been read-only since November 12, 2026 and closes on December 31, 2026. New tasks cannot start.
+
+A later release removes this target. Until then `lint` and `doctor` report [LINT075](@/docs/cli-reference/lint-codes.md) when `jules` is selected, and `sync` prints the same note. `init --all` leaves it out. Remove it from `targets`. `AGENTS.md` stays while another selected tool, such as `codex`, uses it. Otherwise sync removes it.
+
+Save your configuration and history with the [official export instructions](https://jules.google/docs/changelog/#jules-turndown).
 
 ## First rule
 

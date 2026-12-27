@@ -1380,7 +1380,7 @@
       {
         "target": "jules",
         "label": "Jules",
-        "description": "Jules (Google, cloud)",
+        "description": "Jules (Google, cloud; closes December 31, 2026)",
         "enabled": false,
         "local": false,
         "detected": false

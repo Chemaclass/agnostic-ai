@@ -303,11 +303,13 @@ func collectLintScopeReport(scope checkScope) ([]lintFinding, int, error) {
 	}
 	findings = append(findings, budget...)
 	findings = append(findings, lintGitignoreCommitTargets(scope.cfg, gitignoreCommitSource("."))...)
-	unmanagedPath := unmanagedSource(".")
+	unmanagedPath, targetsPath := unmanagedSource("."), targetsSource(".")
 	if scope.userLevel {
 		unmanagedPath = userConfigPaths(scope.source)[0]
+		targetsPath = unmanagedPath
 	}
 	findings = append(findings, lintUnmanagedDoubleStar(scope.cfg, unmanagedPath)...)
+	findings = append(findings, lintClosingTargets(scope.cfg, targetsPath)...)
 	accepted := 0
 	if !scope.userLevel {
 		nulls, err := lintLocalNulls()
