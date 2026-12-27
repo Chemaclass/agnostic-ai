@@ -45,7 +45,7 @@ func TestDoctor_FlagsIgnoredOutputsUntilHookAndCommitFixThem(t *testing.T) {
 		t.Errorf("the hook settles freshness but not the cloud agents:\n%s", out)
 	}
 
-	writeProjectFile(t, dir, "agnostic-ai.yaml", "version: 1\ntargets: [claude, copilot, jules, gemini]\ngitignore:\n  enabled: true\n  commit: [instructions]\n")
+	writeProjectFile(t, dir, "agnostic-ai.yaml", "version: 1\ntargets: [claude, copilot, gemini]\ngitignore:\n  enabled: true\n  commit: [instructions]\n")
 	run("sync")
 	out = run("doctor")
 	if strings.Contains(out, "Clones and cloud agents") || !strings.Contains(out, "All checks passed") {

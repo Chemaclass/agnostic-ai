@@ -45,7 +45,7 @@ var lintCodes = map[string]lintCode{
 		Severity: lintWarn,
 		Title:    "Target for a tool that closes",
 		Cause:    "`targets` selects a tool its vendor closes, and a later release removes the target. Google closes Jules on December 31, 2026. Sync prints the same note and still writes the files until then.",
-		Fix:      "Remove the target from `targets`. For `jules`, `AGENTS.md` stays while another selected tool, such as `codex`, uses it.",
+		Fix:      "Remove the target from `targets`. `AGENTS.md` stays while another selected tool, such as `codex`, uses it. Otherwise sync removes it.",
 	},
 	"LINT058": {
 		Severity: lintWarn,

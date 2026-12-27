@@ -75,3 +75,41 @@ func TestSync_NotesAClosingTargetAndStillWritesIt(t *testing.T) {
 		t.Errorf("jules still gets AGENTS.md until the target is removed: %v", err)
 	}
 }
+
+func TestSync_RemovingAClosingTargetKeepsAGENTSWhileAnotherToolUsesIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		other string
+		kept  bool
+	}{
+		"codex reads it":              {other: "codex", kept: true},
+		"claude's CLAUDE.md links it": {other: "claude", kept: true},
+		"gemini does not use it":      {other: "gemini"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			seedClosingTargetProject(t, c.other+", jules")
+			if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+c.other+"]\ngitignore:\n  enabled: false\n")
+
+			if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := os.Stat("AGENTS.md"); (err == nil) != c.kept {
+				t.Errorf("AGENTS.md kept = %t, want %t", err == nil, c.kept)
+			}
+		})
+	}
+}
+
+func TestTargetsMatchDefault_WithAndWithoutClosingTargets(t *testing.T) {
+	for name, targets := range map[string][]string{"all": allTargetNames(), "open": openTargetNames()} {
+		if !targetsMatchDefault(targets) {
+			t.Errorf("%s targets should count as every target", name)
+		}
+	}
+	if targetsMatchDefault(openTargetNames()[1:]) {
+		t.Error("a list without one open target is a selection")
+	}
+}

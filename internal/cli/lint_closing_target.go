@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,7 +14,15 @@ import (
 // vendor closes the tool, with what the user should know.
 var closingTargets = map[string]string{
 	// https://jules.google/docs/changelog/#jules-turndown
-	"jules": "Google closes Jules on December 31, 2026, and a later release removes this target; remove jules from targets. AGENTS.md stays while another selected tool, such as codex, uses it",
+	"jules": "Google closes Jules on December 31, 2026, and a later release removes this target; remove jules from targets. AGENTS.md stays while another selected tool, such as codex, uses it; otherwise sync removes it",
+}
+
+// openTargetNames is allTargetNames without closingTargets.
+func openTargetNames() []string {
+	return slices.DeleteFunc(allTargetNames(), func(target string) bool {
+		_, closing := closingTargets[target]
+		return closing
+	})
 }
 
 // lintClosingTargets reports each selected target whose tool closes
@@ -27,7 +34,7 @@ func lintClosingTargets(cfg *config.Config, path string) []lintFinding {
 	var out []lintFinding
 	for _, target := range slices.Compact(slices.Sorted(slices.Values(cfg.Targets))) {
 		if message, ok := closingTargets[target]; ok {
-			out = append(out, lintFinding{Code: "LINT075", Severity: lintWarn, Path: path, Message: fmt.Sprintf("targets: %s", message)})
+			out = append(out, lintFinding{Code: "LINT075", Severity: lintWarn, Path: path, Message: "targets: " + message})
 		}
 	}
 	return out

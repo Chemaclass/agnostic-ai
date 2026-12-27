@@ -21,7 +21,7 @@ Google [Jules](https://jules.google/docs) is a cloud agent that reads the root `
 
 Jules has been read-only since November 12, 2026 and closes on December 31, 2026. New tasks cannot start.
 
-A later release removes this target. Until then `lint`, `doctor` and `sync` print [LINT075](@/docs/cli-reference/lint-codes.md) when `jules` is selected. Remove it from `targets`: `AGENTS.md` stays while another selected tool, such as `codex`, uses it.
+A later release removes this target. Until then `lint` and `doctor` report [LINT075](@/docs/cli-reference/lint-codes.md) when `jules` is selected, and `sync` prints the same note. `init --all` leaves it out. Remove it from `targets`. `AGENTS.md` stays while another selected tool, such as `codex`, uses it. Otherwise sync removes it.
 
 Save your configuration and history with the [official export instructions](https://jules.google/docs/changelog/#jules-turndown).
 
