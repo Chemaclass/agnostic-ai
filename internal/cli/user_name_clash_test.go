@@ -230,7 +230,7 @@ func clashesInWorkingDir(t *testing.T) []userNameClash {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return userNameClashes(b, cfg.Targets)
+	return userNameClashes(b, cfg)
 }
 
 func TestUserNameClashes_SkipsAProjectThatIsTheHome(t *testing.T) {
@@ -328,6 +328,41 @@ func TestUserNameClashes_ClineLoadsAHomeSkillFromTheSharedAgentsFolder(t *testin
 
 	if len(got) != 1 || !slices.Equal(got[0].userWins, []string{"cline"}) {
 		t.Errorf("home syncs amp into ~/.agents/skills, which Cline reads: %+v", got)
+	}
+}
+
+func TestUserNameClashes_KiloLoadsTheUserSkill(t *testing.T) {
+	for name, c := range map[string]struct {
+		userTargets, outputs  string
+		userWins, projectWins []string
+	}{
+		"home writes kilo":             {userTargets: "kilo", userWins: []string{"kilo"}},
+		"home writes kilo and codex":   {userTargets: "kilo, codex", userWins: []string{"kilo"}},
+		"home writes codex only":       {userTargets: "codex"},
+		"project uses .kilo/skills":    {userTargets: "kilo", outputs: "outputs:\n  kilo:\n    skills-dir: .kilo/skills\n", userWins: []string{"kilo"}},
+		"project uses a listed folder": {userTargets: "kilo", outputs: "outputs:\n  kilo:\n    skills-dir: team/skills\n", projectWins: []string{"kilo"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			userNameClashProject(t, "kilo",
+				map[string]string{
+					"agnostic-ai.yaml":         "version: 1\ntargets: [" + c.userTargets + "]\n",
+					"skills/gh-issue/SKILL.md": otherSkill("gh-issue"),
+				},
+				map[string]string{"skills/gh-issue/SKILL.md": skillSpec("gh-issue", "")})
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [kilo]\n"+c.outputs)
+
+			var userWins, projectWins []string
+			for _, clash := range clashesInWorkingDir(t) {
+				userWins = append(userWins, clash.userWins...)
+				projectWins = append(projectWins, clash.projectWins...)
+				if strings.Contains(clash.String(), "cannot select this skill") {
+					t.Errorf("a custom skills-dir selects the project copy on kilo: %s", clash)
+				}
+			}
+			if !slices.Equal(userWins, c.userWins) || !slices.Equal(projectWins, c.projectWins) {
+				t.Errorf("user-level wins %v, project wins %v; want %v and %v", userWins, projectWins, c.userWins, c.projectWins)
+			}
+		})
 	}
 }
 

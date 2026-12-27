@@ -450,7 +450,7 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string, out runOu
 	for _, f := range lintMalformedGlobs(unscoped) {
 		out.Summaryf("%s %s: %s (%s); the rule loads in every session\n", out.Bang(), filepath.ToSlash(f.Path), f.Message, f.Code)
 	}
-	for _, c := range userNameClashesWithBuiltins(b, targets, builtins) {
+	for _, c := range userNameClashesWithBuiltins(b, cfg, targets, builtins) {
 		if c.silencedBy(cfg.Sync) == "" {
 			out.Summaryf("%s %s\n", out.Bang(), c)
 		}

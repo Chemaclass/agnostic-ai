@@ -17,6 +17,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/kilo"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -35,7 +36,10 @@ var userNameWinners = map[spec.Kind]map[string]bool{
 	// claude target alone loads the project copy there.
 	// github.com/cline/cline discoverSkills (v4.1.26): disk-global
 	// over project; docs.cline.bot/customization/skills agrees.
-	spec.KindSkill: {"amp": true, "claude": true, "cline": true, "gemini": false},
+	// Kilo-Org/kilocode packages/opencode/src/skill/index.ts (v7.11.3):
+	// ~/.kilo/skills is scanned after .agents/skills and .kilo/skills, and
+	// the last one wins. kilo.ProjectSkillsWin covers the exception.
+	spec.KindSkill: {"amp": true, "claude": true, "cline": true, "gemini": false, "kilo": true},
 	// code.claude.com/docs/en/sub-agents: .claude/agents/ over
 	// ~/.claude/agents/.
 	spec.KindAgent: {"claude": false},
@@ -67,10 +71,15 @@ func (c userNameClash) String() string {
 }
 
 func (c userNameClash) projectSelectionLimit() string {
-	if c.project.Kind != spec.KindSkill || len(c.userWins) == 0 {
+	if c.project.Kind != spec.KindSkill {
 		return ""
 	}
-	return "; project sync cannot select this skill instead on " + strings.Join(c.userWins, ", ")
+	// outputs.kilo.skills-dir can select the project copy on Kilo.
+	stuck := slices.DeleteFunc(slices.Clone(c.userWins), func(t string) bool { return t == "kilo" })
+	if len(stuck) == 0 {
+		return ""
+	}
+	return "; project sync cannot select this skill instead on " + strings.Join(stuck, ", ")
 }
 
 func (c userNameClash) message() string {
@@ -311,11 +320,11 @@ func sameFile(a, b string) bool {
 // userNameClashes compares the project's skills and agents with the
 // user source's, for the targets both write. A missing or broken user
 // home reports nothing: project sync never depends on it.
-func userNameClashes(b spec.Bundle, targets []string) []userNameClash {
-	return userNameClashesWithBuiltins(b, targets, nil)
+func userNameClashes(b spec.Bundle, cfg *config.Config) []userNameClash {
+	return userNameClashesWithBuiltins(b, cfg, cfg.Targets, nil)
 }
 
-func userNameClashesWithBuiltins(b spec.Bundle, targets []string, builtins *builtinLayerResolver) []userNameClash {
+func userNameClashesWithBuiltins(b spec.Bundle, cfg *config.Config, targets []string, builtins *builtinLayerResolver) []userNameClash {
 	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return nil
@@ -362,7 +371,7 @@ func userNameClashesWithBuiltins(b spec.Bundle, targets []string, builtins *buil
 					if !documented || !hasUserLevelSurface(kind.kind, t) || !sameNameIn(kind.kind, t, p, g) || !p.EmitsTo(t) || !homeLoads(kind.kind, t, g, written) || leftOutOf(kind.kind, t, p, g) {
 						continue
 					}
-					if userWins {
+					if userWins && !(t == "kilo" && kilo.ProjectSkillsWin(cfg)) {
 						clash.userWins = append(clash.userWins, t)
 					} else {
 						clash.projectWins = append(clash.projectWins, t)
@@ -382,7 +391,7 @@ func userNameClashesWithBuiltins(b spec.Bundle, targets []string, builtins *buil
 // sync is configured to stay quiet about. A shared name can be on
 // purpose, so it never fails the run.
 func reportUserNameClashes(cmd *cobra.Command, b spec.Bundle, cfg *config.Config) {
-	clashes := userNameClashes(b, cfg.Targets)
+	clashes := userNameClashes(b, cfg)
 	if len(clashes) == 0 {
 		return
 	}

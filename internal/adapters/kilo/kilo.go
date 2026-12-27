@@ -226,6 +226,14 @@ var scannedSkillTrees = map[string]bool{
 	".claude/skills": true,
 }
 
+// ProjectSkillsWin reports whether a project skill replaces a user-level
+// one of the same name: Kilo Code scans `skills.paths` last, and sync
+// lists only a skills dir outside scannedSkillTrees there.
+func ProjectSkillsWin(cfg *config.Config) bool {
+	dir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
+	return !scannedSkillTrees[filepath.ToSlash(filepath.Clean(dir))]
+}
+
 var caps = emit.Capabilities{
 	CommandFields:        emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint"}},
 	Target:               target,
