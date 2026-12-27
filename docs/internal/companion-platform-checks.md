@@ -1,6 +1,6 @@
 # Companion platform checks
 
-These runs record what worked on virtual displays and in virtual machines. Runs on a physical desktop are tracked in [Linux #3222](https://github.com/Chemaclass/agnostic-ai/issues/3222) and [Windows #3221](https://github.com/Chemaclass/agnostic-ai/issues/3221). See [Companion signing and updates](companion-signing.md#first-live-update) for update checks.
+These runs record what worked on virtual displays and in virtual machines. Runs on a physical Windows desktop are tracked in [#3221](https://github.com/Chemaclass/agnostic-ai/issues/3221). No run on a physical Linux desktop is planned: [#3222](https://github.com/Chemaclass/agnostic-ai/issues/3222) closed with the virtual machine results below. See [Companion signing and updates](companion-signing.md#first-live-update) for update checks.
 
 ## Linux
 
