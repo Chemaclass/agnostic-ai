@@ -75,6 +75,7 @@ func prepareSyncTargets(out io.Writer, root string, prior ledger.LedgerSnapshot,
 		found.notePlannedReaders(renders, cfg, targets)
 	}
 	noteUnmanagedDoubleStar(cfg, root, opts.output.OrDefault(defaultOutput))
+	noteClosingTargets(cfg, root, opts.output.OrDefault(defaultOutput))
 	noteUnreadSpecFolders(root, cfg, opts.output.OrDefault(defaultOutput))
 	return targets, found.winners, noteUnreadOverlays(root, opts.output.OrDefault(defaultOutput))
 }
