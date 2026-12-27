@@ -6,6 +6,102 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 ## [Unreleased]
 
+## v0.107.0 - 2026-12-27
+
+### Highlights
+
+- **Deprecated:** `jules` now warns (LINT075). Google closes Jules on December 31, 2026, and a later release removes the target (#5510).
+- MCP `deny` and `ask` rules now match names with a dot or a space on OpenCode and Kilo Code (#5498).
+- `sync --scope user` and Conversations cover every Claude Code folder in `claude-config-dirs`, for several accounts (#5379, #5386).
+- On Wayland, the companion's shortcuts work on GNOME and keep working on KDE Plasma after a login (#5457).
+- Screen readers read the held command or edit with its buttons, and say when a chat waits for you (#5407, #5418).
+
+### General
+
+- On Windows, `conversations start` starts the tool's `.exe` with the brief, and refuses a `.cmd` shim such as an npm install (#5391).
+- On macOS, a session in an editor or JetBrains IDE terminal names the app on its button and brings its window forward (#5380, #5389).
+- `packs add` and `packs update` leave your repository alone when a Git hook runs them, and lock the pack's own commit (#5397).
+- `sync --scope user` keeps an `mcpServers` map you wrote, even an empty one, when it removes its last server there (#5394).
+- `upgrade` no longer tells you to remove npm's own launcher after an npm install (#5445).
+
+#### Companion
+
+- Screen readers read a held request with its buttons, announce waiting chats and sent answers, and keep their place on refresh (#5407, #5408, #5418).
+- Enter and Space open the list after a drag or a screen reader move, and text typed right after the start lands in the search (#5452, #5487).
+- A new shortcut uses the letter you press on any layout, and **Keyboard shortcuts** no longer draws a dark square (#5414, #5467).
+- The circle opens where you left it on macOS and Windows, and gives the keyboard back to your app (#5411, #5443, #5446).
+- The companion and the web interface mark a build that is not a published release as `dev`, with its commit on hover (#5460).
+
+#### Companion on Linux
+
+- On Wayland, shortcuts work on GNOME and last past a login on KDE Plasma, and a second press is no longer ignored (#5457, #5488).
+- With GNOME or Plasma on Wayland, the circle keeps its place, stays over other windows and leaves the keyboard to your app (#5481).
+- Under X11, the circle shows on every workspace and screen, and the list opens beside it on the first click (#5459, #5461, #5462, #5463, #5464, #5465, #5468).
+- Windows are named **Agnostic Companion**, grow with display scale and larger text, and `companion install` adds an app menu entry (#5466, #5469, #5481).
+- **Start at login** follows the desktop's settings, and opening a cloud chat with the browser closed no longer times out (#5457, #5458).
+
+#### Companion on Windows
+
+- The send shortcut is now Ctrl+Alt+Shift+V, so AltGr+V types @ on Czech and Hungarian keyboards. A shortcut you chose stays (#5413).
+- The list stays open when a screen reader moves to one of its buttons, and `Tab` wraps without losing keys (#5491, #5493).
+- **Copy command** updates an `install.ps1` install, and **Start at login** follows the switch in Windows Settings (#5410, #5418).
+
+#### Companion installation and updates
+
+- An update on a busy computer no longer stops halfway, and a start during an update says that one is running (#5418).
+- A failed update or check names its cause, and a newer release is offered once it is out (#5415, #5416, #5418).
+- `companion stop`, `install` and `uninstall` no longer freeze the companion on macOS and Windows while its server starts (#5412).
+- **Install command line tool** finds an existing agnostic-ai, replaces a dead link, and asks you to leave the disk image first (#5417, #5418).
+- The disk image app says to open it again after Quit or Hide, and finds Homebrew's GitHub CLI to check where an update was built (#5418).
+
+#### Companion on macOS
+
+- When macOS blocks a paste into Terminal, the message names the setting to change and the steps to fix it (#5418, #5420, #5453, #5483).
+- A late answer to the System Events question no longer pastes into another app (#5440).
+- Tab reaches every button in the list, and closing the list returns the keyboard to the app in front (#5406, #5441).
+- Opening the running companion again shows the list beside the circle (#5450).
+- The list always shows ⌃⌥ keys, accepts Cmd+Shift+V, and refuses Cmd+C as a shortcut (#5421).
+
+### By tool
+
+#### Claude Code
+
+- `sync --scope user` writes every folder in `claude-config-dirs`, and cleans up one that leaves the list (#5386).
+- Conversations lists, resumes and starts linked chats in each account, and mailbox delivery setup follows that account (#5379, #5386, #5387).
+- `import claude` reads the rules in a subdirectory's `.claude/rules` and keeps them limited to that directory (#5499).
+- On Linux, Conversations no longer offers to resume or delete a running session, and `mailbox` commands work inside it (#5409).
+- `cloud-handoff` stops at the folder trust question with a command to finish, and says what is lost without the GitHub App (#5401, #5402).
+
+#### Kilo Code
+
+- `sync` writes MCP permission keys with Kilo's tool names, so rules match and one server's agent no longer gets another's tools (#5498).
+- `sync` and `doctor` warn when a personal skill replaces the project skill of the same name (#5507).
+
+#### CodeBuddy
+
+- `sync` treats CodeBuddy as a reader of `.agents/skills`, writes no agent skills there, and notes a command listed twice (#5500).
+- `import codebuddy` reads skills from `.agents/skills` as well as `.codebuddy/skills` (#5501).
+
+#### OpenCode
+
+- `sync` writes MCP permission keys with OpenCode's tool names, so `deny` and `ask` match names with a dot or a space (#5498).
+
+#### Codex
+
+- With home `approvals` set, `sync --scope user` writes `approvals_reviewer = "user"`, so Codex 0.180.0+ keeps requests from Auto-review (#5497).
+
+#### Jules
+
+- **Deprecated:** `lint`, `doctor` and `sync` warn (LINT075) when `jules` is selected, and `init --all` leaves it out (#5510).
+
+#### Goose
+
+- `hook run` adds a placeholder `tool_output` to the `PostToolUse` sample payload (#5502).
+
+### Site
+
+- The Ellipsis, Kiro and Windsurf references correct session files, `settings` forms, `oauth.resource`, hook matchers and Devin permissions (#5503).
+
 ## v0.106.0 - 2026-12-19
 
 ### Highlights
