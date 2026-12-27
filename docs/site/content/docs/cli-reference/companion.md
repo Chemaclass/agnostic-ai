@@ -52,7 +52,7 @@ The circle appears at startup. Click it or use the global shortcut to open the c
 
 On GNOME and Plasma under Wayland, the companion runs through XWayland, the part of the desktop that runs X11 apps, because Wayland allows its own apps none of that. After you change the display scale or the text size, restart the companion: until then its text can be blurry or its windows the wrong size.
 
-Tested with GNOME 48 and KDE Plasma 6.3 on X11 and Wayland, in a virtual machine. [Verification on a physical desktop](https://github.com/Chemaclass/agnostic-ai/issues/3222) is open.
+Tested with GNOME 48 and KDE Plasma 6.3 on X11 and Wayland, in a virtual machine. Not tested: a physical desktop, or real sign-ins to Claude Code, Codex, Cursor and a cloud session. [Report a problem](https://github.com/Chemaclass/agnostic-ai/issues) if one fails for you.
 
 On another Wayland desktop, without XWayland, or when you start the companion with `GDK_BACKEND=wayland`, the desktop places the circle and decides which app gets the keyboard. On GNOME and Plasma that means:
 

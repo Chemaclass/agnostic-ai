@@ -29,9 +29,9 @@ print each step as it goes. A build names what your machine lacks before it
 starts. [companion](../docs/site/content/docs/cli-reference/companion.md#companion)
 lists what each system needs. On macOS it installs the companion as an app,
 `Agnostic Companion.app`, with the agnostic-ai icon, signed on your machine.
-Only macOS is supported; Windows
-([#3221](https://github.com/Chemaclass/agnostic-ai/issues/3221)) and Linux
-([#3222](https://github.com/Chemaclass/agnostic-ai/issues/3222)) need someone to run and verify it.
+Only macOS is supported. Windows
+([#3221](https://github.com/Chemaclass/agnostic-ai/issues/3221)) needs someone to run and verify it.
+Linux was checked in a [virtual machine](../docs/internal/companion-platform-checks.md#linux), not on a physical desktop.
 
 Codex and Cursor chats need the `sqlite3` command, as in the web interface.
 
