@@ -111,7 +111,7 @@ function test_import_then_sync_leaves_no_drift() {
 }
 
 function test_import_says_that_a_closed_tool_closed() {
-  assert_contains "Google closed Jules" "$("$BIN" import jules 2>&1)"
+  assert_contains "Google closes Jules" "$("$BIN" import jules 2>&1)"
 }
 
 # ---- ellipsis code review ----------------------------------------------------

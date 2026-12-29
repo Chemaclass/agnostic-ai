@@ -88,7 +88,7 @@ func validateConfigTargets(cfg *config.Config, source string) error {
 	// would be read by no adapter, so its paths would do nothing. A name
 	// near no configured tool may belong to a tool someone adds with -t.
 	for _, t := range slices.Sorted(maps.Keys(cfg.Outputs)) {
-		if slices.Contains(adapters.Names(), t) || slices.Contains(cfg.Targets, t) {
+		if slices.Contains(adapters.Names(), t) || slices.Contains(cfg.Targets, t) || config.ClosedTarget(t) != "" {
 			continue
 		}
 		s := suggest.Name(t, cfg.Targets)
@@ -142,6 +142,9 @@ func validateAgentsOutput(cfg *config.Config, source string) error {
 // (config, -t, the global set), so the message states the fact and leaves
 // the remedy out.
 func notATargetError(name string, targets []string) error {
+	if err := config.ClosedTargetError("", name, ""); err != nil {
+		return err
+	}
 	if slices.Contains(adapters.Names(), name) {
 		if len(targets) == 0 {
 			return errs.Coded(errs.CodeSyncTargetUnknown, "%s is not in this run's targets", name)

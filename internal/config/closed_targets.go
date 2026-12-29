@@ -11,7 +11,12 @@ import (
 // here gets its own message, so no command takes it for a typo.
 var closedTargets = map[string]string{
 	// https://jules.google/docs/changelog/#jules-turndown
-	"jules": "Google closed Jules on December 31, 2026, and v0.108.0 removed the target",
+	"jules": "Google closes Jules on December 31, 2026, so v0.108.0 removed the target",
+}
+
+// ClosedTarget says why target was removed, empty for any other name.
+func ClosedTarget(target string) string {
+	return closedTargets[target]
 }
 
 // ClosedTargetError explains that the tool behind target closed, nil for

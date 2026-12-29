@@ -2,4 +2,4 @@
 
 #### Jules
 
-- **Breaking:** The `jules` target is gone: Google closed Jules on December 31, 2026. Remove `jules` from `targets`, or every command stops (#5511).
+- **Breaking:** The `jules` target is gone, because Google closes Jules on December 31, 2026. Remove `jules` from your config, or commands stop (#5511).

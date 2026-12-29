@@ -120,6 +120,9 @@ func newInitCmd() *cobra.Command {
 			// scaffold, and a typo there left a project the corrected
 			// run then refused as already existing.
 			if flags.fromCLI != "" && flags.fromCLI != "all" && !importer.IsKnownImportSource(flags.fromCLI) {
+				if err := config.ClosedTargetError("", flags.fromCLI, ""); err != nil {
+					return err
+				}
 				return errs.Coded(errs.CodeImportFileUnknown,
 					"unknown source: %q (supported: %s, all)", flags.fromCLI, importSources())
 			}

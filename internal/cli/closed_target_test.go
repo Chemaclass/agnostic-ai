@@ -25,7 +25,7 @@ func assertSaysJulesClosed(t *testing.T, err error, wants ...string) {
 	if err == nil {
 		t.Fatal("want an error that says Jules closed, got none")
 	}
-	for _, want := range append(wants, "Google closed Jules") {
+	for _, want := range append(wants, "Google closes Jules") {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error lacks %q: %v", want, err)
 		}
@@ -64,6 +64,9 @@ func TestClosedTarget_NamesTheLocalFileThatSelectsIt(t *testing.T) {
 func TestClosedTarget_NamedOnTheCommandLine(t *testing.T) {
 	for _, args := range [][]string{
 		{"use", "jules"}, {"sync", "-t", "jules"}, {"import", "jules"}, {"compare", "claude", "jules"}, {"sync", "--scope", "user", "-t", "jules"},
+		{"sync", "--only", "jules"}, {"sync", "--except", "jules"}, {"revert", "--only", "jules"}, {"graph", "--target", "jules"},
+		{"doctor", "environment", "-t", "jules"}, {"init", "--from", "jules"},
+		{"packs", "apply", "./pack", "--targets", "jules"}, {"packs", "check", "./pack", "--targets", "jules"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			seedProjectWithTargets(t, "codex")
@@ -72,6 +75,32 @@ func TestClosedTarget_NamedOnTheCommandLine(t *testing.T) {
 
 			assertSaysJulesClosed(t, err)
 		})
+	}
+}
+
+func TestClosedTarget_PipedToInit(t *testing.T) {
+	_, err := parsePipedSelection("codex,jules")
+
+	assertSaysJulesClosed(t, err)
+}
+
+func TestClosedTarget_LeftInCoverageAccept(t *testing.T) {
+	seedProjectWithTargets(t, "codex")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\ncoverage:\n  accept:\n    - target: jules\n      kind: skills\n      field: model\n      reason: no skills\n")
+
+	_, err := runCLI(t, "lint")
+
+	assertSaysJulesClosed(t, err, "coverage.accept[0]", "remove jules from this entry")
+}
+
+func TestClosedTarget_LeftInATargetBlock(t *testing.T) {
+	seedProjectWithTargets(t, "codex")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "Root\n\n::target jules\nOnly Jules.\n::end\n")
+
+	out, err := runCLI(t, "validate")
+
+	if err == nil || !strings.Contains(out+err.Error(), "remove the ::target jules block") {
+		t.Errorf("validate does not say to remove the block: %v\n%s", err, out)
 	}
 }
 
