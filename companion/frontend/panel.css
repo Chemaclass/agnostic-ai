@@ -10,7 +10,8 @@ body {
   flex-direction: column;
   border-radius: 18px;
   background:
-    linear-gradient(180deg, rgba(242, 237, 229, 0.05), transparent 120px),
+    /* Ends with the search: a group heading that sticks under it is plain ink. */
+    linear-gradient(180deg, rgba(242, 237, 229, 0.05), transparent 58px),
     var(--ink);
   box-shadow:
     inset 0 0 0 1px var(--hairline),
@@ -706,7 +707,7 @@ body {
   --row-action-background: var(--row-lit);
   position: relative;
   display: grid;
-  grid-template-columns: 56px 1fr;
+  grid-template-columns: 40px 1fr;
   align-items: center;
   gap: 8px;
   padding: 8px 8px;
@@ -763,7 +764,30 @@ body {
   }
 }
 
-/* The state mark at the row's left. */
+/* The state mark at the row's left, on the title's line however tall the row gets. */
+
+.row > .state {
+  align-self: start;
+  margin-top: 5px;
+}
+
+.row > .state.has-lock,
+.row > .state.is-working {
+  margin-top: 1px;
+}
+
+/* The subagents turn 27px around the mark's center, so it sits as near the title as keeps them in the row. */
+.row.has-workers > .state {
+  margin-top: 15px;
+}
+
+.row.has-workers > .state.has-lock {
+  margin-top: 11px;
+}
+
+.row.has-workers > .state.is-working {
+  margin-top: 3px;
+}
 
 .state {
   position: relative;
@@ -975,6 +999,10 @@ body {
 .group-title .unread-count {
   color: var(--action);
   font-weight: 500;
+}
+
+.group-title .unread-count::before {
+  content: "· ";
 }
 
 .text {
@@ -1345,6 +1373,13 @@ body {
   font-weight: 600;
 }
 
+.empty-action {
+  display: block;
+  margin: 14px auto 0;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
 /* Foot */
 
 .foot {
@@ -1707,6 +1742,16 @@ kbd {
   /* The card is 16px in from each window edge, so size against it: 8px from its top, above the footer. */
   max-height: calc(100% - 54px);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(242, 237, 229, 0.24) transparent;
+}
+
+/* A shade at the edge where more settings wait: the cover scrolls away with the last row, the shade stays. */
+#menu {
+  background:
+    linear-gradient(var(--ink-high), var(--ink-high)) bottom / 100% 56px no-repeat local,
+    linear-gradient(transparent, rgba(0, 0, 0, 0.6)) bottom / 100% 56px no-repeat scroll,
+    var(--ink-high);
 }
 
 .menu-choice {
@@ -1876,13 +1921,12 @@ kbd {
   padding: 0 8px;
   border-top: 1px solid var(--hairline);
   border-radius: 0 0 8px 8px;
-  color: var(--paper-dim);
+  color: var(--paper);
   font-size: 12.5px;
   text-align: left;
 }
 
 .menu-item:hover {
-  color: var(--paper);
   background: rgba(242, 237, 229, 0.06);
 }
 
@@ -1996,7 +2040,7 @@ button:focus-visible {
 }
 
 .helpers {
-  margin: -2px 0 4px 27px;
+  margin: -2px 0 4px 11px;
   padding-left: 8px;
   border-left: 1.5px solid var(--hairline);
 }
@@ -2344,7 +2388,7 @@ button:focus-visible {
 }
 
 .mailbox-threads {
-  margin: 1px 6px 4px 30px;
+  margin: 1px 6px 4px 14px;
   padding-inline-start: 6px;
   border-inline-start: 1px solid var(--hairline);
 }

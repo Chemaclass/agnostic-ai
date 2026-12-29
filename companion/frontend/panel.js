@@ -297,7 +297,7 @@ function stateMark(conversation, workerCount) {
     for (let worker = 0; worker < workerCount; worker++) {
       const dot = element('span', 'work-worker')
       dot.style.setProperty('--worker-angle', `${worker * 360 / workerCount}deg`)
-      dot.style.setProperty('--worker-radius', `${19 + (worker % 3) * 3}px`)
+      dot.style.setProperty('--worker-radius', `${17 + (worker % 3) * 2}px`)
       dot.append(workSystem())
       workers.append(dot)
     }
@@ -375,6 +375,8 @@ function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensT
 
 /** Narrower than this, a shortened part shows a stub, such as one letter and an ellipsis. */
 const READABLE_PART_PX = 16
+/** Under this a model name is a letter or two, which name no model. */
+const READABLE_MODEL_PX = 48
 
 /**
  * A part of a row's meta line is readable or gone, never a clipped stub. The token figure and the effort show
@@ -392,7 +394,7 @@ function dropMetaStubs(root) {
     const stubs = parts.filter((part) => {
       if (part.clientWidth >= part.scrollWidth - 1) return false
       // A sliver under a pixel rounds clientWidth to 0 yet still paints.
-      return part.matches('.meta-effort, .meta-tokens') || part.getBoundingClientRect().width < READABLE_PART_PX
+      return part.matches('.meta-effort, .meta-tokens') || part.getBoundingClientRect().width < (part.matches('.meta-model') ? READABLE_MODEL_PX : READABLE_PART_PX)
     })
     if (stubs.length === 0) return
     for (const part of stubs) {
@@ -979,15 +981,37 @@ function groupHead(group, toRead) {
   return head
 }
 
+function wayBack(label, go) {
+  const button = element('button', 'confirm-cancel empty-action', label)
+  button.type = 'button'
+  button.dataset.control = 'way-back'
+  button.onclick = go
+  return button
+}
+
+function searchingMessage() {
+  const searching = element('div', 'empty is-searching')
+  searching.append(element('strong', '', 'Searching…'), 'Looking through every conversation.')
+  return searching
+}
+
 function emptyMessage() {
   const empty = element('div', 'empty')
+  // A redraw finds the button that has the keyboard through this id.
+  empty.id = 'list-empty'
   const place = state.pick ? 'all' : state.place
+  const showAll = () => wayBack('Show all', () => {
+    choosePlace('all')
+    queryInput.focus()
+  })
   if (state.query === '' && place !== 'all') {
-    empty.append(element('strong', '', `No ${place} conversations`), 'Choose All to see every conversation.')
+    empty.append(element('strong', '', `No ${place} conversations`), 'Choose All to see every conversation.', showAll())
   } else if (state.query === '') {
     empty.append(element('strong', '', 'No conversations yet'), 'Chats from Claude Code, Codex and Cursor show up here.')
+  } else if (place !== 'all' && state.view?.conversations.length > 0) {
+    empty.append(element('strong', '', `No ${place} conversation matches`), 'Your search matches other conversations.', showAll())
   } else {
-    empty.append(element('strong', '', 'Nothing matches'), 'Try a title, a folder, a branch or words from your last prompt or the latest reply.')
+    empty.append(element('strong', '', 'Nothing matches'), 'Try a title, a folder, a branch or words from your last prompt or the latest reply.', wayBack('Clear search', clearSearch))
   }
   return empty
 }
@@ -1097,9 +1121,7 @@ function draw({ force } = { force: false }) {
     // The rows on screen answer another question, so they give way until this one's answer is here.
     state.drawn = undefined
     drawSummary(undefined, true)
-    const waiting = element('div', 'empty is-searching')
-    waiting.append(element('strong', '', 'Searching…'), 'Looking through every conversation.')
-    list.replaceChildren(waiting)
+    list.replaceChildren(searchingMessage())
     if (focus) restoreListFocus(focus)
     markActive()
     return
@@ -1129,7 +1151,9 @@ function draw({ force } = { force: false }) {
   // The count covers weeks not read yet, so it waits for the last page.
   const stillSearching = state.query !== '' && state.readingOlder === state.query
   drawSummary(view, stillSearching)
-  const signature = JSON.stringify([view.conversations, view.cpuCores, reasons, workingTimes, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
+  // An empty Local or Cloud list says whether All has matches, which its own rows do not show.
+  const allHasRows = state.view?.conversations.length > 0
+  const signature = JSON.stringify([view.conversations, allHasRows, view.cpuCores, reasons, workingTimes, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
   if (!force && signature === state.drawn) return
   state.drawn = signature
 
@@ -1137,7 +1161,7 @@ function draw({ force } = { force: false }) {
   const scroll = list.scrollTop
   const next = document.createDocumentFragment()
   if (groups.length === 0) {
-    next.append(emptyMessage(), ...asidesOf(view))
+    next.append(stillSearching ? searchingMessage() : emptyMessage(), ...asidesOf(view))
     redraw(list, next)
     if (focus) restoreListFocus(focus)
     markActive()

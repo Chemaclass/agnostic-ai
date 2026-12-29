@@ -83,7 +83,7 @@ test('working session CPU leaves helper rows and the search or claims footer alo
   expect(await summary.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(false)
   await expect(page.locator('#companion-version-text')).toHaveText('v0.101.0')
   await page.getByLabel('Search every conversation').fill('Refactor')
-  await expect(summary).toHaveText('1 conversation matches')
+  await expect(summary).toHaveText('1 match')
   await expect(summary).toHaveAttribute('title', '')
   await expect(page.locator('#companion-version-text')).toHaveText('v0.101.0')
 
@@ -92,7 +92,7 @@ test('working session CPU leaves helper rows and the search or claims footer alo
   await expect(page.locator('#mailbox-open-claims')).toBeVisible()
   await expect(page.locator('#summary')).toBeEmpty()
   await page.getByLabel('Search every conversation').fill('Refactor')
-  await expect(page.locator('#summary')).toHaveText('1 conversation matches')
+  await expect(page.locator('#summary')).toHaveText('1 match')
   await expect(page.locator('#companion-version-text')).toHaveText('v0.101.0')
 })
 
@@ -158,7 +158,7 @@ test('Claude Code and Codex rows show the tokens they used today, other rows and
   }
 
   await page.getByLabel('Search every conversation').fill('Refactor')
-  await expect(page.locator('#summary')).toHaveText('1 conversation matches')
+  await expect(page.locator('#summary')).toHaveText('1 match')
   await expect(row(page, 'Refactor the search index')).toBeVisible()
   await expect(page.locator('.meta-tokens')).toHaveCount(0)
   await expect(page.locator('#tokens-total')).toBeHidden()
@@ -408,7 +408,7 @@ test('the 432px footer leaves only its search summary to shorten', async ({ page
   await expect(summary).toBeEmpty()
 
   await page.getByLabel('Search every conversation').fill('Review')
-  await expect(summary).toHaveText('1 conversation matches')
+  await expect(summary).toHaveText('1 match')
   await expect(summary).toHaveCSS('text-overflow', 'ellipsis')
   expect(await summary.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true)
   const bounds = (await footer.boundingBox())!
@@ -4011,13 +4011,13 @@ test('a search shows the newest matches while older weeks are still read', async
   await expect(page.locator('#summary')).toHaveText('Searching…')
 
   await expect(row(page, 'Write the onboarding guide')).toBeVisible()
-  await expect(page.locator('#summary')).toHaveText('8 conversations match')
+  await expect(page.locator('#summary')).toHaveText('8 matches')
 })
 
 test('a search read again after a new list keeps its whole answer on screen', async ({ page }) => {
   await openPanel(page, 'paged-search')
   await page.getByLabel('Search every conversation').fill('the')
-  await expect(page.locator('#summary')).toHaveText('8 conversations match')
+  await expect(page.locator('#summary')).toHaveText('8 matches')
 
   const readAgain = page.waitForResponse((response) => response.url().includes('q=the') && !response.url().includes('before='))
   await page.request.post('/dev/arrive')
@@ -4025,7 +4025,7 @@ test('a search read again after a new list keeps its whole answer on screen', as
   // The first page is in; a partial draw would have dropped the older weeks by now.
   await page.waitForTimeout(300)
   expect(await row(page, 'Write the onboarding guide').count()).toBe(1)
-  expect(await page.locator('#summary').textContent()).toBe('8 conversations match')
+  expect(await page.locator('#summary').textContent()).toBe('8 matches')
 })
 
 test('a search started again while older weeks load keeps the rows already shown', async ({ page }) => {
@@ -4045,7 +4045,7 @@ test('a search started again while older weeks load keeps the rows already shown
   expect(await row(page, 'Draft the release notes').count()).toBe(1)
 
   await expect(row(page, 'Write the onboarding guide')).toBeVisible()
-  await expect(page.locator('#summary')).toHaveText('8 conversations match')
+  await expect(page.locator('#summary')).toHaveText('8 matches')
 })
 
 test('a page of an older search never draws over a newer one', async ({ page }) => {
@@ -4057,7 +4057,7 @@ test('a page of an older search never draws over a newer one', async ({ page }) 
   await search.fill('login')
 
   await expect(row(page, 'Fix the login redirect')).toBeVisible()
-  await expect(page.locator('#summary')).toHaveText('1 conversation matches')
+  await expect(page.locator('#summary')).toHaveText('1 match')
   await page.waitForTimeout(1_500)
   await expect(rows(page)).toHaveCount(1)
 })
@@ -5187,7 +5187,7 @@ test('a search in pick mode never offers an archived chat, and Enter then sends 
 
   // The search's answer is in once the list says nothing matches.
   await expect(page.locator('#list > .empty')).toContainText('Nothing matches')
-  await expect(page.locator('#summary')).toHaveText('No conversation matches')
+  await expect(page.locator('#summary')).toHaveText('No matches')
   await expect(groupTitle(page, 'Archived')).toHaveCount(0)
   await expect(row(page, 'Bump the Go version')).toHaveCount(0)
   await page.keyboard.press('Enter')
@@ -5196,7 +5196,7 @@ test('a search in pick mode never offers an archived chat, and Enter then sends 
   await page.getByLabel('Search every conversation').fill('login')
   await expect(rows(page)).toHaveCount(1)
   await expect(row(page, 'Fix the login redirect')).toBeVisible()
-  await expect(page.locator('#summary')).toHaveText('1 conversation matches')
+  await expect(page.locator('#summary')).toHaveText('1 match')
   const calls = await calledPaths(page)
   expect(calls).not.toContain('/api/send')
   expect(calls).not.toContain('/api/open')
@@ -6342,4 +6342,121 @@ test('a new file conflict closes an open delete confirmation without deleting', 
   await expect(row(page, 'Tidy the old branches')).toHaveClass(/needs-you/)
   await expect(deleteDialog(page)).toBeHidden()
   expect(deletes).toEqual([])
+})
+
+test('a search that finds nothing offers to clear itself, and the cursor goes back to the search', async ({ page }) => {
+  await openPanel(page)
+  const before = await rows(page).count()
+  const search = page.getByLabel('Search every conversation')
+  await search.fill('zzzz')
+  await expect(page.locator('#list > .empty')).toContainText('Nothing matches')
+  await page.locator('#list').getByRole('button', { name: 'Clear search' }).click()
+  await expect(search).toHaveValue('')
+  await expect(search).toBeFocused()
+  await expect(rows(page)).toHaveCount(before)
+})
+
+test('an empty Cloud list offers All', async ({ page }) => {
+  await openPanel(page, 'duplicate-projects')
+  await page.getByRole('button', { name: 'Cloud', exact: true }).click()
+  await expect(page.getByText('No cloud conversations')).toBeVisible()
+  await page.locator('#list').getByRole('button', { name: 'Show all' }).click()
+  await expect(page.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(rows(page).first()).toBeVisible()
+  await expect(page.getByLabel('Search every conversation')).toBeFocused()
+})
+
+test('a search whose matches the Cloud choice hides offers All and keeps the search', async ({ page }) => {
+  await openPanel(page)
+  await page.getByRole('button', { name: 'Cloud', exact: true }).click()
+  const search = page.getByLabel('Search every conversation')
+  await search.fill('login')
+  await expect(page.getByText('No cloud conversation matches')).toBeVisible()
+  const showAll = page.locator('#list').getByRole('button', { name: 'Show all' })
+  await showAll.focus()
+  await page.keyboard.press('Enter')
+  await expect(search).toHaveValue('login')
+  await expect(row(page, 'Fix the login redirect')).toBeVisible()
+})
+
+test('a Cloud search says nothing about matches while older weeks are still read', async ({ page }) => {
+  await openPanel(page, 'paged-search')
+  await page.getByRole('button', { name: 'Cloud', exact: true }).click()
+  const said: string[] = []
+  await page.exposeFunction('heard', (text: string) => { said.push(text) })
+  await page.evaluate(() => {
+    const list = document.querySelector('#list')!
+    new MutationObserver(() => {
+      const head = list.querySelector('.empty strong')?.textContent
+      if (head && document.querySelector('#summary')!.textContent === 'Searching…') void (window as unknown as { heard(text: string): void }).heard(head)
+    }).observe(list, { childList: true, subtree: true })
+  })
+  await page.getByLabel('Search every conversation').fill('the')
+  await expect(page.locator('#summary')).not.toHaveText('Searching…', { timeout: 8000 })
+  expect(new Set(said)).toEqual(new Set(['Searching…']))
+})
+
+test('an empty Cloud search follows a match that arrives under All', async ({ page }) => {
+  await openPanel(page)
+  let matches = false
+  await page.route('**/api/inbox?q=*', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    if (!matches) Object.assign(body.view, { conversations: [], matches: 0 })
+    await route.fulfill({ response, json: body })
+  })
+  await page.getByRole('button', { name: 'Cloud', exact: true }).click()
+  await page.getByLabel('Search every conversation').fill('login')
+  await expect(page.getByText('Nothing matches')).toBeVisible()
+  matches = true
+  await page.request.post('/dev/arrive')
+  await expect(page.getByText('No cloud conversation matches')).toBeVisible()
+})
+
+test('a mark with subagents stays near its title and keeps them inside the row', async ({ page }) => {
+  await openPanel(page, 'approvals')
+  const target = page.locator('.row.has-workers').first()
+  await expect(target).toBeVisible()
+  const box = (await target.boundingBox())!
+  const mark = (await target.locator('.state').boundingBox())!
+  const title = (await target.locator('.title').boundingBox())!
+  const center = mark.y + mark.height / 2
+  expect(Math.abs(center - (title.y + title.height / 2))).toBeLessThanOrEqual(11)
+  expect(center - 27).toBeGreaterThanOrEqual(box.y - 0.5)
+  expect(center + 27).toBeLessThanOrEqual(box.y + box.height + 0.5)
+})
+
+test('a mark sits beside its title, also on a tall row, and leaves the title most of the width', async ({ page }) => {
+  await openPanel(page, 'companion-approve')
+  const target = row(page, 'Clean the build folder')
+  const box = (await target.boundingBox())!
+  const mark = (await target.locator('.state').boundingBox())!
+  const title = (await target.locator('.title').boundingBox())!
+  expect(box.height).toBeGreaterThan(150)
+  expect(Math.abs(mark.y + mark.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(2)
+  expect(title.x - box.x).toBeLessThanOrEqual(56)
+})
+
+test('Select stays quieter than what needs the person', async ({ page }) => {
+  await openPanel(page)
+  await expect(page.locator('#prompt-select')).not.toHaveCSS('color', 'rgb(240, 163, 94)')
+})
+
+test('a model name too narrow to read leaves the meta line at every width', async ({ page }) => {
+  await openPanel(page, 'tokens-today')
+  // Fonts differ between systems, so no single width makes the name narrow on all of them.
+  const seen = await row(page, 'Refactor the search index').locator('.meta').evaluate(async (meta) => {
+    const model = meta.querySelector<HTMLElement>('.meta-model')!
+    const states: { dropped: boolean; whole: boolean; width: number }[] = []
+    for (let width = 700; width >= 160; width -= 6) {
+      ;(meta as HTMLElement).style.width = `${width}px`
+      window.dispatchEvent(new Event('resize'))
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      states.push({ dropped: model.classList.contains('is-dropped'), whole: model.clientWidth >= model.scrollWidth - 1, width: model.getBoundingClientRect().width })
+    }
+    return states
+  })
+  expect(seen[0].dropped).toBe(false)
+  expect(seen.some((state) => state.dropped)).toBe(true)
+  expect(seen.filter((state) => !state.dropped && !state.whole && state.width < 48)).toEqual([])
 })
