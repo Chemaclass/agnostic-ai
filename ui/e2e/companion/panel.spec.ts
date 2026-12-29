@@ -6366,6 +6366,32 @@ test('an empty Cloud list offers All', async ({ page }) => {
   await expect(page.getByLabel('Search every conversation')).toBeFocused()
 })
 
+test('a search whose matches the Cloud choice hides offers All and keeps the search', async ({ page }) => {
+  await openPanel(page)
+  await page.getByRole('button', { name: 'Cloud', exact: true }).click()
+  const search = page.getByLabel('Search every conversation')
+  await search.fill('login')
+  await expect(page.getByText('No cloud conversation matches')).toBeVisible()
+  const showAll = page.locator('#list').getByRole('button', { name: 'Show all' })
+  await showAll.focus()
+  await page.keyboard.press('Enter')
+  await expect(search).toHaveValue('login')
+  await expect(row(page, 'Fix the login redirect')).toBeVisible()
+})
+
+test('a mark with subagents stays near its title and keeps them inside the row', async ({ page }) => {
+  await openPanel(page, 'approvals')
+  const target = page.locator('.row.has-workers').first()
+  await expect(target).toBeVisible()
+  const box = (await target.boundingBox())!
+  const mark = (await target.locator('.state').boundingBox())!
+  const title = (await target.locator('.title').boundingBox())!
+  const center = mark.y + mark.height / 2
+  expect(Math.abs(center - (title.y + title.height / 2))).toBeLessThanOrEqual(11)
+  expect(center - 27).toBeGreaterThanOrEqual(box.y - 0.5)
+  expect(center + 27).toBeLessThanOrEqual(box.y + box.height + 0.5)
+})
+
 test('a mark sits beside its title, also on a tall row, and leaves the title most of the width', async ({ page }) => {
   await openPanel(page, 'companion-approve')
   const target = row(page, 'Clean the build folder')

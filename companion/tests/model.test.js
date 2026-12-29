@@ -614,7 +614,7 @@ test('sums up a search, and says nothing without one', () => {
   assert.equal(summaryOf(found(0, 0), 'parser'), 'No matches')
   assert.equal(summaryOf(found(1, 1), 'parser'), '1 match')
   assert.equal(summaryOf(found(12, 12), 'parser'), '12 matches')
-  assert.equal(summaryOf(found(40, 25), 'parser'), 'Newest 25 of 40')
+  assert.equal(summaryOf(found(40, 25), 'parser'), 'Newest 25 of 40 matches')
 })
 
 test('moves through the rows and stops at the ends', () => {

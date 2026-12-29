@@ -776,10 +776,17 @@ body {
   margin-top: 1px;
 }
 
-/* The subagents turn around the mark, so it needs room above and below. */
+/* The subagents turn 27px around the mark's center, so it sits as near the title as keeps them in the row. */
 .row.has-workers > .state {
-  align-self: center;
-  margin-top: 0;
+  margin-top: 15px;
+}
+
+.row.has-workers > .state.has-lock {
+  margin-top: 11px;
+}
+
+.row.has-workers > .state.is-working {
+  margin-top: 3px;
 }
 
 .state {
@@ -2381,7 +2388,7 @@ button:focus-visible {
 }
 
 .mailbox-threads {
-  margin: 1px 6px 4px 30px;
+  margin: 1px 6px 4px 14px;
   padding-inline-start: 6px;
   border-inline-start: 1px solid var(--hairline);
 }

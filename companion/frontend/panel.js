@@ -375,7 +375,7 @@ function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensT
 
 /** Narrower than this, a shortened part shows a stub, such as one letter and an ellipsis. */
 const READABLE_PART_PX = 16
-/** Under this a model name is only its first letter, which names no model. */
+/** Under this a model name is a letter or two, which name no model. */
 const READABLE_MODEL_PX = 48
 
 /**
@@ -991,14 +991,19 @@ function wayBack(label, go) {
 
 function emptyMessage() {
   const empty = element('div', 'empty')
+  // A redraw finds the button that has the keyboard through this id.
+  empty.id = 'list-empty'
   const place = state.pick ? 'all' : state.place
+  const showAll = () => wayBack('Show all', () => {
+    choosePlace('all')
+    queryInput.focus()
+  })
   if (state.query === '' && place !== 'all') {
-    empty.append(element('strong', '', `No ${place} conversations`), 'Choose All to see every conversation.', wayBack('Show all', () => {
-      choosePlace('all')
-      queryInput.focus()
-    }))
+    empty.append(element('strong', '', `No ${place} conversations`), 'Choose All to see every conversation.', showAll())
   } else if (state.query === '') {
     empty.append(element('strong', '', 'No conversations yet'), 'Chats from Claude Code, Codex and Cursor show up here.')
+  } else if (place !== 'all' && state.view?.conversations.length > 0) {
+    empty.append(element('strong', '', `No ${place} conversation matches`), 'Your search matches other conversations.', showAll())
   } else {
     empty.append(element('strong', '', 'Nothing matches'), 'Try a title, a folder, a branch or words from your last prompt or the latest reply.', wayBack('Clear search', clearSearch))
   }

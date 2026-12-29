@@ -1473,7 +1473,7 @@ export function summaryOf(view, query) {
   if (query !== '') {
     if (view.matches === 0) return 'No matches'
     // More matched than the list reads: say so instead of showing fewer rows than the count.
-    if (view.conversations.length < view.matches) return `Newest ${view.conversations.length} of ${view.matches}`
+    if (view.conversations.length < view.matches) return `Newest ${view.conversations.length} of ${view.matches} matches`
     return view.matches === 1 ? '1 match' : `${view.matches} matches`
   }
   if (claimsButtonOf(view).shown) return ''
