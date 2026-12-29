@@ -6442,13 +6442,21 @@ test('Select stays quieter than what needs the person', async ({ page }) => {
   await expect(page.locator('#prompt-select')).not.toHaveCSS('color', 'rgb(240, 163, 94)')
 })
 
-test('a model name too narrow to read leaves the meta line instead of showing one letter', async ({ page }) => {
+test('a model name too narrow to read leaves the meta line at every width', async ({ page }) => {
   await openPanel(page, 'tokens-today')
-  const meta = row(page, 'Refactor the search index').locator('.meta')
-  const model = meta.locator('.meta-model')
-  await expect(model).toHaveClass(/is-dropped/)
-  await expect(meta).toContainText('12.4M tokens')
-  await meta.evaluate((node) => { (node as HTMLElement).style.width = '700px' })
-  await page.evaluate(() => window.dispatchEvent(new Event('resize')))
-  await expect(model).not.toHaveClass(/is-dropped/)
+  // Fonts differ between systems, so no single width makes the name narrow on all of them.
+  const seen = await row(page, 'Refactor the search index').locator('.meta').evaluate(async (meta) => {
+    const model = meta.querySelector<HTMLElement>('.meta-model')!
+    const states: { dropped: boolean; whole: boolean; width: number }[] = []
+    for (let width = 700; width >= 160; width -= 6) {
+      ;(meta as HTMLElement).style.width = `${width}px`
+      window.dispatchEvent(new Event('resize'))
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      states.push({ dropped: model.classList.contains('is-dropped'), whole: model.clientWidth >= model.scrollWidth - 1, width: model.getBoundingClientRect().width })
+    }
+    return states
+  })
+  expect(seen[0].dropped).toBe(false)
+  expect(seen.some((state) => state.dropped)).toBe(true)
+  expect(seen.filter((state) => !state.dropped && !state.whole && state.width < 48)).toEqual([])
 })
