@@ -6379,6 +6379,40 @@ test('a search whose matches the Cloud choice hides offers All and keeps the sea
   await expect(row(page, 'Fix the login redirect')).toBeVisible()
 })
 
+test('a Cloud search says nothing about matches while older weeks are still read', async ({ page }) => {
+  await openPanel(page, 'paged-search')
+  await page.getByRole('button', { name: 'Cloud', exact: true }).click()
+  const said: string[] = []
+  await page.exposeFunction('heard', (text: string) => { said.push(text) })
+  await page.evaluate(() => {
+    const list = document.querySelector('#list')!
+    new MutationObserver(() => {
+      const head = list.querySelector('.empty strong')?.textContent
+      if (head && document.querySelector('#summary')!.textContent === 'Searching…') void (window as unknown as { heard(text: string): void }).heard(head)
+    }).observe(list, { childList: true, subtree: true })
+  })
+  await page.getByLabel('Search every conversation').fill('the')
+  await expect(page.locator('#summary')).not.toHaveText('Searching…', { timeout: 8000 })
+  expect(new Set(said)).toEqual(new Set(['Searching…']))
+})
+
+test('an empty Cloud search follows a match that arrives under All', async ({ page }) => {
+  await openPanel(page)
+  let matches = false
+  await page.route('**/api/inbox?q=*', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    if (!matches) Object.assign(body.view, { conversations: [], matches: 0 })
+    await route.fulfill({ response, json: body })
+  })
+  await page.getByRole('button', { name: 'Cloud', exact: true }).click()
+  await page.getByLabel('Search every conversation').fill('login')
+  await expect(page.getByText('Nothing matches')).toBeVisible()
+  matches = true
+  await page.request.post('/dev/arrive')
+  await expect(page.getByText('No cloud conversation matches')).toBeVisible()
+})
+
 test('a mark with subagents stays near its title and keeps them inside the row', async ({ page }) => {
   await openPanel(page, 'approvals')
   const target = page.locator('.row.has-workers').first()

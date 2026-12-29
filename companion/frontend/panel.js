@@ -989,6 +989,12 @@ function wayBack(label, go) {
   return button
 }
 
+function searchingMessage() {
+  const searching = element('div', 'empty is-searching')
+  searching.append(element('strong', '', 'Searching…'), 'Looking through every conversation.')
+  return searching
+}
+
 function emptyMessage() {
   const empty = element('div', 'empty')
   // A redraw finds the button that has the keyboard through this id.
@@ -1115,9 +1121,7 @@ function draw({ force } = { force: false }) {
     // The rows on screen answer another question, so they give way until this one's answer is here.
     state.drawn = undefined
     drawSummary(undefined, true)
-    const waiting = element('div', 'empty is-searching')
-    waiting.append(element('strong', '', 'Searching…'), 'Looking through every conversation.')
-    list.replaceChildren(waiting)
+    list.replaceChildren(searchingMessage())
     if (focus) restoreListFocus(focus)
     markActive()
     return
@@ -1147,7 +1151,9 @@ function draw({ force } = { force: false }) {
   // The count covers weeks not read yet, so it waits for the last page.
   const stillSearching = state.query !== '' && state.readingOlder === state.query
   drawSummary(view, stillSearching)
-  const signature = JSON.stringify([view.conversations, view.cpuCores, reasons, workingTimes, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
+  // An empty Local or Cloud list says whether All has matches, which its own rows do not show.
+  const allHasRows = state.view?.conversations.length > 0
+  const signature = JSON.stringify([view.conversations, allHasRows, view.cpuCores, reasons, workingTimes, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
   if (!force && signature === state.drawn) return
   state.drawn = signature
 
@@ -1155,7 +1161,7 @@ function draw({ force } = { force: false }) {
   const scroll = list.scrollTop
   const next = document.createDocumentFragment()
   if (groups.length === 0) {
-    next.append(emptyMessage(), ...asidesOf(view))
+    next.append(stillSearching ? searchingMessage() : emptyMessage(), ...asidesOf(view))
     redraw(list, next)
     if (focus) restoreListFocus(focus)
     markActive()
