@@ -297,7 +297,7 @@ function stateMark(conversation, workerCount) {
     for (let worker = 0; worker < workerCount; worker++) {
       const dot = element('span', 'work-worker')
       dot.style.setProperty('--worker-angle', `${worker * 360 / workerCount}deg`)
-      dot.style.setProperty('--worker-radius', `${19 + (worker % 3) * 3}px`)
+      dot.style.setProperty('--worker-radius', `${17 + (worker % 3) * 2}px`)
       dot.append(workSystem())
       workers.append(dot)
     }
@@ -375,6 +375,8 @@ function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensT
 
 /** Narrower than this, a shortened part shows a stub, such as one letter and an ellipsis. */
 const READABLE_PART_PX = 16
+/** Under this a model name is only its first letter, which names no model. */
+const READABLE_MODEL_PX = 48
 
 /**
  * A part of a row's meta line is readable or gone, never a clipped stub. The token figure and the effort show
@@ -392,7 +394,7 @@ function dropMetaStubs(root) {
     const stubs = parts.filter((part) => {
       if (part.clientWidth >= part.scrollWidth - 1) return false
       // A sliver under a pixel rounds clientWidth to 0 yet still paints.
-      return part.matches('.meta-effort, .meta-tokens') || part.getBoundingClientRect().width < READABLE_PART_PX
+      return part.matches('.meta-effort, .meta-tokens') || part.getBoundingClientRect().width < (part.matches('.meta-model') ? READABLE_MODEL_PX : READABLE_PART_PX)
     })
     if (stubs.length === 0) return
     for (const part of stubs) {
@@ -979,15 +981,26 @@ function groupHead(group, toRead) {
   return head
 }
 
+function wayBack(label, go) {
+  const button = element('button', 'confirm-cancel empty-action', label)
+  button.type = 'button'
+  button.dataset.control = 'way-back'
+  button.onclick = go
+  return button
+}
+
 function emptyMessage() {
   const empty = element('div', 'empty')
   const place = state.pick ? 'all' : state.place
   if (state.query === '' && place !== 'all') {
-    empty.append(element('strong', '', `No ${place} conversations`), 'Choose All to see every conversation.')
+    empty.append(element('strong', '', `No ${place} conversations`), 'Choose All to see every conversation.', wayBack('Show all', () => {
+      choosePlace('all')
+      queryInput.focus()
+    }))
   } else if (state.query === '') {
     empty.append(element('strong', '', 'No conversations yet'), 'Chats from Claude Code, Codex and Cursor show up here.')
   } else {
-    empty.append(element('strong', '', 'Nothing matches'), 'Try a title, a folder, a branch or words from your last prompt or the latest reply.')
+    empty.append(element('strong', '', 'Nothing matches'), 'Try a title, a folder, a branch or words from your last prompt or the latest reply.', wayBack('Clear search', clearSearch))
   }
   return empty
 }

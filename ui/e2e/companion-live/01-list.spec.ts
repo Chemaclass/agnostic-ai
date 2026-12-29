@@ -40,7 +40,7 @@ test('flow 1: All, Local and Cloud filter the list; search finds rows across con
   await search.fill('payment')
   await expect(page.getByRole('listitem').and(page.locator('#list .row'))).toHaveCount(1)
   await expect(row(page, 'Review the payment PR')).toBeVisible()
-  await expect(page.locator('#summary')).toHaveText('1 conversation matches')
+  await expect(page.locator('#summary')).toHaveText('1 match')
   // A word only in a prompt (the old docs chat is archived).
   await search.fill('broken links')
   await expect(row(page, 'Fix the broken links on the docs site')).toBeVisible()

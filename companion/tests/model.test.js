@@ -494,7 +494,7 @@ test('the Companion footer shows the working sessions\' CPU when search and file
   assert.equal(cpuTotalTooltipOf({ ...view, cpuCores: 0 }), '')
   assert.equal(summaryOf({ ...view, mailboxClaims: { paths: 1 } }, ''), '')
   assert.equal(summaryOf({ ...view, mailboxClaims: { paths: 0, conflicts: 1 } }, ''), '')
-  assert.equal(summaryOf({ ...view, matches: 0 }, 'missing'), 'No conversation matches')
+  assert.equal(summaryOf({ ...view, matches: 0 }, 'missing'), 'No matches')
 })
 
 // The same strings as the web client's tests in ui/src/model/conversations.test.ts, so both clients read alike.
@@ -611,10 +611,10 @@ test('tells same-named folders apart with their own separators and skips rows wi
 test('sums up a search, and says nothing without one', () => {
   assert.equal(summaryOf({ needsYou: 3 }, ''), '')
   const found = (matches, shown) => ({ needsYou: 3, matches, conversations: Array.from({ length: shown }, (_, i) => row(String(i), 'active')) })
-  assert.equal(summaryOf(found(0, 0), 'parser'), 'No conversation matches')
-  assert.equal(summaryOf(found(1, 1), 'parser'), '1 conversation matches')
-  assert.equal(summaryOf(found(12, 12), 'parser'), '12 conversations match')
-  assert.equal(summaryOf(found(40, 25), 'parser'), '40 conversations match; the newest 25 show')
+  assert.equal(summaryOf(found(0, 0), 'parser'), 'No matches')
+  assert.equal(summaryOf(found(1, 1), 'parser'), '1 match')
+  assert.equal(summaryOf(found(12, 12), 'parser'), '12 matches')
+  assert.equal(summaryOf(found(40, 25), 'parser'), 'Newest 25 of 40')
 })
 
 test('moves through the rows and stops at the ends', () => {
@@ -781,7 +781,7 @@ test('pick mode counts only the rows it offers, so a search foot never counts an
   const view = { conversations: [row('a', 'unread'), row('d', 'completed'), row('e', 'dormant')], needsYou: 1, matches: 3 }
   assert.deepEqual(pickViewOf(view), { conversations: [row('a', 'unread')], needsYou: 1, matches: 1 })
   assert.deepEqual(pickViewOf({ conversations: [row('d', 'dormant')], needsYou: 0 }), { conversations: [], needsYou: 0 })
-  assert.equal(summaryOf(pickViewOf({ conversations: [row('d', 'dormant')], needsYou: 0, matches: 1 }), 'go'), 'No conversation matches')
+  assert.equal(summaryOf(pickViewOf({ conversations: [row('d', 'dormant')], needsYou: 0, matches: 1 }), 'go'), 'No matches')
 })
 
 test('pick mode keeps the selected row while it is offered, else selects the first row the text can be typed into, else the first row', () => {

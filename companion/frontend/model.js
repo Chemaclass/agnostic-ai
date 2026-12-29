@@ -1471,10 +1471,10 @@ export function afterPage(view, later) {
 /** The line at the foot shows search results or agent CPU use. */
 export function summaryOf(view, query) {
   if (query !== '') {
-    if (view.matches === 0) return 'No conversation matches'
+    if (view.matches === 0) return 'No matches'
     // More matched than the list reads: say so instead of showing fewer rows than the count.
-    if (view.conversations.length < view.matches) return `${view.matches} conversations match; the newest ${view.conversations.length} show`
-    return view.matches === 1 ? '1 conversation matches' : `${view.matches} conversations match`
+    if (view.conversations.length < view.matches) return `Newest ${view.conversations.length} of ${view.matches}`
+    return view.matches === 1 ? '1 match' : `${view.matches} matches`
   }
   if (claimsButtonOf(view).shown) return ''
   const share = cpuTotalShareOf(view)
