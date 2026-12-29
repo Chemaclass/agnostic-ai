@@ -99,16 +99,16 @@ func TestSync_FirstRunListLeavesOutATargetThatDidNotEmit(t *testing.T) {
 func TestSync_FirstRunListLeavesOutUnsupportedKinds(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	isolateGit(t)
-	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [jules]\n")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [crush]\n")
 	writeFile(t, ".agnostic-ai/rules/style.md", "---\nname: style\ndescription: Style.\n---\nKeep it short.\n")
-	writeFile(t, ".agnostic-ai/skills/review/SKILL.md", "---\nname: review\ndescription: Review a PR.\n---\nReview.\n")
+	writeFile(t, ".agnostic-ai/agents/review.md", "---\nname: review\ndescription: Review a PR.\n---\nReview.\n")
 	log := captureLog(t)
 
 	if out, err := runCLI(t, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
-	if !strings.Contains(log.String(), "jules now reads") || strings.Contains(log.String(), "1 skill") {
-		t.Errorf("list should name jules without the unsupported skill:\n%s", log.String())
+	if !strings.Contains(log.String(), "crush now reads") || strings.Contains(log.String(), "1 agent") {
+		t.Errorf("list should name crush without the unsupported agent:\n%s", log.String())
 	}
 }
 

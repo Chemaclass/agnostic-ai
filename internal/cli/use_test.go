@@ -117,13 +117,12 @@ func TestUse_ARetryImportsWhatAnEarlierRunLeft(t *testing.T) {
 	}
 }
 
-// jules has no importer; its AGENTS.md is folded in as root instructions.
-func TestUse_AToolWithoutAnImporterKeepsItsInstructions(t *testing.T) {
+func TestUse_AToolThatReadsAGENTSKeepsItsInstructions(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	writeFile(t, "AGENTS.md", "# Agents\n\n## Reviews\n\nKeep PRs small.\n")
 
-	if out, err := runCLI(t, "use", "jules"); err != nil {
-		t.Fatalf("use jules: %v\n%s", err, out)
+	if out, err := runCLI(t, "use", "crush"); err != nil {
+		t.Fatalf("use crush: %v\n%s", err, out)
 	}
 
 	if got := readFile(t, "AGENTS.md"); !strings.Contains(got, "Keep PRs small.") {
@@ -139,8 +138,8 @@ func TestUse_KeepsFlatInstructionsBesideAnExistingBody(t *testing.T) {
 	runSyncOK(t)
 	writeFile(t, "AGENTS.md", "Keep PRs small.\nNever touch prod.\n")
 
-	if out, err := runCLI(t, "use", "jules"); err != nil {
-		t.Logf("use jules: %v\n%s", err, out)
+	if out, err := runCLI(t, "use", "crush"); err != nil {
+		t.Logf("use crush: %v\n%s", err, out)
 	}
 
 	if got := readFile(t, "AGENTS.md"); !strings.Contains(got, "Never touch prod.") {

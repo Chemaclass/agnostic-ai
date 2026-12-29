@@ -111,7 +111,7 @@ verify:
 }
 
 func TestDefaultTargets(t *testing.T) {
-	// amp, warp, jules, goose, and augment are intentionally absent:
+	// amp, warp, goose, and augment are intentionally absent:
 	// each only contributes to the shared root AGENTS.md and has no
 	// unique default output, so the default set keeps to targets with a
 	// native surface of their own.

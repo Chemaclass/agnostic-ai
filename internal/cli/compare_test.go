@@ -387,11 +387,11 @@ func TestCompare_ReportsExcludedSkillAndUnsupportedKind(t *testing.T) {
 	silence(t)
 	writeFile(t, ".agnostic-ai/skills/claude-only/SKILL.md", "---\nname: claude-only\ndescription: Review.\ntarget: claude\nargument-hint: '[file]'\n---\n\nReview.\n")
 	writeFile(t, ".agnostic-ai/skills/review/SKILL.md", "---\nname: review\ndescription: Review.\nargument-hint: '[file]'\n---\n\nReview.\n")
-	out := compareJSON(t, "claude", "jules")
-	if r := findCompareResult(t, out, ".agnostic-ai/skills/claude-only/SKILL.md", "argument-hint", "jules"); r.Status != statusExcluded {
+	out := compareJSON(t, "claude", "ellipsis")
+	if r := findCompareResult(t, out, ".agnostic-ai/skills/claude-only/SKILL.md", "argument-hint", "ellipsis"); r.Status != statusExcluded {
 		t.Errorf("filtered skill: %+v, want excluded", r)
 	}
-	if r := findCompareResult(t, out, ".agnostic-ai/skills/review/SKILL.md", "argument-hint", "jules"); r.Status != statusUnsupported {
+	if r := findCompareResult(t, out, ".agnostic-ai/skills/review/SKILL.md", "argument-hint", "ellipsis"); r.Status != statusUnsupported {
 		t.Errorf("unsupported skill: %+v, want unsupported", r)
 	}
 }

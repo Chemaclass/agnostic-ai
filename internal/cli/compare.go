@@ -187,6 +187,9 @@ func newCompareCmd() *cobra.Command {
 func checkCompareTargets(targets []string) error {
 	for _, t := range targets {
 		if _, ok := adapters.Get(t); !ok {
+			if err := config.ClosedTargetError("", t, ""); err != nil {
+				return err
+			}
 			return fmt.Errorf("unknown target %q: compare accepts built-in targets (%s)", t, strings.Join(adapters.Names(), ", "))
 		}
 	}

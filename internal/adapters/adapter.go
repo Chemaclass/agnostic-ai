@@ -27,7 +27,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/goose"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/grok"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/jules"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/junie"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kilo"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
@@ -284,7 +283,6 @@ var registry = map[string]Adapter{
 	"kiro":        kiro.New(),
 	"crush":       crush.New(),
 	"trae":        trae.New(),
-	"jules":       jules.New(),
 	"goose":       goose.New(),
 	"grok":        grok.New(),
 	"augment":     augment.New(),
@@ -314,6 +312,9 @@ func Get(name string) (Adapter, bool) {
 func Resolve(name string) (Adapter, error) {
 	if a, ok := registry[name]; ok {
 		return a, nil
+	}
+	if err := config.ClosedTargetError("", name, ""); err != nil {
+		return nil, err
 	}
 	a, err := external.New(name)
 	if err == nil {

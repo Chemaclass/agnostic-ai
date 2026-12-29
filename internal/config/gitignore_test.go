@@ -106,7 +106,6 @@ func TestGitignore_CloudCommitKindsExpandPerTarget(t *testing.T) {
 	}{
 		{"claude", []string{"instructions", "environments", "hooks", "skills"}},
 		{"codex", []string{"instructions", "skills"}},
-		{"jules", []string{"instructions", "skills"}},
 		{"copilot", []string{"instructions", "environments", "skills"}},
 		{"cursor", []string{"instructions", "environments", "skills"}},
 		{"amp", []string{"instructions", "environments", "skills"}},
@@ -119,7 +118,7 @@ func TestGitignore_CloudCommitKindsExpandPerTarget(t *testing.T) {
 			t.Errorf("%s kinds = %v, want %v", tt.target, got, tt.want)
 		}
 	}
-	if got := config.CloudCommitTargets(); !slices.Equal(got, []string{"amp", "claude", "codex", "copilot", "cursor", "ellipsis", "jules", "openhands"}) {
+	if got := config.CloudCommitTargets(); !slices.Equal(got, []string{"amp", "claude", "codex", "copilot", "cursor", "ellipsis", "openhands"}) {
 		t.Errorf("cloud targets = %v", got)
 	}
 }

@@ -182,7 +182,6 @@ var nativeMCPUnread = map[string]string{
 	"continue":  "one YAML file per server in a folder",
 	"ellipsis":  "servers sit in the environment file",
 	"goose":     "no project MCP file",
-	"jules":     "no MCP file",
 	"openhands": "no project MCP file",
 }
 

@@ -57,8 +57,6 @@ function test_init_demo_produces_specs_that_validate_and_lint_clean() {
 
 function test_sync_emits_output_for_every_registered_target() {
   local missing="" t
-  # init --all leaves out jules, which closes, but sync still writes it.
-  awk '{ print } /^targets:/ { print "  - jules" }' agnostic-ai.yaml >config.tmp && mv config.tmp agnostic-ai.yaml
   for t in $("$REPO_ROOT/scripts/target-facts.sh" --list); do
     "$BIN" sync --only "$t" >/dev/null 2>&1 || missing="$missing $t"
   done
@@ -112,8 +110,8 @@ function test_import_then_sync_leaves_no_drift() {
   assert_same "" "$drifted"
 }
 
-function test_import_rejects_an_emit_only_target() {
-  assert_contains "AAI-202" "$("$BIN" import jules 2>&1)"
+function test_import_says_that_a_closed_tool_closed() {
+  assert_contains "Google closed Jules" "$("$BIN" import jules 2>&1)"
 }
 
 # ---- ellipsis code review ----------------------------------------------------

@@ -47,8 +47,6 @@ func voiceTargetNoOpReason(target string) string {
 		return "no voice setting found in the tool's documented configuration or source"
 	case "ellipsis":
 		return "Ellipsis is a repository review service with no voice setting"
-	case "jules":
-		return "Jules audio changelogs are output; no voice input setting"
 	case "zed":
 		return "Zed microphone settings control calls; no dictation setting"
 	default:

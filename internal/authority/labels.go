@@ -41,7 +41,6 @@ var targetLabels = map[string]string{
 	"vibe":        "Mistral Vibe",
 	"kimi":        "Kimi Code CLI",
 	"codebuddy":   "CodeBuddy Code (Tencent)",
-	"jules":       "Jules",
 	"openhands":   "OpenHands",
 }
 

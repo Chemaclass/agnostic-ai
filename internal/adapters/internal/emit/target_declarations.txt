@@ -453,11 +453,6 @@
         "MCPUsesConfFile": false
       }
     },
-    "jules": {
-      "inlineRules": true,
-      "defaultEntryPointPath": "AGENTS.md",
-      "builtin": true
-    },
     "junie": {
       "inlineRules": true,
       "defaultEntryPointPath": "AGENTS.md",

@@ -231,10 +231,10 @@ func TestValidate_PassesOnASpecOneTargetSkipsUnderTheDefaultPolicy(t *testing.T)
 	}
 }
 
-// sync hands the caveman built-in skill to jules, which reads no skills.
+// sync hands the caveman built-in skill to ellipsis, which reads no skills.
 // Under the error policy that fails sync, so validate must fail too;
 // under the default policy both pass and a built-in spec gets no note.
-func TestValidate_AgreesWithSyncOnABuiltinSpecJulesCannotTake(t *testing.T) {
+func TestValidate_AgreesWithSyncOnABuiltinSpecEllipsisCannotTake(t *testing.T) {
 	for _, tc := range []struct{ name, policy, out string }{
 		{"default policy", "", "loaded 1 spec. ok.\n"},
 		{"error policy", "on-unsupported: error\n", ""},
@@ -244,7 +244,7 @@ func TestValidate_AgreesWithSyncOnABuiltinSpecJulesCannotTake(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
 			t.Setenv("HOME", t.TempDir())
 			t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
-			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [jules]\nbuiltins: [caveman]\n"+tc.policy)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [ellipsis]\nbuiltins: [caveman]\n"+tc.policy)
 			out, notes, err := runSplit(t, "validate")
 			_, syncErr := runCLI(t, "sync")
 			if tc.out != "" {
@@ -256,7 +256,7 @@ func TestValidate_AgreesWithSyncOnABuiltinSpecJulesCannotTake(t *testing.T) {
 			if err == nil || errs.CodeOf(syncErr) != errs.CodeUnsupportedKind {
 				t.Errorf("validate err = %v, stdout = %q; sync err = %v; want both to fail", err, out, syncErr)
 			}
-			if want := "loaded 1 spec.\n1 issue found:\n    builtin:caveman: jules does not support skills; sync fails on it under on-unsupported: error\n"; out != want {
+			if want := "loaded 1 spec.\n1 issue found:\n    builtin:caveman: ellipsis does not support skills; sync fails on it under on-unsupported: error\n"; out != want {
 				t.Errorf("validate stdout = %q, want %q", out, want)
 			}
 		})

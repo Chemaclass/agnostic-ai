@@ -21,7 +21,7 @@ builtins: [cloud-handoff]
 ```
 
 - Off unless you list it, because it pushes and starts paid work in the cloud. `init` does not turn it on. For every project, add the same lines to `~/.agnostic-ai/agnostic-ai.yaml` and run `agnostic-ai sync --scope user`.
-- Most tools get a skill; tools with `emit-skills-as-commands` also get a command. Aider gets inline text when `outputs.aider.rules-file` is set, so its sessions carry the skill's words every time. Jules has no skill support.
+- Most tools get a skill; tools with `emit-skills-as-commands` also get a command. Aider gets inline text when `outputs.aider.rules-file` is set, so its sessions carry the skill's words every time.
 
 ## Say the phrase
 

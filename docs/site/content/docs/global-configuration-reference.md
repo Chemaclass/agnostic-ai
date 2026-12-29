@@ -407,7 +407,6 @@ No user-level instructions file:
 
 - Aider reaches a home instructions file only through a `read:` entry in `~/.aider.conf.yml`.
 - Continue's one documented home setting is the `rules:` list in the `config.yaml` it rewrites itself.
-- Jules documents nothing at user level.
 - Ellipsis reads only files in the repository.
 
 Hooks reach these tools at user level: Claude Code, CodeBuddy Code, Codex, Gemini, Qoder, Cursor, Augment, Kiro CLI V3, Copilot, Cline SDK/CLI, Grok Build, Kimi Code CLI, Qwen Code, Mistral Vibe, Goose, Factory, Trae, the local OpenHands SDK, and Antigravity. Antigravity requires [explicit hook targeting](@/docs/global-configuration.md). The others have no user-level hook output:

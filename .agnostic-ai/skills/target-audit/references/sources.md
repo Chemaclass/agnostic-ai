@@ -269,12 +269,6 @@ Vendors move doc hosts often, so a 404 is itself a finding: record it as `docs-m
 - trap: Trae can read Claude Code hooks from `.claude/settings.json`. With both targets on, enabling that runs every hook twice. It is off by default ("Toggle the **Import Hook configuration in CLAUDE** switch on").
 - watch: both MCP pages stay live and gain no `type` or `disabled`. The subagent Beta toggle's default and the "Available models" table. Hook schema `version` (only 1 supported) and `loop_limit`. The six hook events. The Claude hook import switch defaulting on, which makes it a finding.
 
-## jules
-
-- docs: https://jules.google/docs
-- changelog: https://jules.google/docs/changelog/
-- watch: today AGENTS.md only; any per-file surface is new.
-
 ## goose
 
 - docs: https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/using-goosehints.md · .../using-skills.md · .../custom-agents.md · .../hooks.md · .../plugins.md (the Open Plugins package shape: manifest, component directories, and the project `.agents/plugins/<plugin-name>/` location) (the GitHub `documentation/docs/` tree is the working source; the rendered site at goose-docs.ai is not fetchable and its `llms.txt` lists no skills, agents, or hooks page)

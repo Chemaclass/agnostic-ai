@@ -183,8 +183,6 @@ grok	docs	https://docs.grok.com/build/features/skills-plugins-marketplaces	200	h
 grok	docs	https://docs.grok.com/build/features/subagents	200	html	56dbdf021aebdbf6ae9904729cd8e5812a6ea98bf53cb0e325d90ca4ce970fed	2026-12-11
 grok	docs	https://docs.grok.com/build/settings	200	html	58b8758c4167004f449d8312943042df527ee07ee99952cf64b37d52e0d8fe7b	2026-12-11
 grok	docs	https://docs.grok.com/build/settings/reference	200	html	07eb5e1bc341728ad3d326f99eb111e308071b4487398dcf6097002a850c4f14	2026-12-19
-jules	changelog	https://jules.google/docs/changelog/	200	html	4a00e94acce7849b02fb2c9697e8544ee8e0ac55506101c5aea1284aa5c43bd5	2026-11-10
-jules	docs	https://jules.google/docs	200	html	3f8acbe2960312c2732e1487b7763fa134498ce31df3bca281e6225d5dcc8067	2026-10-30
 junie	changelog	https://junie.jetbrains.com/blog/	200	html	42870995dd581b7bc05809eb9d8c553a83f746af062e4da40cffd884dc40696e	2026-12-26
 junie	changelog	https://plugins.jetbrains.com/api/plugins/26104/updates?size=20	200	json	30698830c424f74cd21ddbe5e05df774737847d655853671474ec93cff3f36aa	2026-12-27
 junie	docs	https://junie.jetbrains.com/docs/action-allowlist-junie-cli.html	200	html	24f31e1646ca33aa166584dad4b8225b7a54a61e6a97808a06f7e8d90544b1a0	2026-12-08

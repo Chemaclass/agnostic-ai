@@ -21,6 +21,9 @@ func validateTierTargets(tiers map[string]config.ModelTier, source string) error
 			if key == "default" || slices.Contains(adapters.Names(), key) {
 				continue
 			}
+			if err := config.ClosedTargetError(fmt.Sprintf("%s: models.%s", source, name), key, "remove "+key+" from the tier"); err != nil {
+				return err
+			}
 			if s := suggest.Name(key, adapters.Names()); s != "" {
 				return errs.Coded(errs.CodeConfigDecode, "%s: models.%s: unknown target %q (did you mean %s?)", source, name, key, s)
 			}

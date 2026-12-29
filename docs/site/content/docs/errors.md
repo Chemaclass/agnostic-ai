@@ -196,9 +196,9 @@ The tool name passed to `agnostic-ai import` is not supported.
 
 ### AAI-301: Unknown sync target
 
-A target named in `--target`, `--only`, or the config is not built in, and no `agnostic-ai-adapter-<name>` binary is on PATH. A name passed with `--target` fails the run. A config target that does not resolve only warns.
+A target named in `--target`, `--only`, or the config is not built in, and no `agnostic-ai-adapter-<name>` binary is on PATH. A name passed with `--target` fails the run. A config target that does not resolve only warns. A target whose tool closed, such as `jules`, always fails.
 
-**Fix:** check the spelling against [Supported tools](@/docs/targets/_index.md). If the target exists but is not in this run, add it to `targets` or pass it with `-t`.
+**Fix:** if the error says that the tool closed, remove the target. Otherwise check the spelling against [Supported tools](@/docs/targets/_index.md). If the target exists but is not in this run, add it to `targets` or pass it with `-t`.
 
 <details>
 <summary>Messages and what sync keeps</summary>

@@ -400,7 +400,7 @@ func TestBuiltinChanges_RejectsUnsafeProjectsBeforeWriting(t *testing.T) {
 		{"external adapter", "version: 1\ntargets: [external-tool]\nbuiltins: []\n"},
 		{"external output", "version: 1\ntargets: [claude]\nbuiltins: []\noutputs:\n  claude:\n    rules-file: ../outside.md\n"},
 		{"linked skills", "version: 1\ntargets: [claude]\nbuiltins: []\nsync:\n  shared-skills: true\n"},
-		{"unsupported skill", "version: 1\ntargets: [jules]\nbuiltins: []\non-unsupported: error\n"},
+		{"unsupported skill", "version: 1\ntargets: [ellipsis]\nbuiltins: []\non-unsupported: error\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := builtinChangeProject(t)

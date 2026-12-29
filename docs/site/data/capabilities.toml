@@ -221,12 +221,6 @@ href = "@/docs/targets/kilo.md"
 statuses = ["native", "native", "native", "native", "native", "native", "native", "no", "no", "native"]
 
 [[targets]]
-id = "jules"
-name = "Jules"
-href = "@/docs/targets/jules.md"
-statuses = ["no", "no", "native", "no", "no", "no", "no", "no", "no", "no"]
-
-[[targets]]
 id = "goose"
 name = "Goose"
 href = "@/docs/targets/goose.md"

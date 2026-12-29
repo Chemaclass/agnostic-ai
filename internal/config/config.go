@@ -285,8 +285,8 @@ const GitignoreCommitCloud = "cloud"
 
 // cloudCommitKinds lists, per target with a cloud agent, the kinds that
 // agent reads from a fresh clone: the instructions it loads, plus the
-// environment and hook outputs that set up its session. Codex Cloud and
-// Jules take setup from their UI, so they read only instructions.
+// environment and hook outputs that set up its session. Codex Cloud takes
+// setup from its UI, so it reads only instructions.
 var cloudCommitKinds = map[string][]string{
 	"amp":       {GitignoreInstructions, "environments"},
 	"claude":    {GitignoreInstructions, "environments", "hooks"},
@@ -294,7 +294,6 @@ var cloudCommitKinds = map[string][]string{
 	"copilot":   {GitignoreInstructions, "environments"},
 	"cursor":    {GitignoreInstructions, "environments"},
 	"ellipsis":  {"environments"},
-	"jules":     {GitignoreInstructions},
 	"openhands": {GitignoreInstructions, "environments"},
 }
 
@@ -685,6 +684,9 @@ func (c *Config) validate(root string, files []*configFile) error {
 		if strings.TrimSpace(target) == "" {
 			return errs.Coded(errs.CodeConfigDecode, "%s: targets: entry %d is empty; name a tool or remove it", source, i+1)
 		}
+	}
+	if err := validateClosedTargets(c.Targets, files); err != nil {
+		return err
 	}
 	if codex := c.Outputs["codex"].Config; codex != nil && codex.Sandbox != "" && !slices.Contains(CodexSandboxModes, codex.Sandbox) {
 		return errs.Coded(errs.CodeConfigDecode, "%s: outputs.codex.config.sandbox: %q is not one of %s",

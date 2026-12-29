@@ -766,7 +766,7 @@ func TestInitCmd_AllFlagEnablesEveryOpenTarget(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if got, want := configuredTargets(t, dir), openTargetNames(); !slices.Equal(got, want) || slices.Contains(got, "jules") {
+	if got, want := configuredTargets(t, dir), allTargetNames(); !slices.Equal(got, want) {
 		t.Errorf("--all must enable every supported target except the closing ones\ngot  %v\nwant %v", got, want)
 	}
 	if strings.Contains(stderr.String(), "no target list piped") {

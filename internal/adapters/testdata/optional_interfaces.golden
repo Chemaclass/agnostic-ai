@@ -263,9 +263,6 @@ grok skillValidator
 grok specRefuser
 grok specVariablePathDeclarer
 grok toolCapabilityProvider
-jules entryPointPathDeclarer
-jules entryPointRuleInliner
-jules specVariablePathDeclarer
 junie AgentEmitter
 junie CheckedUserMCPRenderer
 junie SettingsEffortAccepter

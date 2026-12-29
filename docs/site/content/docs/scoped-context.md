@@ -163,7 +163,7 @@ Mappings were checked against vendor documentation on 2026-09-09. Tests verify t
 | Factory | `<scope>/AGENTS.md` | [Instructions](https://docs.factory.com/harness/agents-md) |
 | Kilo | `<scope>/AGENTS.md`, without unconditional `instructions` entries | [Instructions](https://kilo.ai/docs/customize/agents-md) |
 
-Aider, Zed, Junie, Crush, and Jules have no verified automatic directory scope, so they skip scoped rules. Root rules still work.
+Aider, Zed, Junie, and Crush have no verified automatic directory scope, so they skip scoped rules. Root rules still work.
 
 Runtime limits:
 

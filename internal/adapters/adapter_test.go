@@ -13,7 +13,7 @@ func TestRegistry_HasAllExpectedTargets(t *testing.T) {
 		"claude", "codex", "gemini", "qwen", "cursor", "codebuddy",
 		"copilot", "aider", "cline", "windsurf", "continue",
 		"amp", "zed", "warp", "opencode", "pi", "grok", "vibe", "kimi",
-		"antigravity", "junie", "kiro", "crush", "trae", "jules", "goose",
+		"antigravity", "junie", "kiro", "crush", "trae", "goose",
 		"augment", "qoder", "openhands", "factory", "kilo",
 	}
 	for _, name := range expected {

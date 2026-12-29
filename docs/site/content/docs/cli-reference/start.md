@@ -112,7 +112,7 @@ agnostic-ai sync
 | `--memory` | Enable shared memory, confirmed by an `enabled shared memory` line, and start an empty project index, `.agnostic-ai/memory/MEMORY.md`. In Git with managed ignores, also write `memory.personal: repo` to a new `agnostic-ai.local.yaml`, never to an existing one. See [repo memory](@/docs/memory.md#one-store-per-repository) for Kilo Code. |
 | `--demo` | Add example specs, one per source folder plus the `memory-curator` skill and two [spec guard hooks](@/docs/spec-format/hook-reference.md#spec-guard). The [`no-force-push` hook](@/docs/spec-format/hook-recipes.md#shared-hook-scripts) script goes to `.agnostic-ai/scripts/` whatever the base dir. Never overwrites files. |
 | `--preset <name>` | Add starter specs for a stack: `go`, `ts-react`, `python`. Combines with `--demo` and `--all`. Never overwrites files. |
-| `-a, --all` | Skip the target picker and enable every supported target, except `jules`, which closes on December 31, 2026. |
+| `-a, --all` | Skip the target picker and enable every supported target. |
 | `--gitignore[=on\|off]` | On by default: generated outputs go into a managed `.gitignore` block; `off` commits them. `true` and `false` work too, here and on `sync`. Write the value after `=`: `--gitignore off` stops with a hint, since `off` would read as the folder. |
 | `--from <cli>` | Then import existing config from this [import source](@/docs/cli-reference/import.md#import), or `all`. An unknown source fails before anything is written. The next steps printed are the import's. |
 | `--dry-run` | List the files it, and with `--from` the import, would write. |

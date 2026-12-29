@@ -35,15 +35,13 @@ func shouldPromptTargetSelectionFor(ledger ledger.LedgerSnapshot, cfg *config.Co
 }
 
 // targetsMatchDefault reports whether targets is set-equal to the
-// canonical all-targets list, with or without closingTargets.
+// canonical all-targets list.
 // Order-insensitive; duplicates are tolerated (they collapse via the set).
 func targetsMatchDefault(targets []string) bool {
-	defaults := openTargetNames()
+	defaults := allTargetNames()
 	set := make(map[string]bool, len(targets))
 	for _, t := range targets {
-		if _, closing := closingTargets[t]; !closing {
-			set[t] = true
-		}
+		set[t] = true
 	}
 	if len(set) != len(defaults) {
 		return false
