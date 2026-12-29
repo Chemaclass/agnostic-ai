@@ -1051,7 +1051,6 @@ var targetLabels = map[string]string{
 	"gemini":      "Gemini CLI",
 	"goose":       "Goose",
 	"grok":        "Grok Build",
-	"jules":       "Jules",
 	"junie":       "Junie",
 	"kilo":        "Kilo Code",
 	"kimi":        "Kimi Code CLI",

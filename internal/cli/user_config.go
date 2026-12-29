@@ -340,6 +340,9 @@ func unsupportedUserTarget(where, target string) error {
 	if _, ok := userTargets[target]; ok {
 		return nil
 	}
+	if err := config.ClosedTargetError(where, target, ""); err != nil {
+		return err
+	}
 	if s := suggest.Name(target, userTargetNames()); s != "" {
 		return fmt.Errorf("%s: unsupported target %q (did you mean %s?)", where, target, s)
 	}

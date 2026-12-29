@@ -68,8 +68,8 @@ var registry = map[Code]Entry{
 	CodeSyncTargetUnknown: {
 		Code:  CodeSyncTargetUnknown,
 		Title: "Unknown sync target",
-		Cause: "A target requested via `--target`, `--only`, or the config is not a built-in adapter and no `agnostic-ai-adapter-<name>` binary is on PATH.",
-		Fix:   "Check the spelling, or use the name the error suggests. A target that exists but is not in this run needs adding to `targets` in agnostic-ai.yaml, or to `-t`. Built-ins: https://agnostic-ai.org/docs/targets/. External adapters live on PATH as `agnostic-ai-adapter-<name>`.",
+		Cause: "A target requested via `--target`, `--only`, or the config is not a built-in adapter and no `agnostic-ai-adapter-<name>` binary is on PATH. Or its vendor closed the tool, and a release removed the target.",
+		Fix:   "If the error says that the tool closed, remove the target. Otherwise check the spelling, or use the name the error suggests. A target that exists but is not in this run needs adding to `targets` in agnostic-ai.yaml, or to `-t`. Built-ins: https://agnostic-ai.org/docs/targets/. External adapters live on PATH as `agnostic-ai-adapter-<name>`.",
 	},
 	CodeFlagConflict: {
 		Code:  CodeFlagConflict,

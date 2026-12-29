@@ -39,7 +39,6 @@ var goldenTargets = []string{
 	"warp",
 	"windsurf",
 	"zed",
-	"jules",
 	"goose",
 	"grok",
 	"augment",

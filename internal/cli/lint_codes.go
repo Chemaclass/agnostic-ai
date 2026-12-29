@@ -41,12 +41,6 @@ var lintCodes = map[string]lintCode{
 		Cause:    "A `sync.unmanaged` entry contains `**`. The matcher reads `**` as `*`, which stays inside one folder name. `**/x` matches one folder deep, so it misses the root and deeper folders. `**` and `**.md` match only names in the root folder. `dir/**` matches only files directly inside `dir/`. Sync prints the same note.",
 		Fix:      "For `dir/**`, write `dir/`. Otherwise add one entry per depth, such as `*/.cursor/BUGBOT.md` and `*/*/.cursor/BUGBOT.md`. A trailing `/` entry must be a literal path such as `a/.cursor/`; it takes no wildcards.",
 	},
-	"LINT075": {
-		Severity: lintWarn,
-		Title:    "Target for a tool that closes",
-		Cause:    "`targets` selects a tool its vendor closes, and a later release removes the target. Google closes Jules on December 31, 2026. Sync prints the same note and still writes the files until then.",
-		Fix:      "Remove the target from `targets`. `AGENTS.md` stays while another selected tool, such as `codex`, uses it. Otherwise sync removes it.",
-	},
 	"LINT058": {
 		Severity: lintWarn,
 		Title:    "Old Codex MCP environment field",

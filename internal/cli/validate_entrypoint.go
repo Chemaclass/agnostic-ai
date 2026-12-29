@@ -44,6 +44,8 @@ func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
 			if adapters.EntryPointPath(cfg, name) == "" || adapters.LegacyRulesFileOwnsEntryPoint(cfg, name) {
 				msg = fmt.Sprintf("target %q reads no entry-point file; the ::target block reaches no file", name)
 			}
+		case config.ClosedTarget(name) != "":
+			msg = config.ClosedTarget(name) + "; remove the ::target " + name + " block, which reaches no file"
 		case !slices.Contains(cfg.Targets, name):
 			msg = fmt.Sprintf("unknown target %q in ::target fence; the block reaches no file", name)
 		}

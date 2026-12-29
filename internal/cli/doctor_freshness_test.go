@@ -176,7 +176,7 @@ func TestCollectCloneSetup_OutsideGitReportsNothing(t *testing.T) {
 
 func TestCollectCloneSetup_GroupsAgentsSharingAFile(t *testing.T) {
 	dir, _, generated := cloneSetupRepo(t)
-	cfg := &config.Config{Version: 1, Targets: []string{"codex", "jules", "cursor", "copilot"}}
+	cfg := &config.Config{Version: 1, Targets: []string{"codex", "cursor", "copilot"}}
 
 	r := collectCloneSetup(dir, cfg, spec.Bundle{}, generated, true)
 

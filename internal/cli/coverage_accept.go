@@ -85,6 +85,9 @@ func validateCoverageTargets(cfg *config.Config) error {
 			if slices.Contains(known, t) || slices.Contains(cfg.Targets, t) {
 				continue
 			}
+			if err := config.ClosedTargetError(fmt.Sprintf("%s: coverage.accept[%d]", config.ConfigFileName, i), t, "remove "+t+" from this entry"); err != nil {
+				return err
+			}
 			if s := suggest.Name(t, known); s != "" {
 				return errs.Coded(errs.CodeConfigDecode, "%s: coverage.accept[%d]: unknown target %q (did you mean %s?)", config.ConfigFileName, i, t, s)
 			}

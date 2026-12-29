@@ -133,7 +133,6 @@ var routes = []Route{
 	{Target: "gemini", Reason: reasonNoApprove},
 	{Target: "goose", Reason: reasonNoRoute},
 	{Target: "grok", Reason: reasonNoRoute},
-	{Target: "jules", Reason: reasonNoPrompt},
 	{Target: "junie", Reason: reasonSilentOK},
 	{Target: "kilo", Reason: reasonNoRoute},
 	{Target: "kimi", Reason: reasonNoRoute},

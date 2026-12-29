@@ -289,9 +289,9 @@ func TestSyncUser_RejectsTargetWithNoUserLevelSurface(t *testing.T) {
 	writeFile(t, filepath.Join(home, "source", "AGNOSTIC_AI.md"), "Shared instructions\n")
 
 	root := NewRootCmd("test")
-	root.SetArgs([]string{"sync", "--scope", "user", "-t", "jules"})
+	root.SetArgs([]string{"sync", "--scope", "user", "-t", "aider"})
 	err := root.Execute()
-	if err == nil || !strings.Contains(err.Error(), "unsupported target \"jules\"") {
+	if err == nil || !strings.Contains(err.Error(), "unsupported target \"aider\"") {
 		t.Fatalf("want unsupported-target error, got %v", err)
 	}
 }

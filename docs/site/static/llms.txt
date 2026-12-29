@@ -15,7 +15,7 @@ sync, and check the result with `agnostic-ai sync --check`. A passing check
 means generated files match the sources; tool support differs by spec kind
 and field. Read the selected tool's guide before relying on a restriction.
 
-The command runs locally and is MIT licensed. It supports 32 coding tools,
+The command runs locally and is MIT licensed. It supports 31 coding tools,
 with 23 enabled by default. Select only the tools the project uses. Follow
 the installation guide for the method and version your project needs.
 
@@ -47,7 +47,7 @@ complete user documentation.
 - [Getting started](https://agnostic-ai.org/docs/getting-started/): install, init, first sync.
 - [Inspect your configuration](https://agnostic-ai.org/docs/inspect-configuration/): find a warning in the browser and sync the fix.
 - [Spec format](https://agnostic-ai.org/docs/spec-format/): one page per folder under `.agnostic-ai/`, with the fields and samples of every spec kind.
-- [Targets](https://agnostic-ai.org/docs/targets/): all 32 tools, their support table, and the exact paths written per tool.
+- [Targets](https://agnostic-ai.org/docs/targets/): all 31 tools, their support table, and the exact paths written per tool.
 - [Configuration](https://agnostic-ai.org/docs/configuration/): `agnostic-ai.yaml` reference.
 - [CLI reference](https://agnostic-ai.org/docs/cli-reference/): every command and flag.
 - [CI](https://agnostic-ai.org/docs/ci/): the `sync --check` check for out-of-date generated files.

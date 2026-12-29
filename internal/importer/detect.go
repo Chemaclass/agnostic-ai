@@ -46,7 +46,6 @@ var AllTargets = []targetChoice{
 	{Name: "openhands", Desc: "OpenHands (All Hands)"},
 	{Name: "factory", Desc: "Factory Droid"},
 	{Name: "kilo", Desc: "Kilo Code"},
-	{Name: "jules", Desc: "Jules (Google, cloud; closes December 31, 2026)"},
 	{Name: "goose", Desc: "Goose (Block)"},
 	{Name: "grok", Desc: "Grok Build (explicit instructions policy)"},
 	{Name: "augment", Desc: "Augment Code"},

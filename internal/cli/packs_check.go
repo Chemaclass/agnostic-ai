@@ -69,6 +69,9 @@ func newPacksCheckCmd() *cobra.Command {
 		PreRunE: func(_ *cobra.Command, _ []string) error {
 			for _, target := range targets {
 				if _, ok := adapters.Get(target); !ok {
+					if err := config.ClosedTargetError("", target, ""); err != nil {
+						return err
+					}
 					return errs.Coded(errs.CodeFlagConflict, "unknown target %q", safeText(target))
 				}
 			}

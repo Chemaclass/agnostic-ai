@@ -131,10 +131,9 @@ type userTarget struct {
 // listed here are accepted by sync --scope user.
 //
 // Absent by verdict: aider (a home instructions file reaches it only
-// through a `read:` entry in ~/.aider.conf.yml, never automatically),
+// through a `read:` entry in ~/.aider.conf.yml, never automatically) and
 // continue (its one home surface is the `rules:` list inside the
-// config.yaml Continue itself rewrites), and jules (nothing documented
-// at user scope at all).
+// config.yaml Continue itself rewrites).
 var userTargets = map[string]userTarget{
 	"codebuddy": {
 		instructions: userPathHome + ".codebuddy/CODEBUDDY.md",

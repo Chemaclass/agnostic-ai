@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
@@ -35,6 +36,9 @@ func newPacksApplyCmd() *cobra.Command {
 		PreRunE: func(_ *cobra.Command, _ []string) error {
 			for _, target := range request.targets {
 				if _, ok := adapters.Get(target); !ok {
+					if err := config.ClosedTargetError("", target, ""); err != nil {
+						return err
+					}
 					return errs.Coded(errs.CodeFlagConflict, "unknown target %q", target)
 				}
 			}

@@ -177,6 +177,9 @@ func knownTools(args []string) ([]string, error) {
 	var tools []string
 	for _, a := range args {
 		if !slices.Contains(adapters.Names(), a) {
+			if err := config.ClosedTargetError("", a, ""); err != nil {
+				return nil, err
+			}
 			if s := suggest.Name(a, adapters.Names()); s != "" {
 				return nil, errs.Coded(errs.CodeSyncTargetUnknown, "unknown tool %q (did you mean %s?)", a, s)
 			}
@@ -525,8 +528,8 @@ func intersect(a, b []string) []string {
 }
 
 // importToolConfig imports each tool that has an importer, one at a
-// time, and returns the ones that failed. A tool without one, such as
-// jules, reads the root AGENTS.md, which is folded in for every run.
+// time, and returns the ones that failed. The root AGENTS.md, which a tool
+// without one reads, is folded in for every run.
 func importToolConfig(cfg *config.Config, tools []string, access importer.ImportPreviewAccess, outputs ...runOutput) (failed []string, err error) {
 	im := access.Importer()
 	var sources []string

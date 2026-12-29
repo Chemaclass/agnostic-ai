@@ -948,49 +948,6 @@
     paths = [".kilocodeignore"]
 
 [[targets]]
-  id = "jules"
-
-  [[targets.kinds]]
-    id = "agent"
-    paths = []
-
-  [[targets.kinds]]
-    id = "skill"
-    paths = []
-
-  [[targets.kinds]]
-    id = "rule"
-    paths = ["AGENTS.md"]
-
-  [[targets.kinds]]
-    id = "hook"
-    paths = []
-
-  [[targets.kinds]]
-    id = "mcp"
-    paths = []
-
-  [[targets.kinds]]
-    id = "command"
-    paths = []
-
-  [[targets.kinds]]
-    id = "settings"
-    paths = []
-
-  [[targets.kinds]]
-    id = "review"
-    paths = []
-
-  [[targets.kinds]]
-    id = "environment"
-    paths = []
-
-  [[targets.kinds]]
-    id = "ignore"
-    paths = []
-
-[[targets]]
   id = "goose"
 
   [[targets.kinds]]

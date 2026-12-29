@@ -96,7 +96,7 @@ agnostic-ai import claude codex --dry-run --diff   # review content and conflict
 - On Linux and macOS, a folder or file you cannot write stops `--dry-run` where the import stops on it, with the same message: the copy takes your project's modes before the import runs, and takes the project lock first, as `import` does.
 - Each source adds to `.agnostic-ai/AGNOSTIC_AI.md` the sections of its top-level instructions file that it lacks. A fenced `AGNOSTIC_AI.md` stays when the entry point matches what sync would write from it. Otherwise import overwrites it and warns.
 - If another entry point holds different hand-written content (an `AGENTS.md` next to `CLAUDE.md`), import warns that `sync` would overwrite it. Merge it into `.agnostic-ai/AGNOSTIC_AI.md` first. `import all` merges a root `AGENTS.md` itself, and there is no warning for a file a later source of the same run merges.
-- Valid sources: `claude`, `codex`, `cursor`, `aider`, `amp`, `warp`, `gemini`, `copilot`, `opencode`, `zed`, `antigravity`, `continue`, `cline`, `windsurf`, `junie`, `trae`, `kiro`, `crush`, `qoder`, `kilo`, `goose`, `factory`, `openhands`, `augment`, `ellipsis`, `codebuddy`, `grok`, `kimi`, `pi`, `qwen`, `vibe`, plus `all`. Letter case is ignored, and a name one typo from a source gets it as a suggestion. `jules` supports sync but not import.
+- Valid sources: `claude`, `codex`, `cursor`, `aider`, `amp`, `warp`, `gemini`, `copilot`, `opencode`, `zed`, `antigravity`, `continue`, `cline`, `windsurf`, `junie`, `trae`, `kiro`, `crush`, `qoder`, `kilo`, `goose`, `factory`, `openhands`, `augment`, `ellipsis`, `codebuddy`, `grok`, `kimi`, `pi`, `qwen`, `vibe`, plus `all`. Letter case is ignored, and a name one typo from a source gets it as a suggestion.
 
 </details>
 

@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/x/term"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
@@ -50,6 +51,9 @@ func parsePipedSelection(line string) ([]string, error) {
 		}
 		name := strings.ToLower(typed)
 		if !isKnownTarget(name) {
+			if err := config.ClosedTargetError("", name, ""); err != nil {
+				return nil, err
+			}
 			names := allTargetNames()
 			if s := suggest.Name(name, names); s != "" {
 				return nil, fmt.Errorf("unknown target %q (did you mean %s?)", typed, s)

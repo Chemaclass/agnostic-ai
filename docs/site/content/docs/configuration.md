@@ -254,7 +254,7 @@ An installed release outside the range stops every command that reads your specs
 <details>
 <summary>Details: defaults, typos, empty lists</summary>
 
-- The default list is every tool except `amp`, `warp`, `jules`, `goose`, `augment`, `ellipsis`, `grok`, `codebuddy`, and `kimi`.
+- The default list is every tool except `amp`, `warp`, `goose`, `augment`, `ellipsis`, `grok`, `codebuddy`, and `kimi`.
 - A likely typo of a built-in target, such as `cursr`, fails before any write.
 - Any other unknown name is skipped with a warning. It may be an external adapter missing from this machine's PATH.
 - An empty list keeps generated files. `sync` warns, and `sync --check` fails while they remain.

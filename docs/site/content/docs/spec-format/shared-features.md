@@ -97,7 +97,7 @@ Variables expand in bodies only, not frontmatter. An `outputs.<target>.<field>` 
 <details>
 <summary>Details: unresolved variables, shared files, tool exceptions</summary>
 
-- **A variable the tool has no directory for stays as written** and raises a sync note. aider and jules resolve no variables.
+- **A variable the tool has no directory for stays as written** and raises a sync note. aider resolves no variables.
 - **A shared file expands only when every reader agrees.** This covers the rules block of an entry point, the review section of `AGENTS.md`, and a nested `AGENTS.md`. Codex and Amp both use `.agents/skills`, so it expands; Codex and OpenCode differ, so it stays as written with one sync note naming the file. `GEMINI.md` has one reader and gets `.gemini/skills`.
 - **Only where the tool has its own directory.** Tools that turn agents into rules (continue, trae, windsurf) or commands (gemini) have no `{{$AGENTS_DIR}}`. Antigravity, Goose, and OpenHands resolve it to `.agents/agents`.
 

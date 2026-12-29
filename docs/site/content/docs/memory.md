@@ -186,7 +186,6 @@ To share something a tool learned, ask it to save the fact in shared memory. Cla
 | Augment | Agent Memories in the IDE, which you approve one by one | Not documented |
 | Trae | Memories, user-level and per project, as local Markdown files | Not documented |
 | Goose | Memory extension: files in `.goose/memory/` and `~/.config/goose/memory/` | Not documented (Extensions) |
-| Jules | Memory in the Jules cloud for each repository | Not documented (repository settings) |
 | Windsurf (Devin) | Devin Local keeps none. Cloud Devin has its own Memory | Cloud Devin Memory is on; whether it reaches Devin Desktop, Local, or the CLI is not documented |
 | Cursor | None documented | Not applicable |
 

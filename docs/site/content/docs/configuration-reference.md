@@ -207,7 +207,7 @@ An entry is the destination text as written, such as `url` for `[Logs](url)`, or
 
 ## `on-unsupported`
 
-Applies when a tool does not support a spec kind, such as `hooks` for Jules or project-level `mcps` for Cline.
+Applies when a tool does not support a spec kind, such as `hooks` for Warp or project-level `mcps` for Cline.
 
 | Value | Behavior |
 |-------|----------|

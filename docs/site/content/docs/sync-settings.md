@@ -294,10 +294,9 @@ It expands to these kinds for each configured target. Targets missing here get n
 | `cursor` | Cursor cloud agents | `cursor:instructions`, `cursor:environments` |
 | `amp` | Amp orbs | `amp:instructions`, `amp:environments` |
 | `openhands` | OpenHands | `openhands:instructions`, `openhands:environments` |
-| `jules` | Jules | `jules:instructions` |
 | `ellipsis` | Ellipsis | `ellipsis:environments` |
 
-`instructions` covers the root entry file (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`) and the rule outputs each tool loads. `environments` and `hooks` cover the setup files that [`doctor environment`](@/docs/cli-reference/doctor.md#doctor-environment) lists. Codex Cloud takes setup from its web UI and gets instructions only. The Jules selector covers its root instruction file. Review files stay ignored; add `ellipsis:reviews` or `cursor:reviews` to commit them.
+`instructions` covers the root entry file (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`) and the rule outputs each tool loads. `environments` and `hooks` cover the setup files that [`doctor environment`](@/docs/cli-reference/doctor.md#doctor-environment) lists. Codex Cloud takes setup from its web UI and gets instructions only. Review files stay ignored; add `ellipsis:reviews` or `cursor:reviews` to commit them.
 
 `cloud` takes no target prefix. Without managed ignores, `doctor environment` prints the `.gitignore` lines that make the setup files trackable.
 

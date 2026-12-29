@@ -2067,7 +2067,7 @@ Global Flags:
   -q, --quiet            Suppress non-error output
   -v, --verbose count    Increase output verbosity
 === agnostic-ai init --help ===
-Creates agnostic-ai.yaml, the managed .gitignore block, and a placeholder .agnostic-ai/AGNOSTIC_AI.md when none exists. The default base dir is .agnostic-ai/, where each source folder is created on first use, by new, import, --demo or --preset. Pass a positional argument to use another folder inside the project: init then creates the source folders up front (use "." for the legacy root-level layout). When stdin is a terminal, init prompts for which targets to enable and whether to keep a managed .gitignore block of every emitted target path (default yes); pipe a comma-separated list to skip the target prompt, or pass --all / -a to skip both prompts and enable every supported target except jules, which closes. The prompt starts with the CLIs the project already uses ticked, else the CLIs found on PATH, else claude and codex. With no terminal and nothing piped, init enables that same set and prints which it picked. In a terminal, when the project has existing tool config, init offers to import it as --from all does. The managed .gitignore block is on by default; pass --gitignore=off to commit generated outputs instead. Pass --demo to seed example specs: a minimal one per source folder, the spec guard hooks, plus the memory-curator skill. Pass --memory to enable shared memory, with repo mode for Git projects that ignore generated outputs. Pass --preset <name> to seed idiomatic specs for a stack (go, ts-react, python). Pass --from <cli> to scaffold and then import existing CLI config in one step.
+Creates agnostic-ai.yaml, the managed .gitignore block, and a placeholder .agnostic-ai/AGNOSTIC_AI.md when none exists. The default base dir is .agnostic-ai/, where each source folder is created on first use, by new, import, --demo or --preset. Pass a positional argument to use another folder inside the project: init then creates the source folders up front (use "." for the legacy root-level layout). When stdin is a terminal, init prompts for which targets to enable and whether to keep a managed .gitignore block of every emitted target path (default yes); pipe a comma-separated list to skip the target prompt, or pass --all / -a to skip both prompts and enable every supported target. The prompt starts with the CLIs the project already uses ticked, else the CLIs found on PATH, else claude and codex. With no terminal and nothing piped, init enables that same set and prints which it picked. In a terminal, when the project has existing tool config, init offers to import it as --from all does. The managed .gitignore block is on by default; pass --gitignore=off to commit generated outputs instead. Pass --demo to seed example specs: a minimal one per source folder, the spec guard hooks, plus the memory-curator skill. Pass --memory to enable shared memory, with repo mode for Git projects that ignore generated outputs. Pass --preset <name> to seed idiomatic specs for a stack (go, ts-react, python). Pass --from <cli> to scaffold and then import existing CLI config in one step.
 
 Usage:
   agnostic-ai init [dir] [flags]
@@ -2111,7 +2111,7 @@ Examples:
   agnostic-ai init config/ai
 
 Flags:
-  -a, --all                     Skip the target picker and enable every supported target, except jules, which closes.
+  -a, --all                     Skip the target picker and enable every supported target.
       --demo                    Seed example specs, one per source folder plus the memory-curator skill.
       --dry-run                 Print files that would be scaffolded without writing.
       --from string             After scaffolding, import existing config from this CLI (e.g. claude, cursor, all).
@@ -2167,7 +2167,7 @@ Examples:
   agnostic-ai init config/ai
 
 Flags:
-  -a, --all                     Skip the target picker and enable every supported target, except jules, which closes.
+  -a, --all                     Skip the target picker and enable every supported target.
       --demo                    Seed example specs, one per source folder plus the memory-curator skill.
       --dry-run                 Print files that would be scaffolded without writing.
       --from string             After scaffolding, import existing config from this CLI (e.g. claude, cursor, all).
@@ -4361,7 +4361,7 @@ When an applied pack still owns native entries, use imports the other entries an
 
 The sync writes each target's native files from .agnostic-ai/, replacing what they held; files under sync.unmanaged are left alone. A new project also gets a managed .gitignore block. Without a terminal that block ignores the generated files; set gitignore.enabled: false in agnostic-ai.yaml to commit them.
 
-With --dry-run, use runs in a copy of the project and prints what it would do: the change to agnostic-ai.yaml, the import plan, and the sync plan. It writes nothing. Tools: aider, amp, antigravity, augment, claude, cline, codebuddy, codex, continue, copilot, crush, cursor, ellipsis, factory, gemini, goose, grok, jules, junie, kilo, kimi, kiro, opencode, openhands, pi, qoder, qwen, trae, vibe, warp, windsurf, zed.
+With --dry-run, use runs in a copy of the project and prints what it would do: the change to agnostic-ai.yaml, the import plan, and the sync plan. It writes nothing. Tools: aider, amp, antigravity, augment, claude, cline, codebuddy, codex, continue, copilot, crush, cursor, ellipsis, factory, gemini, goose, grok, junie, kilo, kimi, kiro, opencode, openhands, pi, qoder, qwen, trae, vibe, warp, windsurf, zed.
 
 Usage:
   agnostic-ai use <tool>... [flags]

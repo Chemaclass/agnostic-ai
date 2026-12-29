@@ -9,7 +9,7 @@ func TestDoctor_FlagsIgnoredOutputsUntilHookAndCommitFixThem(t *testing.T) {
 	dir := t.TempDir()
 	binary := builtBinary(t)
 	handoffGit(t, dir, "init", "-q")
-	writeProjectFile(t, dir, "agnostic-ai.yaml", "version: 1\ntargets: [claude, copilot, jules, gemini]\ngitignore:\n  enabled: true\n")
+	writeProjectFile(t, dir, "agnostic-ai.yaml", "version: 1\ntargets: [claude, copilot, gemini]\ngitignore:\n  enabled: true\n")
 	run := func(args ...string) string {
 		t.Helper()
 		out, err := ellipsisCommand(t, binary, dir, args...)
@@ -33,7 +33,7 @@ func TestDoctor_FlagsIgnoredOutputsUntilHookAndCommitFixThem(t *testing.T) {
 			t.Errorf("doctor lacks %q:\n%s", want, out)
 		}
 	}
-	for _, unexpected := range []string{"All checks passed", "GEMINI.md is ignored", "Jules starts without project instructions"} {
+	for _, unexpected := range []string{"All checks passed", "GEMINI.md is ignored"} {
 		if strings.Contains(out, unexpected) {
 			t.Errorf("doctor unexpectedly reports %q:\n%s", unexpected, out)
 		}

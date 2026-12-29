@@ -41,7 +41,6 @@ targets:
   - openhands
   - factory
   - kilo
-  - jules
   - goose
   - augment
   - amp

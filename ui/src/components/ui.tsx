@@ -20,7 +20,6 @@ import junieIcon from '../assets/tools/junie.svg'
 import kiroIcon from '../assets/tools/kiro.svg'
 import crushIcon from '../assets/tools/crush.svg'
 import traeIcon from '../assets/tools/trae.svg'
-import julesIcon from '../assets/tools/jules.svg'
 import gooseIcon from '../assets/tools/goose.svg'
 import grokIcon from '../assets/tools/grok.svg'
 import augmentIcon from '../assets/tools/augment.svg'
@@ -78,7 +77,6 @@ const TOOL_ICONS: Record<string, { icon: string; name: string }> = {
   kiro: { icon: kiroIcon, name: 'Kiro' },
   crush: { icon: crushIcon, name: 'Crush' },
   trae: { icon: traeIcon, name: 'Trae' },
-  jules: { icon: julesIcon, name: 'Jules' },
   goose: { icon: gooseIcon, name: 'Goose' },
   grok: { icon: grokIcon, name: 'Grok Build' },
   augment: { icon: augmentIcon, name: 'Augment' },

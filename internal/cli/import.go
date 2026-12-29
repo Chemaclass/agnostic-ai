@@ -319,6 +319,9 @@ func checkImportSources(sources []string) ([]string, error) {
 				"`all` cannot be combined with other sources")
 		case slices.Contains(names, s):
 		default:
+			if err := config.ClosedTargetError("", s, ""); err != nil {
+				return nil, err
+			}
 			if near := suggest.Name(s, names); near != "" {
 				return nil, errs.Coded(errs.CodeImportFileUnknown,
 					"unknown source %q (did you mean %s?)", s, near)
