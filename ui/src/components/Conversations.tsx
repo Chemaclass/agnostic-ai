@@ -118,6 +118,8 @@ export function ConversationsPage() {
   const place = app.state.place ?? 'all'
   const setPlace = (place: PlaceFilter) => app.navigate({ place: place === 'all' ? undefined : place })
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(['archived']))
+  // Archived holds most chats and starts closed, so its rows are drawn when it first opens. They then stay, and keep what they show.
+  const [archivedDrawn, setArchivedDrawn] = useState(false)
   const query = app.state.q ?? ''
   // The search goes to the server, which searches every conversation, once typing pauses.
   const [searched, setSearched] = useState(query.trim())
@@ -404,6 +406,7 @@ export function ConversationsPage() {
             {((group.id === 'needs-you' && !collapsed.has(group.id)) || group.id === 'active') && <div className="conversation-group-actions"><button type="button" className="button" title={group.id === 'needs-you' ? MARK_ALL_READ_TOOLTIP : MARK_ALL_COMPLETE_TOOLTIP} disabled={bulkPending || !bulkReady || !group.conversations.some(group.id === 'needs-you' ? canRead : canComplete)} onClick={() => bulkMark(group.conversations, group.id === 'needs-you' ? 'seen' : 'completed')}>{group.id === 'needs-you' ? 'Mark all as read' : 'Mark all complete'}</button></div>}
             <details open={!collapsed.has(group.id)} onToggle={(event) => {
               const closed = !event.currentTarget.open
+              if (!closed && group.id === 'archived') setArchivedDrawn(true)
               setCollapsed((current) => {
                 if (current.has(group.id) === closed) return current
                 const next = new Set(current)
@@ -412,9 +415,9 @@ export function ConversationsPage() {
                 return next
               })
             }}>
-              <summary className="conversation-group-heading"><h2 id={headingId}>{group.label} <span className="muted kind-count">{group.conversations.length}</span></h2></summary>
+              <summary className="conversation-group-heading" onClick={group.id === 'archived' ? () => setArchivedDrawn(true) : undefined}><h2 id={headingId}>{group.label} <span className="muted kind-count">{group.conversations.length}</span></h2></summary>
               <ul className="conversation-list">
-              {group.conversations.map((conversation) => {
+              {(group.id !== 'archived' || archivedDrawn) && group.conversations.map((conversation) => {
                 const key = rowKey(conversation)
                 const onRename = (open: boolean) => {
                   if (open) setRename({ key, group: group.id, context })
