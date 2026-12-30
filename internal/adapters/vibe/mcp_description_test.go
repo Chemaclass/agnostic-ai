@@ -33,3 +33,17 @@ func TestMCP_DescriptionIsWrittenAsPrompt(t *testing.T) {
 		})
 	}
 }
+
+func TestMCP_NotesADescriptionThatIsNotText(t *testing.T) {
+	for name, value := range map[string]any{"list": []any{"docs"}, "number": 7} {
+		notes, buf := adaptertest.NewNotes()
+		records, err := (Adapter{}).UserMCPArrayRecords([]spec.Entry{{Kind: spec.KindMCP, Name: "docs", Meta: map[string]any{"command": "node", "description": value}}}, notes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		notes.FlushCoverageNotes()
+		if records[0]["prompt"] != nil || !strings.Contains(buf.String(), "description") {
+			t.Errorf("%s: prompt = %v, note = %q", name, records[0]["prompt"], buf.String())
+		}
+	}
+}
