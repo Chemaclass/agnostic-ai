@@ -40,6 +40,7 @@ Start with the [Vibe setup](@/docs/targets/vibe.md).
 - Names keep their original spelling.
 - Vibe compares case-sensitive identities: each character outside ASCII letters, digits, `_`, `-` becomes `_`, edge underscores and hyphens are stripped, then the first 256 characters are kept. An empty or colliding identity stops sync and import.
 - Supported: stdio and streamable HTTP. SSE and WebSocket are omitted with a note.
+- A spec's `description` is written as `prompt`, which Vibe's tool search matches. `x-vibe.prompt` wins over it. Import reads `prompt` back as `description`.
 - HTTP headers use native static authentication under `[mcp_servers.auth]`.
 - For OAuth or environment-backed authentication use `x-vibe.auth`, for example `type: static` and `api_key_env: DOCS_TOKEN`. Vibe reads that variable name at runtime.
 - Environment references in URLs, arguments, headers, and stdio environment values have no verified expansion and give coverage notes.
@@ -78,6 +79,7 @@ Run `agnostic-ai import vibe` before syncing handwritten project files. It reads
 ### Ownership
 
 - User-level sync adopts equal handwritten entries without rewriting them.
+- A handwritten server without the `prompt` that its spec's `description` writes is not equal, so sync and import stop. Add the same `prompt` to it.
 - An omitted `sampling_enabled` compares as `false`, Vibe's native default. A handwritten `true` conflicts unless the spec sets `x-vibe.sampling_enabled: true`.
 - If an earlier sync adopted `sampling_enabled: true` from a spec that omitted it, sync stops before changing the file. Set `x-vibe.sampling_enabled` to `true` to keep it or `false` to turn it off.
 - Sync changes and removes only its recorded MCP and hook entries. Other entries, comments, and file permissions stay.

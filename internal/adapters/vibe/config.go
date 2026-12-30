@@ -104,8 +104,8 @@ func (Adapter) UserMCPArrayRecords(mcps []spec.Entry, notes *emit.Notes) ([]map[
 				d[k] = v
 			}
 		}
-		if _, ok := m["description"]; ok {
-			notes.FieldNoOp(target, spec.KindMCP, "description", 1, "Vibe has no server description field")
+		if text, _ := m["description"].(string); text != "" {
+			d["prompt"] = text
 		}
 		maps.Copy(d, native(e.Meta))
 		d["name"] = e.Name
