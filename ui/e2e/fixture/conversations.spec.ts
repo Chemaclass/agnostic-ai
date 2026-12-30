@@ -80,6 +80,9 @@ async function expandArchived(page: Page) {
   if (await details.getAttribute('open') === null) await archived.click()
 }
 
+/** Waits for the list by the count it states: a closed Archived group has drawn no rows yet. */
+const expectLoaded = (page: Page, count: number) => expect(page.locator('.page-facts')).toHaveText(new RegExp(`^${count} conversations loaded`))
+
 test.describe('conversations', () => {
   test('shows saved OpenCode metadata without session actions', async ({ page }) => {
     await mockServer(page, opened, () => ({ json: { ...conversations, openCodeCatalog: { sessions: [
@@ -161,7 +164,8 @@ test.describe('conversations', () => {
     await expect(chip(page, 'Claude Code')).toHaveAttribute('title', 'Show Claude Code conversations.')
 
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Needs you 2', 'Working 2', 'Active 2', 'Archived 3'])
-    await expect(page.locator('li.conversation')).toHaveCount(9)
+    await expectLoaded(page, 9)
+    await expect(page.locator('li.conversation')).toHaveCount(6)
     await expect(page.locator('.section-search-status')).toBeEmpty()
     await expect(page.getByRole('searchbox', { name: 'Search conversations' })).toHaveAttribute('title', 'Search covers every conversation, loaded or not.')
     await expect(page.getByRole('searchbox', { name: 'Search conversations' })).toHaveAccessibleDescription('Search covers every conversation, loaded or not.')
@@ -184,6 +188,7 @@ test.describe('conversations', () => {
     await expect(working.locator('.conversation-reply')).toHaveText('Latest reply: Two specs still fail: the empty state and the tool filter on phones.')
     await expect(row(page, 'Plan the sync --scope user dry run').locator('.conversation-reply')).toHaveText('Latest reply: Should the dry run list the files it would remove, or only the ones it writes?')
     await expect(row(page, 'Tighten the nav labels on phones').locator('.conversation-reply')).toHaveCount(0)
+    await expandArchived(page)
     await expect(row(page, 'Nightly dependency audit').locator('.conversation-reply')).toHaveCount(0)
     await expect(row(page, 'Nightly dependency audit').locator('.conversation-withheld')).toHaveText('Latest reply Hidden: may hold a credential')
     await expect(working.getByRole('button', { name: /^Open in Terminal/ })).toHaveClass(/button-primary/)
@@ -422,6 +427,7 @@ test.describe('conversations', () => {
     await page.goto('/')
     await expect(chips(page)).toHaveText(['Claude Code', 'Codex'])
     await expect(page.getByText(missing.tools[2].note, { exact: true })).toBeVisible()
+    await expandArchived(page)
     await expect(page.locator('li.conversation')).toHaveCount(7)
     await expect(page.locator('.section-search-status')).toBeEmpty()
     await expect(page.locator('.page-facts')).toHaveText(/^7 conversations loaded/)
@@ -432,6 +438,7 @@ test.describe('conversations', () => {
     await page.goto('/')
     const parent = row(page, 'Add a Conversations page to the local UI')
     const child = row(page, 'Tighten the nav labels on phones')
+    await expandArchived(page)
     await expect(page.locator('li.conversation.is-nested')).toHaveCount(1)
     await expect(child).toHaveClass(/is-nested/)
     await expect(child.locator('.sr-only').first()).toHaveText('Started from Add a Conversations page to the local UI')
@@ -673,6 +680,7 @@ test.describe('conversations', () => {
     await expect(subagents).toHaveCount(2)
     await expect(subagents.locator('.conversation-helper-title')).toHaveText(['Draft the dry run tests', 'Find every caller of writeGlobal'])
     await expect(subagents.locator('.conversation-helper-meta')).toHaveText(['Claude Code · 33 min ago', 'Claude Code · Explore · 38 min ago'])
+    await expandArchived(page)
     await expect(page.locator('li.conversation')).toHaveCount(9)
     await expect(row(page, 'Add a Conversations page to the local UI').getByRole('list', { name: 'Subagents' })).toHaveCount(0)
 
@@ -791,6 +799,7 @@ test.describe('conversations', () => {
       // Without motion the pressed style applies at once, so it can be read right after the click.
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
       await page.goto('/')
+      await expandArchived(page)
       await expect(page.locator('li.conversation')).toHaveCount(9)
       const nav = page.getByRole('navigation', { name: 'Configuration sections' })
       for (const link of await nav.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 })
@@ -855,17 +864,19 @@ test.describe('conversations by week', () => {
   test('loads the week before as the list nears its end and keeps one row per conversation', async ({ page }) => {
     const mocks = await mockServer(page, opened, weeks)
     await page.goto('/')
-    await expect(page.locator('li.conversation')).toHaveCount(9)
+    await expectLoaded(page, 9)
     await expect(page.getByRole('button', { name: 'Load the week before' })).toBeVisible()
     await expect(page.locator('.page-facts')).toHaveText(/^9 conversations loaded so far/)
     expect(mocks.views).toEqual([FIRST_REQUEST])
 
     await scrollToEnd(page)
-    await expect(page.locator('li.conversation')).toHaveCount(11)
+    await expectLoaded(page, 11)
     expect(mocks.views).toEqual([FIRST_REQUEST, OLDER_REQUEST])
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Needs you 2', 'Working 2', 'Active 2', 'Archived 5'])
-    await expect(page.getByRole('region', { name: /^Archived/ }).locator('h3')).toHaveText(['Nightly dependency audit', 'Summarize failing CI jobs', 'Draft the release notes for v0.92', 'Port the docs search to Pagefind', 'Untitled'])
     await expect(page.getByRole('region', { name: /^Archived/ }).locator('details')).not.toHaveAttribute('open')
+    await expandArchived(page)
+    await expect(page.locator('li.conversation')).toHaveCount(11)
+    await expect(page.getByRole('region', { name: /^Archived/ }).locator('h3')).toHaveText(['Nightly dependency audit', 'Summarize failing CI jobs', 'Draft the release notes for v0.92', 'Port the docs search to Pagefind', 'Untitled'])
     await expect(row(page, 'Speed up the sqlite reader')).toHaveCount(0)
     await expect(page.getByRole('region', { name: /^Needs you/ }).getByRole('heading', { level: 3 })).toHaveText(['Plan the sync --scope user dry run', 'Speed up the sqlite reader, measured'])
     await expect(chips(page)).toHaveText(['Claude Code', 'Codex', 'Cursor'])
@@ -946,6 +957,7 @@ test.describe('conversations by week', () => {
     const everything = { ...firstWeek, conversations: [...firstWeek.conversations, ...weekBefore.conversations], next: undefined }
     const mocks = await mockServer(page, opened, (_before, params) => ({ json: params.get('q') ? everything : firstWeek }))
     await page.goto('/')
+    await expandArchived(page)
     await expect(page.locator('li.conversation')).toHaveCount(9)
     await expect(row(page, 'Port the docs search to Pagefind')).toHaveCount(0)
 
@@ -964,6 +976,7 @@ test.describe('conversations by week', () => {
       return attempts === 1 ? { status: 500, json: { error: 'scan failed' } } : { json: weekBefore }
     })
     await page.goto('/')
+    await expandArchived(page)
     await expect(page.locator('li.conversation')).toHaveCount(9)
     await scrollToEnd(page)
     const failure = page.getByRole('alert').filter({ hasText: 'Could not load the week before.' })
@@ -997,7 +1010,7 @@ test.describe('conversations by week', () => {
     const before = await search.boundingBox()
 
     release()
-    await expect(page.locator('li.conversation')).toHaveCount(9)
+    await expectLoaded(page, 9)
     await expect(loading).toHaveCount(0)
     expect(await search.boundingBox()).toEqual(before)
   })
@@ -1030,7 +1043,7 @@ test.describe('conversations by week', () => {
     expect(await boxes()).toEqual(loading)
 
     releaseList()
-    await expect(page.locator('li.conversation')).toHaveCount(9)
+    await expectLoaded(page, 9)
     expect(await boxes()).toEqual(loading)
   })
 
@@ -1048,7 +1061,7 @@ test.describe('conversations by week', () => {
     await expect(heading).toBeFocused()
     await expect(page.getByRole('region', { name: 'Loading conversations' })).toBeVisible()
     release()
-    await expect(page.locator('li.conversation')).toHaveCount(9)
+    await expectLoaded(page, 9)
     await expect(heading).toBeFocused()
 
     // A full reload empties the kept list, so the placeholders show again.
@@ -1072,7 +1085,7 @@ test.describe('conversations by week', () => {
       return { json: answer }
     })
     await page.goto('/')
-    await expect(page.locator('li.conversation')).toHaveCount(9)
+    await expectLoaded(page, 9)
     const nav = page.getByRole('navigation', { name: 'Configuration sections' })
     await nav.getByRole('link', { name: /^Context/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Context', exact: true })).toBeFocused()
@@ -1082,14 +1095,14 @@ test.describe('conversations by week', () => {
     answer = structuredClone(conversations)
     answer.conversations[0].title = 'Renamed while away'
     await nav.getByRole('link', { name: /^Conversations/ }).click()
-    await expect(page.locator('li.conversation')).toHaveCount(9)
+    await expectLoaded(page, 9)
     await expect(row(page, 'Add a Conversations page to the local UI')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Loading conversations' })).toHaveCount(0)
     await expect.poll(() => mocks.views.length).toBe(2)
 
     release()
     await expect(row(page, 'Renamed while away')).toBeVisible()
-    await expect(page.locator('li.conversation')).toHaveCount(9)
+    await expectLoaded(page, 9)
   })
 
   test('refreshes conversations once when the tab becomes visible and gains focus', async ({ page }) => {
@@ -1182,6 +1195,7 @@ test.describe('conversations by week', () => {
     await expect(working.locator('.conversation-tokens .sr-only')).toHaveText('. Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.')
     await expect(working.locator('.conversation-tokens')).toHaveAttribute('title', 'Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.')
     await expect(row(page, 'Speed up the sqlite reader').locator('.conversation-tokens')).toHaveText('1.9M tokens. Tokens since midnight: 210,000 new input, 1,640,000 read from cache, 0 written to cache, 48,000 output.')
+    await expandArchived(page)
     await expect(page.locator('.conversation-tokens')).toHaveCount(2)
     const total = page.locator('.conversation-tokens-total')
     await expect(total).toHaveText('15.5M tokens today. All Claude Code and Codex sessions since midnight: 220,000 new input, 13,900,000 read from cache, 1,180,000 written to cache, 160,000 output. Other tools record no tokens.')
@@ -1299,6 +1313,7 @@ test.describe('conversations by week', () => {
     await expect(time).toHaveText('6 min ago')
     await page.getByRole('button', { name: 'Load the week before' }).press('Enter')
     const older = row(page, 'Port the docs search to Pagefind')
+    await expandArchived(page)
     await expect(older).toHaveCount(1)
 
     chat.activity = 'working'
@@ -1438,7 +1453,7 @@ test.describe('conversations by week', () => {
     await page.goto('/')
 
     await expect(page.getByText(expired, { exact: true })).toHaveCount(1)
-    await expect(page.locator('li.conversation')).toHaveCount(9)
+    await expectLoaded(page, 9)
     await expect(page.getByText("That's every conversation.")).toHaveCount(0)
 
     const nav = page.getByRole('navigation', { name: 'Configuration sections' })
@@ -1457,7 +1472,7 @@ test.describe('conversations by week', () => {
     await expect(page.getByText('No conversation matches.')).toBeVisible()
     await expect(page.getByText(unavailable, { exact: true })).toBeVisible()
     await search.clear()
-    await expect(page.locator('li.conversation')).toHaveCount(9)
+    await expectLoaded(page, 9)
 
     answer = conversations
     await returnToConversations()
@@ -1474,7 +1489,7 @@ test.describe('conversations by week', () => {
     const note = page.getByText(cloudNote, { exact: true })
     await expect(note).toBeVisible()
     await page.getByRole('button', { name: 'Load the week before' }).click()
-    await expect(row(page, 'Port the docs search to Pagefind')).toBeAttached()
+    await expectLoaded(page, 11)
     await expect(note).toBeFocused()
     await expect(note).toHaveCount(1)
     await expect(page.getByText("That's every conversation.")).toHaveCount(0)
@@ -1503,7 +1518,7 @@ test.describe('conversations by week', () => {
     await expect(page.getByText(cloudNote, { exact: true })).toHaveCount(0)
 
     await older.click()
-    await expect(row(page, 'Port the docs search to Pagefind')).toBeAttached()
+    await expectLoaded(page, 11)
     await expect(page.getByText(cloudNote, { exact: true })).toBeVisible()
     await expect(page.getByText("That's every conversation.")).toHaveCount(0)
 
@@ -1538,6 +1553,36 @@ test.describe('conversations on a touch screen', () => {
   })
 })
 
+
+test('Archived draws its rows when it first opens and keeps them, with their messages, after it closes', async ({ page }) => {
+  await mockServer(page)
+  await page.goto('/')
+  const archived = page.getByRole('region', { name: /^Archived 3/ })
+  const drawn = archived.locator('li.conversation')
+  await expect(archived).toBeVisible()
+  await expect(drawn).toHaveCount(0)
+  await archived.locator('summary').click()
+  await expect(drawn).toHaveCount(3)
+
+  const chat = row(page, 'Nightly dependency audit')
+  await showMore(chat)
+  await chat.getByRole('menuitem', { name: 'Copy session ID', exact: true }).click()
+  const message = chat.getByText(/copied|Copy failed/)
+  await expect(message).toBeVisible()
+  await archived.locator('summary').click()
+  await expect(message).toBeHidden()
+  await expect(drawn).toHaveCount(3)
+  await archived.locator('summary').click()
+  await expect(message).toBeVisible()
+})
+
+test('Archived draws its rows when something other than a click opens it', async ({ page }) => {
+  await mockServer(page)
+  await page.goto('/')
+  const archived = page.getByRole('region', { name: /^Archived 3/ })
+  await archived.locator('details').evaluate((details: HTMLDetailsElement) => { details.open = true })
+  await expect(archived.locator('li.conversation')).toHaveCount(3)
+})
 
 test('attention groups keep keyboard disclosure choices when search and filters hide groups', async ({ page }) => {
   await mockServer(page)
@@ -1602,6 +1647,7 @@ test('attention groups show reasons, urgency, place names and independent waitin
     await expect(row(page, title).locator('.conversation-place')).toHaveText(place)
   }
   await expect(page.getByRole('region', { name: /^Active/ }).getByRole('heading', { level: 3 })).toContainText(['legacy live'])
+  await expandArchived(page)
   await expect(page.getByRole('region', { name: /^Archived/ }).locator('h3')).toHaveText(['archived parent', 'legacy closed'])
   await expect(page.locator('.conversation-state')).toHaveCount(0)
   await expect(page.locator('.conversation-live')).toHaveCount(1)
@@ -1630,6 +1676,7 @@ test('older server rows retain live activity and quiet-wait badges without repea
   await expect(quiet).toHaveText('No activity for 7mOpen now: nothing written for 7 minutes, so it may be waiting for you')
   await expect(quiet).toHaveAttribute('title', 'Open now: nothing written for 7 minutes, so it may be waiting for you')
   await expect(quiet.locator('.sr-only')).toHaveText('Open now: nothing written for 7 minutes, so it may be waiting for you')
+  await expandArchived(page)
   for (const title of ['explicit working', 'explicit active', 'legacy conflict', 'legacy closed']) {
     await expect(row(page, title).locator('.conversation-live')).toHaveCount(0)
   }
@@ -1768,7 +1815,7 @@ test('a new query and clearing a zero-result search stay pending through debounc
   await expect(page.getByText('No conversation matches.', { exact: true })).toHaveCount(0)
   hold = false
   release()
-  await expect(page.locator('li.conversation')).toHaveCount(9)
+  await expectLoaded(page, 9)
   await expect(status).toBeEmpty()
 })
 
