@@ -224,3 +224,6 @@ ellipsis-harness-settings-keys	ellipsis	The keys of a Codex `config.toml`, or th
 qwen-skill-mcp-dependencies	qwen	A skill that relies on MCP servers can declare them via the optional `mcp:` frontmatter field.	yes	signal:cap-skill-mcp-dependencies
 crush-max-subagent-steps	crush	Maximum number of model steps a subagent may take in one turn before it must stop and report. 0 or negative restores the default.	yes	signal:cap-crush-max-subagent-steps
 claude-hook-input-context-window	claude	Object whose context_window_size field is the model’s context window in tokens, such as 200000 or 1000000.	no	signal:cap-claude-hook-input-model-context
+kimi-posttoolbatch-event	kimi	Triggered after all tool calls in a step finish; payload includes `turn_id`, `step`, `tool_names`, and `tools`	yes	5531
+kimi-trust-read-only-hint	kimi	Only a full user or organization-managed server entry can enable this setting.	no	5532
+codex-sessionend-mcp	codex	Runs when the main thread ends. MCP tool hooks are not supported.	yes	5534
