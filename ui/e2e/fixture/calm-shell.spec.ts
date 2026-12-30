@@ -128,3 +128,16 @@ test.describe('shared page shell', () => {
     expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.row-menu-panel') !== null, [box.x + box.width / 2, box.y + box.height - 2])).toBe(true)
   })
 })
+
+for (const [name, query] of [['Context size', 'view=context'], ['servers found in tools', 'view=tools&tab=native'], ['Settings', 'view=settings&tab=builtins'], ['Conversations', 'view=conversations']]) {
+  test(`the ⋯ menu ends every row of ${name} on a phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/?mock=1&${query}`)
+    const buttons = page.getByRole('button', { name: /^More actions for / })
+    await expect(buttons.first()).toBeVisible()
+    const gaps = await buttons.evaluateAll((all) => all.filter((button) => button.checkVisibility()).map((button) =>
+      Math.round(button.closest('.row-hover, li, tr')!.getBoundingClientRect().right - button.getBoundingClientRect().right)))
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(8)
+  })
+}
