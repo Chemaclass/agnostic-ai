@@ -50,7 +50,7 @@ Start with the [Goose setup](@/docs/targets/goose.md). Output keys are listed un
 ### Plugin skills
 
 - Set `outputs.goose.skills-dir: .agents/plugins/<name>/skills` to bundle skills as a [plugin](https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/plugins.md), with or without hooks. Skills and hooks share one manifest.
-- Goose prefixes names with the plugin name: `review` in `agnostic-ai` loads as `agnostic-ai:review`.
+- A skill synced into a project plugin keeps its own name: `review` loads as `review`. Goose adds the plugin name (`agnostic-ai:review`) only to plugins installed with `goose plugin install`.
 - A skills directory inside a plugin folder but outside its `skills/` folder is not a Goose component and gets no manifest.
 - Sync keeps an existing `plugin.json` it did not write and prints a note. Manifests from an earlier sync stay managed.
 
