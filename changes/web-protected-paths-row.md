@@ -2,4 +2,4 @@
 
 #### Web interface
 
-- Protected paths stay readable when you must choose a settings file first. The hint now sits below the row, and no longer squeezes the paths into a narrow column.
+- Protected paths stay readable in Authority when you must choose a settings file before you edit them.
