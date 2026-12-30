@@ -42,14 +42,24 @@ func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]a
 }
 
 func buildMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
-	return emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any { return buildMCPServer(e, notes) })
+	unsupported := 0
+	servers := emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any {
+		if transport, _ := e.Meta["type"].(string); transport == "sse" || transport == "ws" {
+			unsupported++
+			notes.EntryOmitted(target, spec.KindMCP, e.Name)
+			return nil
+		}
+		return buildMCPServer(e, notes)
+	})
+	notes.CoverageGap(target, spec.KindMCP, unsupported, "Antigravity supports stdio and Streamable HTTP; set type: http if the address also serves Streamable HTTP")
+	return servers
 }
 
 // buildMCPServer renders one `mcpServers` entry with the fields
 // Antigravity's own doc confirms (antigravity.google/docs/mcp?tab=ide): stdio
-// carries `command` plus optional `args` / `env` / `cwd`; remote
-// transports carry `serverUrl` plus optional `headers`. Both transports
-// accept `disabled` as its own boolean, the vendor's documented name for
+// carries `command` plus optional `args` / `env` / `cwd`; Streamable HTTP,
+// the only remote transport, carries `serverUrl` plus optional `headers`.
+// Both accept `disabled` as its own boolean, the vendor's documented name for
 // the field (unlike codex and kilo, which map the spec's `disabled` onto
 // their own `enabled: false`). This builder keeps emitting `serverUrl`;
 // Antigravity also accepts `url` as an alias, but not `httpUrl`.
@@ -91,7 +101,7 @@ func buildMCPServer(e spec.Entry, notes *emit.Notes) map[string]any {
 		if cwd, _ := e.Meta["cwd"].(string); cwd != "" {
 			out["cwd"] = cwd
 		}
-	case "http", "sse", "ws":
+	case "http":
 		url, _ := e.Meta["url"].(string)
 		if url == "" {
 			return nil
