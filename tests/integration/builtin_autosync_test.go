@@ -33,7 +33,7 @@ func autosyncProject(t *testing.T) (string, func(t *testing.T, args ...string) s
 		}
 		return string(out)
 	}
-	must(t, os.WriteFile(filepath.Join(dir, "agnostic-ai.yaml"), []byte("version: 1\ntargets: [claude, codex, cursor, copilot]\nbuiltins: [autosync]\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, "agnostic-ai.yaml"), []byte("version: 1\ntargets: [claude, codex, cursor, copilot, gemini]\nbuiltins: [autosync]\n"), 0o644))
 	must(t, os.MkdirAll(filepath.Join(dir, ".agnostic-ai", "rules"), 0o755))
 	must(t, os.WriteFile(filepath.Join(dir, ".agnostic-ai", "rules", "style.md"), []byte("---\nname: style\ndescription: Style.\n---\nWrite short functions.\n"), 0o644))
 	run(t, "sync", "--gitignore=off")
@@ -91,7 +91,7 @@ func TestBuiltinAutosync_EmitsSessionStartHooks(t *testing.T) {
 	}
 	dir, run := autosyncProject(t)
 	output := map[string]string{}
-	for _, path := range []string{".claude/settings.json", ".codex/hooks.json", ".cursor/hooks.json", ".github/hooks/agnostic-ai.json"} {
+	for _, path := range []string{".claude/settings.json", ".codex/hooks.json", ".cursor/hooks.json", ".github/hooks/agnostic-ai.json", ".gemini/settings.json"} {
 		data, err := os.ReadFile(filepath.Join(dir, path))
 		if err != nil {
 			t.Fatal(err)

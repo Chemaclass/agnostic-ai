@@ -1,0 +1,46 @@
+package builtins_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Gemini CLI runs hooks through powershell.exe when pwsh.exe is missing,
+// and appends the exit code check.
+func TestGeminiHooks_RunThroughWindowsPowerShell(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitRoot := filepath.Dir(filepath.Dir(git))
+	if strings.HasPrefix(strings.ToLower(filepath.Base(gitRoot)), "mingw") {
+		gitRoot = filepath.Dir(gitRoot)
+	}
+	sh := filepath.Join(gitRoot, "usr", "bin")
+	if _, err := os.Stat(filepath.Join(sh, "sh.exe")); err != nil {
+		t.Fatalf("Git sh is required: %v", err)
+	}
+	// The second form pipes a byte order mark before the script.
+	encodings := map[string]string{"default": "", "utf8 with mark": "$OutputEncoding = New-Object Text.UTF8Encoding $true; "}
+	for encoding, prefix := range encodings {
+		for _, tc := range geminiHookCases() {
+			t.Run(encoding+"/"+tc.name, func(t *testing.T) {
+				root, below := geminiHookProject(t, tc.stub)
+				command := prefix + geminiCommand(t, tc.builtin) + "; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }"
+				cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command)
+				cmd.Dir = below
+				cmd.Env = append(os.Environ(),
+					"PATH="+sh+string(os.PathListSeparator)+filepath.Join(root, "node_modules", ".bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
+					"GEMINI_PROJECT_DIR="+root)
+				stdout, stderr, code := runGeminiHook(t, cmd)
+				stdout, stderr = strings.ReplaceAll(stdout, "\r\n", "\n"), strings.ReplaceAll(stderr, "\r\n", "\n")
+				if stdout != tc.stdout || stderr != tc.stderr || code != tc.code {
+					t.Errorf("got %q, %q, %d; want %q, %q, %d", stdout, stderr, code, tc.stdout, tc.stderr, tc.code)
+				}
+			})
+		}
+	}
+}
