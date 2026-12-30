@@ -196,7 +196,8 @@
 }
 
 .authority-also-edit > .permission-editor > :not(.field-edit-row):first-child,
-.authority-also-edit > .permission-editor > .field-edit-row + * {
+.authority-also-edit > .permission-editor > .field-edit-row + *,
+.authority-also-edit > .permission-editor > .field-edit-target + p {
   margin-top: 8px;
 }
 
