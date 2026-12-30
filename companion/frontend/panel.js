@@ -386,7 +386,8 @@ const READABLE_MODEL_PX = 48
 function dropMetaStubs(root) {
   let parts = [...root.querySelectorAll('.row .meta.has-parts > :is(.meta-model, .meta-text, .meta-config-dir, .meta-effort, .meta-tokens)')]
   for (const part of parts) {
-    part.classList.remove('is-dropped')
+    // Removing a class that is not there still counts as a change to the row.
+    if (part.classList.contains('is-dropped')) part.classList.remove('is-dropped')
     if (part.matches('.meta-tokens')) part.parentElement.removeAttribute('title')
   }
   // A dropped part gives its room back, so a part shortened before can grow into a stub: drop until none is left.
@@ -469,8 +470,8 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
     meta.append(renaming.problem)
   } else {
     const claimed = claimChipOf(conversation)
-    const time = workingTimeOf(conversation.activity, conversation.workingSince, now)
-    const details = detailPartsOf(conversation, now, folderNames, { includeTime: !time })
+    const time = workingTimeOf(conversation.activity, conversation.workingSince, now) ?? ago(conversation.updatedAt, now)
+    const details = detailPartsOf(conversation, now, folderNames, { includeTime: false })
     // The server counts tokens for the plain list only, never for a search.
     const tokens = state.query === '' ? tokensOf(conversation) : undefined
     appendDetails(meta, details, time, claimed && claimChip(conversation, claimed), cpuPercentOf(conversation, cores), cpuTooltipOf(conversation, cores),

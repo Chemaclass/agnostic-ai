@@ -150,7 +150,6 @@ test('Claude Code and Codex rows show the tokens they used today, other rows and
   for (const title of ['Fix the login redirect', 'Write the onboarding guide']) {
     await expect(tokens(title)).toHaveCount(0)
     const meta = row(page, title).locator('.meta')
-    await expect(meta).not.toHaveClass(/has-parts/)
     expect(await meta.evaluate(node => node.getBoundingClientRect().height)).toBeLessThan(20)
   }
   for (const meta of await page.locator('.row .meta').all()) {
@@ -418,6 +417,25 @@ test('the 432px footer leaves only its search summary to shorten', async ({ page
     expect(box.x).toBeGreaterThanOrEqual(bounds.x)
     expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width)
   }
+})
+
+test('a long folder name shortens and leaves the age of the chat whole', async ({ page }) => {
+  await openPanel(page, 'long-names')
+  const times = await page.locator('.row .meta').evaluateAll((metas) => metas.map((meta) => {
+    const time = meta.querySelector('.meta-time')
+    const text = meta.querySelector('.meta-text')
+    return {
+      age: time?.textContent,
+      inside: time ? time.getBoundingClientRect().right <= meta.getBoundingClientRect().right + 0.5 : false,
+      shortened: text ? text.scrollWidth > text.clientWidth : false,
+    }
+  }))
+  expect(times.length).toBeGreaterThan(0)
+  for (const { age, inside } of times) {
+    expect(age).toMatch(/^ · (now|\d+[a-z]|working .+)$/)
+    expect(inside, age ?? '').toBe(true)
+  }
+  expect(times.some(({ shortened }) => shortened)).toBe(true)
 })
 
 test('search, select and open names the chosen conversation', async ({ page }) => {
@@ -4145,7 +4163,7 @@ test('in yolo an approved chat works on outside Needs you and the circle counts 
 test('a permission the gate left to the person names why, and a tool approvals do not reach says so', async ({ page }) => {
   await openPanel(page, 'auto-approvals')
   const push = row(page, 'Ship the parser fix')
-  await expect(push.locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'approval-reason', 'meta', 'approved'])
+  await expect(push.locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'approval-reason', 'meta has-parts', 'approved'])
   await expect(push.locator('.approval-reason')).toHaveText('Always asks: publishing')
   await expect(push).toHaveAttribute('data-tooltip', /Always asks: publishing/)
   await expect(row(page, 'Rename the config keys').locator('.approval-reason')).toHaveText('Approvals not supported for Cursor')
@@ -4221,9 +4239,9 @@ test('warns about forgotten shells and only stops the shell confirmed in the row
   await expect(waiting.locator('.shell-text')).toHaveText('Faramir · 15h bash script…review.bash')
   await expect(waiting).toHaveClass(/needs-you/)
   // The row already says it waits on a shell, so it gains no line of its own above the shell.
-  await expect(waiting.locator('.text > :not(.actions)')).toHaveClass(['title', 'needs-reason is-shell', 'meta', 'shell-warning'])
+  await expect(waiting.locator('.text > :not(.actions)')).toHaveClass(['title', 'needs-reason is-shell', 'meta has-parts', 'shell-warning'])
   const working = row(page, 'Refactor the search index')
-  await expect(working.locator('.text > :not(.actions)')).toHaveClass(['title', 'meta', 'shells-lead', /shell-warning/, /shell-warning/])
+  await expect(working.locator('.text > :not(.actions)')).toHaveClass(['title', 'meta has-parts', 'shells-lead', /shell-warning/, /shell-warning/])
   await expect(working.locator('.shells-lead')).toHaveText('2 shells are still running')
   await expect(working.locator('.shells-lead')).toHaveCSS('font-size', '11px')
   await expect(working.locator('.shell-text')).toHaveText(['1h npm run dev', 'Sweeper · 45m npm run watch'])
@@ -4918,7 +4936,7 @@ test('a subagent with its own pane opens it and leaves no note', async ({ page }
 test('a pending approval takes the reply line\'s place, and the reply moves to the tooltip', async ({ page }) => {
   await openPanel(page, 'approvals')
   const bash = row(page, 'Refactor PRs')
-  await expect(bash.locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'meta'])
+  await expect(bash.locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'meta has-parts'])
   await expect(bash.locator('.approval')).toHaveText('Approve git push origin…')
   await expect(bash.locator('.approval-code')).toHaveText('git push origin…')
   await expect(bash.locator('.approval svg')).toHaveCount(1)
@@ -4956,12 +4974,12 @@ test('a permission whose call is unknown shows a lock, and a question keeps its 
 test('working subagents get their own line under the meta line, and it still folds them out', async ({ page }) => {
   await openPanel(page, 'approvals')
   const question = row(page, 'SFTP write: discussion')
-  await expect(question.locator('.text > :not(.actions)')).toHaveClass(['title', 'needs-reason is-question', 'reply', 'meta', 'subagents'])
+  await expect(question.locator('.text > :not(.actions)')).toHaveClass(['title', 'needs-reason is-question', 'reply', 'meta has-parts', 'subagents'])
   await expect(question.locator('.meta')).not.toContainText('subagent')
   await question.getByRole('button', { name: '▸ 1 subagent' }).click()
   await expect(page.locator('.helper-row .title')).toHaveText(['Check the SFTP folder'])
   await expect(row(page, 'SFTP write: discussion').getByRole('button', { name: '▾ 1 subagent' })).toHaveAttribute('aria-expanded', 'true')
-  await expect(row(page, 'Rider lifecycle gaps in Notion').locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'meta', 'subagents'])
+  await expect(row(page, 'Rider lifecycle gaps in Notion').locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'meta has-parts', 'subagents'])
   // A chat with no working subagent has no such line.
   await expect(row(page, 'Webhooks v2 dashboard').locator('.subagents')).toHaveCount(0)
 })
