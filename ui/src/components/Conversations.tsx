@@ -998,5 +998,5 @@ function ConversationExcerpt({ kind, text, shell }: { kind: 'reply' | 'prompt'; 
 }
 
 function Withheld({ label }: { label: string }) {
-  return <p className="conversation-withheld"><span className="conversation-label">{label}</span> {WITHHELD_NOTE}</p>
+  return <p className="conversation-withheld"><span className="conversation-label">{label}: </span>{WITHHELD_NOTE}</p>
 }
