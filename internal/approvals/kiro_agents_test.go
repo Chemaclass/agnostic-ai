@@ -1,10 +1,10 @@
 package approvals_test
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
@@ -33,28 +33,35 @@ func link(t *testing.T, target, name string) {
 func TestKiroAskRuleFiles_AgentSubfolders(t *testing.T) {
 	for name, setup := range map[string]func(t *testing.T, home, repo, outside string){
 		"project": func(t *testing.T, _, repo, _ string) {
+			t.Helper()
 			writeFile(t, filepath.Join(repo, ".kiro", "agents", "team", "planner.md"), kiroAskProfile)
 		},
 		"user, two deep": func(t *testing.T, home, _, _ string) {
+			t.Helper()
 			writeFile(t, filepath.Join(home, "agents", "a", "b", "planner.md"), kiroAskProfile)
 		},
 		"linked folder": func(t *testing.T, home, _, outside string) {
+			t.Helper()
 			writeFile(t, filepath.Join(outside, "deep", "planner.md"), kiroAskProfile)
 			link(t, outside, filepath.Join(home, "agents", "linked"))
 		},
 		"linked folder with a profile extension": func(t *testing.T, home, _, outside string) {
+			t.Helper()
 			writeFile(t, filepath.Join(outside, "planner.md"), kiroAskProfile)
 			link(t, outside, filepath.Join(home, "agents", "team.md"))
 		},
 		"linked agents folder": func(t *testing.T, _, repo, outside string) {
+			t.Helper()
 			writeFile(t, filepath.Join(outside, "team", "planner.md"), kiroAskProfile)
 			link(t, outside, filepath.Join(repo, ".kiro", "agents"))
 		},
 		"linked file": func(t *testing.T, home, _, outside string) {
+			t.Helper()
 			writeFile(t, filepath.Join(outside, "planner"), kiroAskProfile)
 			link(t, filepath.Join(outside, "planner"), filepath.Join(home, "agents", "team", "planner.md"))
 		},
 		"beside a link loop": func(t *testing.T, home, _, _ string) {
+			t.Helper()
 			agents := filepath.Join(home, "agents")
 			link(t, agents, filepath.Join(agents, "a", "back"))
 			link(t, filepath.Join(agents, "a"), filepath.Join(agents, "z", "to-a"))
@@ -88,9 +95,11 @@ func TestKiroAskRuleFiles_LinksThatHoldNoRule(t *testing.T) {
 func TestKiroAskRuleFiles_DoubtIsAnError(t *testing.T) {
 	for name, setup := range map[string]func(t *testing.T, agents string){
 		"link to itself": func(t *testing.T, agents string) {
+			t.Helper()
 			link(t, "self", filepath.Join(agents, "self"))
 		},
 		"unreadable subfolder": func(t *testing.T, agents string) {
+			t.Helper()
 			if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 				t.Skip("needs Unix permissions")
 			}
@@ -102,10 +111,13 @@ func TestKiroAskRuleFiles_DoubtIsAnError(t *testing.T) {
 			t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 		},
 		"too many entries": func(t *testing.T, agents string) {
-			for i := range 101 {
-				dir := filepath.Join(agents, fmt.Sprint(i))
-				for j := range 100 {
-					writeFile(t, filepath.Join(dir, fmt.Sprint(j)), "")
+			t.Helper()
+			for _, dir := range []string{"a", "b"} {
+				writeFile(t, filepath.Join(agents, dir, "0"), "")
+				for i := range 5_000 {
+					if err := os.WriteFile(filepath.Join(agents, dir, strconv.Itoa(i)), nil, 0o600); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 		},
