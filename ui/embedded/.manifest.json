@@ -82,7 +82,7 @@
     "src/components/MCPSpecAction.tsx": "0ef07f061c1544f2d97d735b0df49c333c8a08420da20f3cbbcd5517cdfac2e9",
     "src/components/NativeServers.tsx": "f232db9e284c292fd9da7905bf7a3dd4aa06ffcab1815cca940b61dad2b11b96",
     "src/components/PermissionEditor.tsx": "541d73d88271268ef13ac2114cc32c8fc8b7dde8d9df1936f6dffe052e24ddeb",
-    "src/components/ProtectedEditor.tsx": "97e62a1904232609c56218d521ea50b7d1bd1cb380d0096be914ce08e22c1436",
+    "src/components/ProtectedEditor.tsx": "e5112041dcabfdecbe423bd816cd0864fa178dd268f2dcc7e3495f27c8d8da55",
     "src/components/Recheck.tsx": "75f90ad0a7b3b1d15b18d1b5b9ac691d0a4140d0f7f49277db50b4a18c5caf0f",
     "src/components/SectionFrame.tsx": "66070d9ab6b13796d8ba4847d6c54b2dc783779b12fe0ed8e75e390b757143d4",
     "src/components/SectionHeading.tsx": "aff8133c1b7acdf35ff4cd2144ce9ef779e28b7930309c6f0752e09b5f4f470a",
@@ -210,12 +210,12 @@
     "assets/factory-BoHOi7Sc.svg": "cf77d7924ae55addfa704bfdf6ceb252cb81351376089c2cd392ca250662920b",
     "assets/fraunces-500-BRG80hqk.woff2": "c4b121e21d4498429d652c5596eab6ee60b4a1b7f81690b3c9735b5a35d08e9a",
     "assets/fraunces-600-E8DYUzaB.woff2": "ca2d49b857fdc9d672315404239ec6442f487f98d742ad73cb89922aa5f802b7",
+    "assets/index-CuLiW-XR.js": "174c012019b30cd775c8685601c0cbc51e787bfa2fe0db80ed7bee784c91eb77",
     "assets/index-Cz-qumkb.css": "13565b687c6b03a75a4cca91ac83303ddc24205f8240542e138965d86dce1a41",
-    "assets/index-j3xmYO9l.js": "edf1e0708a07a46333d36b3d4beb88d01cb6b77b7aaacc5b81cb0b4c6e76774f",
     "assets/openhands-D4PBtzl3.svg": "bd25a937147d458634203f802bb3d92a361696b3e62d9e77dd23a3682c048b02",
     "assets/overview.mock-c2EdI6hI.js": "db74ea59081eaa8da8f43d1b17dff4b8c1813bd936cad3aafad41c08fd93fc49",
     "assets/qoder-Dbj-V8Oc.svg": "fa9e0ebf4c8ca0628e5383a85fa14fe0fc47c20af76ed11be0505be64a6191a3",
-    "index.html": "efadfaee81c03e9bc55b8c2c784c8453b69f9cc451034d7c2394cb1b5565dcaf",
+    "index.html": "51c34b67bfff9df9c2163b861accb4705b51e27d9637695e5e6692e5dd7f7bfe",
     "third-party-notices.txt": "08d0dd213f069482cf17d270050b9e64e6d648c32e028dad9cb8ec74d6db8e63"
   }
 }
