@@ -40,7 +40,7 @@ The prompt comes only from review specs. A `prompt` inside `x-ellipsis.reviewer`
 |--------|------------------------------------|--------|
 | `claude_code` | `effort` (`low` to `max`), `max_turns`, `fallback_model`, `settings` (the keys of a Claude Code `settings.json`, or a `path` and optional `repository`) | [Claude Code](https://www.ellipsis.dev/docs/claude) |
 | `codex` | `effort` (`none`, `low` to `max`), `settings` (the keys of a Codex `config.toml`, or a `path` and optional `repository`) | [Codex](https://www.ellipsis.dev/docs/codex) |
-| `antigravity` | `effort` (`low` to `max`), on Gemini models | [Antigravity](https://www.ellipsis.dev/docs/antigravity) |
+| `antigravity` | `effort` (`low` to `xhigh`, and Gemini 4 Carbon stops at `high`), `settings` (the keys of an Antigravity `settings.json`, or a `path` and optional `repository`) | [Antigravity](https://www.ellipsis.dev/docs/antigravity) |
 
 The earlier file shape put `prompt` and `model` inside a `claude_code`, `codex`, or `gemini` block, which the Ellipsis schema no longer lists. Sync does not convert it, because the keys moved differently per engine. A spec in that shape writes no file, keeps the file already deployed, and prints a note that names the new shape. To migrate, replace the block with `harness: {type: <claude_code|codex|antigravity>, model: ...}` (`gemini` becomes `antigravity`), keep `effort` and the other keys that block held under `harness`, and move a `combine` or `recheck` prompt to a `prompt` key beside `harness`. The reviewer's prompt stays in the review specs. [Import](#import) of a file in the earlier shape stops with the same instruction.
 
