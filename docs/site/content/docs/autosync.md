@@ -38,7 +38,7 @@ Each hook runs [`agnostic-ai project -- hook autosync --target <tool>`](@/docs/c
 
 Every tool whose session-start event reads exit codes as Claude Code does: Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI, Qwen Code, CodeBuddy, Factory, Qoder, OpenHands, Goose and Augment. Other enabled tools get no hook.
 
-On Windows, Codex (`commandWindows`) and Copilot (`powershell`) run a PowerShell form of the same command. The other tools run the POSIX form, so on Windows they need Git Bash or WSL.
+On Windows, Codex (`commandWindows`) and Copilot (`powershell`) run a PowerShell form of the same command. The other tools run the POSIX form, so on Windows they need Git Bash or WSL. Factory needs WSL: it runs hooks through `cmd.exe`, which cannot read that form, even with Git Bash installed ([Factory hooks on Windows](https://docs.factory.com/harness/hooks#hooks-on-windows)).
 
 ## Claude Code cloud sessions
 
