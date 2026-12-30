@@ -129,12 +129,13 @@ A variable under a credential name, such as `NPM_TOKEN`, or with a value that lo
 
 ### MCP servers
 
-Ellipsis reads MCP servers from the environment file, so sync writes the servers there and writes no `.mcp.json` for this target. A session also loads some files from its first repository, whichever target wrote them.
+Ellipsis reads MCP servers from the environment file, so sync writes the servers there and writes no `.mcp.json` for this target. A session also loads some repository files, whichever target wrote them. They come from its first repository unless a row says otherwise.
 
 | Harness | Repository files it loads | Source |
 |---------|---------------------------|--------|
 | `claude_code` | `CLAUDE.md`, `.claude/settings.json` with its hooks, `.mcp.json`. Also the `CLAUDE.md` of each other repository | [Claude Code](https://www.ellipsis.dev/docs/claude.md) |
 | `codex` | `AGENTS.md`, `.codex/config.toml` with its MCP servers, `.codex/hooks.json`. The file's `model`, `model_provider`, `sandbox_mode` and `approval_policy` do not apply | [Codex](https://www.ellipsis.dev/docs/codex.md) |
+| `antigravity` | From every repository: `AGENTS.md`, `GEMINI.md`, and the rules, skills, agents, hooks, and MCP servers in `.agents/`. The hooks run | [Antigravity](https://www.ellipsis.dev/docs/antigravity.md) |
 
 These pages describe sessions in general. We have not seen a code review session load the files. For Claude Code, a server in the session's own `mcp` list replaces a repository server of the same name. Ellipsis states no order for Codex, or for a server in the environment file.
 
