@@ -19,8 +19,6 @@ import (
 // internal-only fields (globs, tools, ...) do not leak.
 var agentFrontmatterKeys = []string{"description", "mode", "model", "temperature", "permission", "permissions", "request", "system", "disabled"}
 
-const codeModeKey = "execute"
-
 // agentToolsUntranslatedReason explains, in the flushed coverage note,
 // why some names in an agent's `tools` or `can` list did not reach its
 // `permission` map.
@@ -69,6 +67,8 @@ type agentProject struct {
 	path   string
 	// servers names every MCP server the project configures.
 	servers []string
+	// executeBlockers says why sync leaves `execute` out.
+	executeBlockers []string
 }
 
 // emitAgents is EmitAgents with the project rules a restricted agent
@@ -76,17 +76,25 @@ type agentProject struct {
 func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *agentProject, dryRun bool) error {
 	if project == nil {
 		project = &agentProject{rules: builtinPermission}
+		if sess.UserTier() {
+			user := filepath.Dir(dir)
+			project.executeBlockers = executeBlockers([]string{filepath.Join(user, defaultMCPFile), filepath.Join(user, "opencode.jsonc")})
+		}
 	}
 	var unmapped []spec.Entry
+	withheld := 0
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".md")
 		managed := !sess.IsUnmanaged(path)
-		md, hadUnmapped, err := agentMarkdown(a, project, managed, sess.Notes())
+		md, hadUnmapped, noFetch, err := agentMarkdown(a, project, managed, sess.Notes())
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		if managed && hadUnmapped {
 			unmapped = append(unmapped, a)
+		}
+		if managed && noFetch {
+			withheld++
 		}
 		body := emit.WithHeader(md, emit.FormatMarkdown)
 		if err := sess.WriteEntryFile(path, body, dryRun, a); err != nil {
@@ -94,6 +102,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 		}
 	}
 	sess.Notes().NoteAgentToolsNoOp(target, unmapped, agentToolsUntranslatedReason)
+	noteExecuteWithheld(sess.Notes(), withheld, project.executeBlockers)
 	return nil
 }
 
@@ -102,7 +111,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 // A `tools` list becomes the `permission` map; an `x-opencode.permission`
 // map wins for the keys it names, and a scalar one wins outright.
 // V2-only fields select ordered native permissions instead of the legacy map.
-func agentMarkdown(e spec.Entry, project *agentProject, managed bool, notes *emit.Notes) (body string, unmapped bool, err error) {
+func agentMarkdown(e spec.Entry, project *agentProject, managed bool, notes *emit.Notes) (body string, unmapped, withheld bool, err error) {
 	meta := emit.ResolveMeta(e.Meta, target)
 	front := emit.PickKeys(meta, agentFrontmatterKeys)
 	custom, _ := e.Meta["x-"+target].(map[string]any)
@@ -120,25 +129,27 @@ func agentMarkdown(e spec.Entry, project *agentProject, managed bool, notes *emi
 	native := front[permissionKey]
 	if translated != nil {
 		front[permissionKey] = withNativePermission(translated, native)
-		project.allowCodeModeFetch(front[permissionKey])
 		if err := project.validateAgentPermission(front[permissionKey], emit.ToolNames(meta["tools"]), native); err != nil {
-			return "", unmapped, err
+			return "", unmapped, false, err
+		}
+		if merged, ok := front[permissionKey].(map[string]any); ok {
+			if _, set := merged[codeModeKey]; !set {
+				fetches, err := grantsFetch(orderedPermission(e, merged, translated, native), front["permissions"])
+				if err != nil {
+					return "", unmapped, false, err
+				}
+				switch {
+				case !fetches:
+				case len(project.executeBlockers) > 0:
+					withheld = true
+				default:
+					merged[codeModeKey] = project.replay(codeModeKey, []string{catchAllPattern})
+				}
+			}
 		}
 	}
-	if nativeMap, ok := native.(map[string]any); ok {
-		path := []string{permissionKey}
-		if custom, ok := e.Meta["x-"+target].(map[string]any); ok {
-			if _, set := custom[permissionKey]; set {
-				path = []string{"x-" + target, permissionKey}
-			}
-		}
-		var generated []string
-		for _, key := range slices.Sorted(maps.Keys(translated)) {
-			if _, overridden := nativeMap[key]; !overridden {
-				generated = append(generated, key)
-			}
-		}
-		front[permissionKey] = agentPermissionYAML{value: front[permissionKey], entry: e, path: path, generated: generated}
+	if _, ok := native.(map[string]any); ok {
+		front[permissionKey] = orderedPermission(e, front[permissionKey], translated, native)
 	}
 	keys := append([]string{}, agentFrontmatterKeys...)
 	if managed {
@@ -149,16 +160,38 @@ func agentMarkdown(e spec.Entry, project *agentProject, managed bool, notes *emi
 	}
 	emit.MergeCustomTargetMeta(front, &keys, e.Meta, target, append(slices.Clone(agentFrontmatterKeys), "steps", "maxTurns")...)
 	if err := agentV2Temperature(front); err != nil {
-		return "", unmapped, err
+		return "", unmapped, false, err
 	}
 	if err := agentV2Permissions(front, &keys); err != nil {
-		return "", unmapped, err
+		return "", unmapped, false, err
 	}
 	var sb strings.Builder
 	sb.WriteString(emit.FrontmatterOrdered(front, keys))
 	sb.WriteString("\n")
 	sb.WriteString(e.Body)
-	return sb.String(), unmapped, nil
+	return sb.String(), unmapped, withheld, nil
+}
+
+// orderedPermission keeps the order the author wrote a native permission
+// map in, after the keys sync generates.
+func orderedPermission(e spec.Entry, value any, translated map[string]any, native any) any {
+	nativeMap, ok := native.(map[string]any)
+	if !ok {
+		return value
+	}
+	path := []string{permissionKey}
+	if custom, ok := e.Meta["x-"+target].(map[string]any); ok {
+		if _, set := custom[permissionKey]; set {
+			path = []string{"x-" + target, permissionKey}
+		}
+	}
+	var generated []string
+	for _, key := range slices.Sorted(maps.Keys(translated)) {
+		if _, overridden := nativeMap[key]; !overridden {
+			generated = append(generated, key)
+		}
+	}
+	return agentPermissionYAML{value: value, entry: e, path: path, generated: generated}
 }
 
 // Native rules follow generated defaults so their recorded order decides the last match.
@@ -214,21 +247,6 @@ func withNativePermission(translated map[string]any, native any) any {
 	}
 	maps.Copy(translated, nativeMap)
 	return translated
-}
-
-// allowCodeModeFetch lets a restricted agent with web access fetch: since
-// v2.7.0 OpenCode fetches only inside Code Mode, which needs `execute`. A
-// tool called from Code Mode still checks its own permission.
-func (p *agentProject) allowCodeModeFetch(permissions any) {
-	m, ok := permissions.(map[string]any)
-	if !ok {
-		return
-	}
-	webfetch, granted := m["webfetch"]
-	if _, set := m[codeModeKey]; set || !granted || webfetch == "deny" {
-		return
-	}
-	m[codeModeKey] = p.replay(codeModeKey, []string{catchAllPattern})
 }
 
 // agentPermission turns an agent's `tools` allowlist into OpenCode's
