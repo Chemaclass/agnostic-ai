@@ -1,6 +1,7 @@
 package antigravity
 
 import (
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,4 +68,40 @@ func TestUserMCPServers_LeavesOutSSEAndWebSocket(t *testing.T) {
 		t.Errorf("servers = %v, want only http-server", servers)
 	}
 	assertOmittedTransports(t, notes, printed)
+}
+
+func overriddenTransportEntry() []spec.Entry {
+	return []spec.Entry{{
+		Kind: spec.KindMCP, Name: "both",
+		Meta: map[string]any{"type": "sse", "url": "https://example.com/mcp", "x-antigravity": map[string]any{"type": "http"}},
+	}}
+}
+
+func TestEmit_MCP_XAntigravityTypeKeepsTheServer(t *testing.T) {
+	for _, path := range []string{".agents/mcp_config.json", ".agents/plugins/team/mcp_config.json"} {
+		dir := testutil.TempCwd(t)
+		notes, printed := adaptertest.NewNotes()
+		cfg := &config.Config{Outputs: map[string]config.Output{target: {MCPFile: path}}}
+		if err := New().Emit(emit.NewSession(notes), spec.NewBundle(overriddenTransportEntry()), cfg, false); err != nil {
+			t.Fatal(err)
+		}
+		notes.FlushCoverageNotes()
+		got := adaptertest.ReadFile(t, filepath.Join(dir, path))
+		for _, want := range []string{`"serverUrl": "https://example.com/mcp"`, `"type": "http"`} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: missing %s:\n%s", path, want, got)
+			}
+		}
+		if strings.Contains(printed.String(), "Streamable") {
+			t.Errorf("%s: unexpected note: %s", path, printed)
+		}
+	}
+}
+
+func TestUserMCPServers_XAntigravityTypeKeepsTheServer(t *testing.T) {
+	servers := New().UserMCPServers(overriddenTransportEntry(), emit.NewNotes(io.Discard))
+	server, _ := servers["both"].(map[string]any)
+	if server["serverUrl"] != "https://example.com/mcp" || server["type"] != "http" {
+		t.Errorf("servers = %v", servers)
+	}
 }

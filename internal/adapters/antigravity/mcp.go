@@ -44,7 +44,7 @@ func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]a
 func buildMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	unsupported := 0
 	servers := emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any {
-		if transport, _ := e.Meta["type"].(string); transport == "sse" || transport == "ws" {
+		if transport := mcpTransport(e); transport == "sse" || transport == "ws" {
 			unsupported++
 			notes.EntryOmitted(target, spec.KindMCP, e.Name)
 			return nil
@@ -80,7 +80,7 @@ func buildMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 // reachable only that way too: no vendor-confirmed shape, no guess, but
 // no dead end either (#588).
 func buildMCPServer(e spec.Entry, notes *emit.Notes) map[string]any {
-	transport, _ := e.Meta["type"].(string)
+	transport := mcpTransport(e)
 	if transport == "" {
 		transport = "stdio"
 	}
@@ -124,6 +124,21 @@ func buildMCPServer(e spec.Entry, notes *emit.Notes) map[string]any {
 	var keys []string
 	emit.MergeCustomTargetMeta(out, &keys, e.Meta, target, mcpBuiltKeys...)
 	return out
+}
+
+// mcpTransport is the entry's `type`, or `http` for an `sse` or `ws` server
+// whose `x-antigravity.type` says it serves Streamable HTTP.
+func mcpTransport(e spec.Entry) string {
+	portable, _ := e.Meta["type"].(string)
+	if portable != "sse" && portable != "ws" {
+		return portable
+	}
+	custom, _ := e.Meta[emit.XPrefix+target].(map[string]any)
+	switch custom["type"] {
+	case "http", "streamable-http", "remote":
+		return "http"
+	}
+	return portable
 }
 
 // hasNativeTimeoutSeconds reports an `x-antigravity.timeoutSeconds`, which
