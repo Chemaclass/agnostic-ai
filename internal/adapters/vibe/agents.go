@@ -82,6 +82,11 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 		maps.Copy(doc, native(a.Meta))
 		noteIgnoredApprovalKeys(sess, a, doc)
+		if !sess.UserTier() {
+			sess.ReportEntryNotes([]spec.Entry{a}, func(agents []spec.Entry) {
+				noteUserConfigOnlyKeys(sess.Notes(), spec.KindAgent, doc, len(agents))
+			})
+		}
 		if v, ok := doc["enabled_tools"]; ok && len(stringsList(v)) == 0 {
 			return fmt.Errorf("vibe: agent %s empty enabled_tools would enable all tools", a.Name)
 		}
@@ -118,6 +123,17 @@ func noteIgnoredApprovalKeys(sess *emit.Session, a spec.Entry, doc map[string]an
 			sess.Notes().FieldNoOp(target, spec.KindAgent, field, len(agents), ignoredApprovalReason)
 		}
 	})
+}
+
+// noteUserConfigOnlyKeys covers what Vibe drops from a project config and an
+// agent file.
+func noteUserConfigOnlyKeys(notes *emit.Notes, kind spec.Kind, doc map[string]any, count int) {
+	if _, ok := doc["headless_keep_processes"]; ok {
+		notes.FieldNoOp(target, kind, "headless_keep_processes", count, "Vibe ignores it in a project config or agent file; set it in the user config")
+	}
+	if doc["enable_telemetry"] == true {
+		notes.FieldNoOp(target, kind, "enable_telemetry", count, "Vibe lets a project config or agent file turn telemetry off, never on")
+	}
 }
 
 func toolsSetAlways(v any) bool {

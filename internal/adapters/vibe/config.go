@@ -43,6 +43,7 @@ func prepareConfig(b spec.Bundle, cfg *config.Config, notes *emit.Notes) (map[st
 		}
 		notes.MergeSettingsCustomKeys(doc, []spec.Entry{s}, target)
 	}
+	noteUserConfigOnlyKeys(notes, spec.KindSettings, doc, 1)
 	servers, err := (Adapter{}).UserMCPArrayRecords(b.MCPs, notes)
 	if err != nil {
 		return nil, nil, err

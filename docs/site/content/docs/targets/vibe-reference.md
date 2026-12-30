@@ -48,6 +48,8 @@ Start with the [Vibe setup](@/docs/targets/vibe.md).
 ### Settings
 
 - `model` maps to `active_model`. Other native project settings pass through `x-vibe`.
+- Vibe ignores two settings in a project config or agent file, so project sync writes them and prints a note: `headless_keep_processes`, and `enable_telemetry: true`. A project can only turn telemetry off. Set them in your user config ([configuration reference](https://docs.mistral.ai/vibe/code/cli/configuration-reference)).
+- Vendor docs say the same about `otel_endpoint`. Sync prints no note for it.
 - Portable reasoning effort and permission settings give coverage notes. Vibe's reasoning setting belongs to each model.
 - User scope: `approvals` set to `review` for Vibe writes `default_approval_policy = "smart-approve"` to `~/.vibe/config.toml`. See [review through the tool's own reviewer](@/docs/global-configuration-reference.md#global-approvals-review).
 - User scope: portable [voice settings](@/docs/spec-format/settings-reference.md#voice-dictation) write `voice_mode_enabled`. Vibe's experimental dictation has no mode or language key.
