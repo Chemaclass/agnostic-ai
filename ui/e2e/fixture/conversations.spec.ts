@@ -188,8 +188,8 @@ test.describe('conversations', () => {
     await expect(working.locator('.conversation-reply')).toHaveText('Latest reply: Two specs still fail: the empty state and the tool filter on phones.')
     await expect(row(page, 'Plan the sync --scope user dry run').locator('.conversation-reply')).toHaveText('Latest reply: Should the dry run list the files it would remove, or only the ones it writes?')
     await expect(row(page, 'Tighten the nav labels on phones').locator('.conversation-reply')).toHaveCount(0)
-    await expect(row(page, 'Nightly dependency audit').locator('.conversation-reply')).toHaveCount(0)
     await expandArchived(page)
+    await expect(row(page, 'Nightly dependency audit').locator('.conversation-reply')).toHaveCount(0)
     await expect(row(page, 'Nightly dependency audit').locator('.conversation-withheld')).toHaveText('Latest reply Hidden: may hold a credential')
     await expect(working.getByRole('button', { name: /^Open in Terminal/ })).toHaveClass(/button-primary/)
     await expect(working.locator('.conversation-tool')).toHaveText('Claude Code, Terminal')
@@ -438,13 +438,13 @@ test.describe('conversations', () => {
     await page.goto('/')
     const parent = row(page, 'Add a Conversations page to the local UI')
     const child = row(page, 'Tighten the nav labels on phones')
+    await expandArchived(page)
     await expect(page.locator('li.conversation.is-nested')).toHaveCount(1)
     await expect(child).toHaveClass(/is-nested/)
     await expect(child.locator('.sr-only').first()).toHaveText('Started from Add a Conversations page to the local UI')
     await expect(parent).not.toHaveClass(/is-nested/)
     // A child in another group and a child whose parent is absent stay unindented.
     await expect(row(page, 'Explain the sync --watch debounce')).not.toHaveClass(/is-nested/)
-    await expandArchived(page)
     await expect(row(page, 'Nightly dependency audit')).not.toHaveClass(/is-nested/)
     const indent = async (locator: typeof child) => (await locator.locator('.tool-avatar').boundingBox())!.x
     expect(await indent(child)).toBeGreaterThan(await indent(parent))
@@ -1195,6 +1195,7 @@ test.describe('conversations by week', () => {
     await expect(working.locator('.conversation-tokens .sr-only')).toHaveText('. Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.')
     await expect(working.locator('.conversation-tokens')).toHaveAttribute('title', 'Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.')
     await expect(row(page, 'Speed up the sqlite reader').locator('.conversation-tokens')).toHaveText('1.9M tokens. Tokens since midnight: 210,000 new input, 1,640,000 read from cache, 0 written to cache, 48,000 output.')
+    await expandArchived(page)
     await expect(page.locator('.conversation-tokens')).toHaveCount(2)
     const total = page.locator('.conversation-tokens-total')
     await expect(total).toHaveText('15.5M tokens today. All Claude Code and Codex sessions since midnight: 220,000 new input, 13,900,000 read from cache, 1,180,000 written to cache, 160,000 output. Other tools record no tokens.')
@@ -1575,7 +1576,7 @@ test('Archived draws its rows when it first opens and keeps them, with their mes
   await expect(message).toBeVisible()
 })
 
-test('Archived draws its rows when the browser opens it without a click', async ({ page }) => {
+test('Archived draws its rows when something other than a click opens it', async ({ page }) => {
   await mockServer(page)
   await page.goto('/')
   const archived = page.getByRole('region', { name: /^Archived 3/ })
@@ -1675,6 +1676,7 @@ test('older server rows retain live activity and quiet-wait badges without repea
   await expect(quiet).toHaveText('No activity for 7mOpen now: nothing written for 7 minutes, so it may be waiting for you')
   await expect(quiet).toHaveAttribute('title', 'Open now: nothing written for 7 minutes, so it may be waiting for you')
   await expect(quiet.locator('.sr-only')).toHaveText('Open now: nothing written for 7 minutes, so it may be waiting for you')
+  await expandArchived(page)
   for (const title of ['explicit working', 'explicit active', 'legacy conflict', 'legacy closed']) {
     await expect(row(page, title).locator('.conversation-live')).toHaveCount(0)
   }

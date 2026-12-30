@@ -32,14 +32,6 @@ go test -run '^$' -bench 'Fingerprint' -benchmem -benchtime=100x ./internal/cli/
 
 Benchmarks support local comparisons. CI uses separate checks.
 
-To time typing in the web client's Conversations search, with generated chats in headless Chromium, run from `ui/`:
-
-```bash
-npm run build && node scripts/bench-conversations.mjs
-```
-
-It prints the middle and slowest time from a key to the painted page at 50, 300 and 1,000 chats, and the number of page elements. Pass other sizes as arguments.
-
 To time the built binary end to end on the same test project (500 specs by
 default), including process startup and git calls the benchmarks skip:
 
@@ -55,6 +47,16 @@ script uses a separate copy of the project for the rows without `.sync-state`.
 The final three rows measure `status`, `doctor`, and `sync --dry-run`
 without `.sync-state`, as in a fresh checkout. A tracked hand-written
 Claude launch configuration checks whether history identifies generated files. The no-ledger copy keeps Goose's generated plugin manifest on disk and leaves it out of the index, so the tracked leftover control is the VS Code settings file.
+
+## Web client search
+
+To time typing in the web client's Conversations search, with generated chats in headless Chromium, run from `ui/`:
+
+```bash
+npm run build && node scripts/bench-conversations.mjs
+```
+
+With Archived never opened, it prints the middle and slowest time from a key to the painted page at 50, 300 and 1,000 chats, and the number of page elements. Pass other sizes as arguments.
 
 ## Timed hook commands
 
