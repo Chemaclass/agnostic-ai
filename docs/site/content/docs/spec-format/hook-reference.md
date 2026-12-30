@@ -21,7 +21,7 @@ match: shell
 command: '"$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/no-force-push.sh"'
 ```
 
-Start a script path with `$CLAUDE_PROJECT_DIR`. Sync writes each tool's way to find the [project root](#imported-project-root-paths). A bare path such as `.agnostic-ai/scripts/no-force-push.sh` works only when the tool starts at the project root.
+Start a script path with `$CLAUDE_PROJECT_DIR`. Sync writes each tool's way to find the [project root](#imported-project-root-paths). A bare path such as `.agnostic-ai/scripts/no-force-push.sh` works only when the tool starts at the project root. Outside a Git repository, a tool without its own project-root variable, such as Codex or Copilot, cannot find the `$CLAUDE_PROJECT_DIR` form; use a bare path there.
 
 - `on` takes `session-start`, `prompt-submit`, `before-tool`, `after-tool`, `after-edit`, `stop`, or `session-end`. `after-edit` runs after a file edit and takes no `match`.
 - `match` takes a tool kind: `shell`, `edit`, `read`, `web`, `any`, or `mcp:<server>`. It applies only to `before-tool` and `after-tool`. Leave it out, or write `any`, to match every tool.

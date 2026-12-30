@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -341,11 +342,25 @@ func qoderSyncedSettings(getenv func(string) string) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", file, err)
 		}
-		if bytes.Contains(body, []byte(approvalHookCommand+" --target qoder")) {
+		if runsQoderApproval(body) {
 			files = append(files, file)
 		}
 	}
 	return files, nil
+}
+
+var approvalHookTarget = regexp.MustCompile(regexp.QuoteMeta(approvalHookCommand) + `(?: (?:--target[= ]|-t[= ]?)(\w+))?`)
+
+// runsQoderApproval reports a Qoder approvals hook in a settings file, in
+// any form a user may have edited it to. Without a plain target, a file
+// that names qoder counts, as reading one file too many only asks more.
+func runsQoderApproval(settings []byte) bool {
+	for _, match := range approvalHookTarget.FindAllSubmatch(settings, -1) {
+		if string(match[1]) == "qoder" || len(match[1]) == 0 && bytes.Contains(settings, []byte("qoder")) {
+			return true
+		}
+	}
+	return false
 }
 
 // qoderUserDir is Qoder's user folder: $QODER_CONFIG_DIR, or ~/.qoder.
