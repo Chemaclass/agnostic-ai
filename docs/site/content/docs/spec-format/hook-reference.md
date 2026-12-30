@@ -18,8 +18,10 @@ name: no-force-push
 description: Block git push --force.
 on: before-tool
 match: shell
-command: .agnostic-ai/scripts/no-force-push.sh
+command: '"$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/no-force-push.sh"'
 ```
+
+Start a script path with `$CLAUDE_PROJECT_DIR`. Sync writes each tool's way to find the [project root](#imported-project-root-paths). A bare path such as `.agnostic-ai/scripts/no-force-push.sh` works only when the tool starts at the project root.
 
 - `on` takes `session-start`, `prompt-submit`, `before-tool`, `after-tool`, `after-edit`, `stop`, or `session-end`. `after-edit` runs after a file edit and takes no `match`.
 - `match` takes a tool kind: `shell`, `edit`, `read`, `web`, `any`, or `mcp:<server>`. It applies only to `before-tool` and `after-tool`. Leave it out, or write `any`, to match every tool.
@@ -101,7 +103,7 @@ name: no-force-push
 on: before-tool
 match: shell
 decision: stdout
-command: .agnostic-ai/scripts/no-force-push.sh
+command: '"$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/no-force-push.sh"'
 ```
 
 ```sh
@@ -118,6 +120,8 @@ Stdout carries only the decision, so print logs to stderr. At exit 0:
 | Anything else | Blocks, so a broken guard never lets a call through. |
 
 "Anything else" means stdout that is not one JSON object, an object with no top-level `decision` or more than one, or another `decision` value. A non-zero exit keeps its usual meaning. `decision: stdout` cannot go with `commandWindows` or `shell: powershell`.
+
+Codex and Factory run a `decision: stdout` hook only when they start at the project root, because sync writes the wrapper's path from there.
 
 <details>
 <summary>Parsing limits and the wrapper</summary>
@@ -232,7 +236,7 @@ Written only where the tool's schema defines them:
 
 ## Imported project-root paths
 
-A shell-form command imported from Claude Code can use `$CLAUDE_PROJECT_DIR` or `${CLAUDE_PROJECT_DIR}` in a script path:
+A shell-form command, such as one imported from Claude Code, can use `$CLAUDE_PROJECT_DIR` or `${CLAUDE_PROJECT_DIR}` in a script path:
 
 ```yaml
 name: guard
