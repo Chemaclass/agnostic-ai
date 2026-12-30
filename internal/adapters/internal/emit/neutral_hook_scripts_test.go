@@ -33,6 +33,7 @@ func TestRewriteNeutralHookPath_PreservesShellAndIgnoresOtherDirectories(t *test
 }
 
 func TestRewriteNeutralHookPath_TranslatesRootedSharedScripts(t *testing.T) {
+	t.Chdir(t.TempDir())
 	for _, tc := range []struct{ target, variable string }{
 		{"gemini", "GEMINI_PROJECT_DIR"},
 		{"qoder", "QODER_PROJECT_DIR"},

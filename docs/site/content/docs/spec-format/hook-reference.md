@@ -246,14 +246,15 @@ command: 'sh "$CLAUDE_PROJECT_DIR/.claude/hooks/guard.sh"'
 Per tool:
 
 - Claude Code, Cursor, and Trae provide the variable, so sync keeps it.
-- Gemini, Qoder, and Factory get their own project-root variable.
+- Gemini and Qoder get their own project-root variable.
+- Factory gets the Git root in a project sync, because `FACTORY_PROJECT_DIR` names the folder Droid runs in. Outside Git, and with `sync --scope user`, it gets `${FACTORY_PROJECT_DIR}`.
 - Other tools get `$(git rev-parse --show-toplevel)` in a POSIX shell. Codex gets it in `commandWindows` too.
 
 Paths:
 
 - When the configuration lives in a subdirectory of a Git worktree, the written path includes that subdirectory, so a hook started from a deeper directory still finds the project.
 - Project script paths move to the tool's hook directory, such as `.claude/hooks/` to `.codex/hooks/`. Paths under `~`, `$HOME`, or an absolute directory stay as written, and custom script paths keep their directory.
-- `sync --scope user` uses the Git root at run time. It needs Git and a hook running inside the intended worktree, and cannot tell apart several configured projects in one worktree.
+- `sync --scope user` uses the Git root at run time, except for Factory. It needs Git and a hook running inside the intended worktree, and cannot tell apart several configured projects in one worktree.
 
 Limits:
 
