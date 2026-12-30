@@ -18,9 +18,9 @@ import (
 // KiroAskRuleFiles lists the Kiro files that may hold permission rules
 // for a session in cwd: the user permissions file, every workspace
 // permissions file in the Kiro config root, since the folder name is a hash of the
-// workspace that the hook cannot compute, and the agent profiles in the
-// user folder and in .kiro/agents of cwd and every folder above it
-// (kiro.dev/docs/permissions.md).
+// workspace that the hook cannot compute, and the agent profiles at any
+// depth in the user folder and in .kiro/agents of cwd and every folder
+// above it (kiro.dev/docs/permissions.md, kiro.dev/docs/custom-agents.md).
 func KiroAskRuleFiles(root, cwd string) ([]string, error) {
 	files := []string{filepath.Join(root, "settings", "permissions.yaml")}
 	workspaces := filepath.Join(root, "workspace-roots")
@@ -42,18 +42,70 @@ func KiroAskRuleFiles(root, cwd string) ([]string, error) {
 			}
 		}
 	}
+	agents := kiroAgentWalk{read: map[string]bool{}, files: files}
 	for _, dir := range dirs {
-		entries, err := readKiroRuleDir(dir)
+		resolved, err := filepath.EvalSymlinks(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
+			return nil, fmt.Errorf("%s: %w", dir, err)
+		}
+		if err := agents.add(dir, resolved); err != nil {
 			return nil, err
 		}
-		for _, entry := range entries {
-			if !entry.IsDir() && slices.Contains([]string{".json", ".yaml", ".yml", ".md"}, filepath.Ext(entry.Name())) {
-				files = append(files, filepath.Join(dir, entry.Name()))
+	}
+	return agents.files, nil
+}
+
+// maxKiroAgentEntries bounds the walk of the agents folders, since a
+// link there can lead to any tree. Going past it is an error, so no
+// profile is skipped in silence.
+const maxKiroAgentEntries = 10_000
+
+// kiroAgentWalk lists the profiles under the agents folders, subfolders
+// and linked folders included.
+type kiroAgentWalk struct {
+	read    map[string]bool // by resolved path, which ends link loops
+	entries int
+	files   []string
+}
+
+func (w *kiroAgentWalk) add(dir, resolved string) error {
+	if w.read[resolved] {
+		return nil
+	}
+	w.read[resolved] = true
+	entries, err := readKiroRuleDir(dir)
+	if err != nil {
+		return err
+	}
+	if w.entries += len(entries); w.entries > maxKiroAgentEntries {
+		return fmt.Errorf("%s: more than %d files and folders under the Kiro agents folders", dir, maxKiroAgentEntries)
+	}
+	for _, entry := range entries {
+		path, below := filepath.Join(dir, entry.Name()), filepath.Join(resolved, entry.Name())
+		folder := entry.IsDir()
+		if entry.Type()&fs.ModeSymlink != 0 {
+			info, err := os.Stat(path)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+			if folder = err == nil && info.IsDir(); folder {
+				if below, err = filepath.EvalSymlinks(path); err != nil {
+					return fmt.Errorf("%s: %w", path, err)
+				}
 			}
 		}
+		if folder {
+			if err := w.add(path, below); err != nil {
+				return err
+			}
+		} else if slices.Contains([]string{".json", ".yaml", ".yml", ".md"}, filepath.Ext(path)) {
+			w.files = append(w.files, path)
+		}
 	}
-	return files, nil
+	return nil
 }
 
 func readKiroRuleDir(path string) ([]os.DirEntry, error) {
