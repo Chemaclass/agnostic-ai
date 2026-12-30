@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { matchesSearch } from '../frontend/model.js'
 import { FIXTURES, arrival } from './fixtures.mjs'
 import { mailboxAnswer, mailboxClaimTotals, mailboxDismiss, mailboxApprove, mailboxChange, mailboxClaim, mailboxClaims, mailboxQueue, mailboxRefs, mailboxRelease, mailboxRows, mailboxSaveSettings, mailboxSend, mailboxStage, mailboxThreads } from './mailbox.mjs'
 
@@ -185,11 +186,6 @@ function isRFC3339(text) {
   return month >= 1 && month <= 12 && day >= 1 && day <= days && hour < 24 && minute < 60 && second < 60 && offsetHour < 24 && offsetMinute < 60
 }
 
-function matches(row, words) {
-  const text = [row.title, row.folder, row.branch].join(' ').toLowerCase()
-  return words.every((word) => text.includes(word))
-}
-
 function slowness(state, query) {
   const slow = state.fixture.slowQueries ?? {}
   return Object.entries(slow).find(([word]) => query.includes(word))?.[1] ?? 0
@@ -290,20 +286,21 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
     const { note, noteCommand } = state.fixture
     const version = state.version
     if (!query) {
-      const rows = state.fixture.rereadMs ? state.polled : state.conversations
+      const { loaded, rereadMs } = state.fixture
+      const all = rereadMs ? state.polled : state.conversations
+      const rows = loaded ? all.filter((row) => loaded.includes(row.id)) : all
       const view = state.fixture.weekPages ? weekViewOf(state, rows, before, timeOf()) : viewOf(state, rows)
       return sendJSON(response, 200, { view, note, noteCommand, version })
     }
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     // Like the server: a slow search answers with the rows as they were when it was asked.
     const asked = state
-    const read = structuredClone(state.conversations.filter((row) => matches(row, words)))
+    const read = structuredClone(state.conversations.filter((row) => matchesSearch(row, query.trim())))
     const paged = state.fixture.searchPages
     const wait = paged?.ms ?? slowness(state, query.toLowerCase())
     if (wait > 0) await new Promise((done) => setTimeout(done, wait))
     // The page gave this search up; a fixture chosen meanwhile answers with its own rows.
     if (response.destroyed) return
-    const rows = state === asked ? read : state.conversations.filter((row) => matches(row, words))
+    const rows = state === asked ? read : state.conversations.filter((row) => matchesSearch(row, query.trim()))
     if (!paged) return sendJSON(response, 200, { view: viewOf(state, rows, query, state.conversations), note, noteCommand, version })
     // Like the server's weeks: before is the time the previous page stopped at, newest first, and matches counts every page.
     const older = rows.filter((row) => before === undefined || Date.parse(row.updatedAt) < Date.parse(before)).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))

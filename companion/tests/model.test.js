@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HELPERS_SHOWN, configDirTagOf, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedAltGrOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf, workingHelperCountOf } from '../frontend/model.js'
+import { HELPERS_SHOWN, configDirTagOf, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedAltGrOf, refusedShortcutOf, rowTooltipOf, roleOfTone, matchesSearch, searchedIn, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf, workingHelperCountOf } from '../frontend/model.js'
 
 import { missingToolsNoteOf } from '../frontend/model.js'
 
@@ -583,6 +583,25 @@ test('places chats with the cloud and Cowork tasks on this machine', () => {
   assert.deepEqual(viewIn(view, 'cloud').conversations.map((c) => c.id), ['chat'])
   assert.equal(viewIn(view, 'cloud').needsYou, 1)
   assert.deepEqual(viewIn(view, 'local').conversations.map((c) => c.id), ['task', 'session'])
+})
+
+test('a search matches the fields the server reads, as the row shows them', () => {
+  const chat = row('a', 'active', { app: 'desktop', title: 'Fix the login', folder: '/tmp/Shop', branch: 'feat/oauth', prompt: 'Try staging', reply: 'All green' })
+  for (const query of ['LOGIN', 'shop', 'oauth', 'staging', 'green', 'claude code', 'desktop', 'green  login']) assert.ok(matchesSearch(chat, query), query)
+  for (const query of ['login payments', 'active', '2026']) assert.ok(!matchesSearch(chat, query), query)
+  const shell = row('b', 'active', { title: '<bash-input>ls -la', prompt: '<bash-input>git status</bash-input>' })
+  assert.ok(matchesSearch(shell, '! ls'))
+  assert.ok(matchesSearch(shell, '! git'))
+  assert.ok(!matchesSearch(shell, 'bash-input'))
+})
+
+test('a pending search counts its own rows and drops what the last answer said', () => {
+  const view = { needsYou: 5, matches: 9, cpuCores: 8, conversations: [row('a', 'unread', { title: 'Release notes', searchMatch: 'prMention' }), row('b', 'unread', { title: 'Login' })] }
+  const narrowed = searchedIn(view, 'release')
+  assert.deepEqual(narrowed.conversations.map((c) => [c.id, c.searchMatch]), [['a', undefined]])
+  assert.equal(narrowed.needsYou, 1)
+  assert.equal('matches' in narrowed, false)
+  assert.equal(narrowed.cpuCores, 8)
 })
 
 test('adds parent folders only when two folders in view share a last name', () => {

@@ -47,6 +47,22 @@ export function viewIn(view, place) {
   return narrowed
 }
 
+const TYPED_SHELL = /^\s*<bash-input>([\s\S]*?)(?:<\/bash-input>\s*)?$/
+const asShown = (text = '') => text.replace(TYPED_SHELL, '! $1')
+
+/** Whether a row shows every word of a search, read from the fields the server reads: searchText in internal/conversations/text.go. */
+export function matchesSearch({ title, folder, branch, prompt, reply, tool, app }, query) {
+  const text = [asShown(title), folder, branch, asShown(prompt), reply, TOOL_LABELS[tool], app].join('\n').toLowerCase()
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
+}
+
+/** The loaded rows that answer a search the server is still asked. They carry no reason and no count: those come with its answer. */
+export function searchedIn({ matches, ...view }, query) {
+  const conversations = view.conversations.filter((conversation) => matchesSearch(conversation, query))
+    .map(({ searchMatch, ...conversation }) => conversation)
+  return { ...view, conversations, needsYou: conversations.filter(needsPersonOf).length }
+}
+
 /** The agent's latest reply as the server sent it, or '' when it sent none. */
 export function replyOf(conversation) {
   return typeof conversation.reply === 'string' ? conversation.reply.trim() : ''
