@@ -3,7 +3,7 @@ import { mailboxPanel } from '/panel-mailbox.js'
 import { promptPanel } from '/panel-prompt.js'
 import { CallError, GivenUp, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { UNTIL_END, askedAgainOf, finishedKeepsOf, firstWaitingOf, keepOf, keepUntilEndOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, configDirTagOf, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, tokensDetailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, configDirTagOf, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, tokensDetailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperTimeOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
@@ -339,10 +339,6 @@ function claimChip(conversation, text) {
 
 /** `runsOn`, when known, follows the tool. Its model name is the first part to shorten in a narrow panel. */
 function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensTitle, runsOn, configDir) {
-  if (!time && !chip && !cpu && !tokens && !runsOn && !configDir) {
-    meta.append(details.join(' · '))
-    return
-  }
   meta.classList.add('has-parts')
   if (runsOn) {
     const [tool, ...rest] = details
@@ -358,7 +354,7 @@ function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensT
     folder.title = configDir.title
     meta.append(folder)
   }
-  if (time) meta.append(element('span', 'meta-time', ' · ' + time))
+  meta.append(element('span', 'meta-time', ' · ' + time))
   if (cpu) {
     const usage = element('span', 'meta-cpu', ' · ' + cpu)
     usage.title = cpuTitle
@@ -869,8 +865,7 @@ function helperRow(conversation, helper, now) {
   const reply = helperReplyOf(helper)
   if (reply) text.append(element('span', 'reply', reply))
   const meta = element('span', 'meta')
-  const time = workingTimeOf(helper.state, helper.workingSince, now)
-  appendDetails(meta, [helperDetailsOf(helper, now, { includeTime: !time })], time)
+  appendDetails(meta, [helperDetailsOf(helper, now, { includeTime: false })], helperTimeOf(helper, now))
   text.append(meta)
   if (state.pick) row.title = 'Paste the copied text into the chat it runs in'
   else row.title = helperTooltipOf(helper)

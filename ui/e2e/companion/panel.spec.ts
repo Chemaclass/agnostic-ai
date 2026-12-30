@@ -419,23 +419,33 @@ test('the 432px footer leaves only its search summary to shorten', async ({ page
   }
 })
 
-test('a long folder name shortens and leaves the age of the chat whole', async ({ page }) => {
+test('a long folder or subagent name shortens and leaves the age whole', async ({ page }) => {
+  await page.route('**/api/inbox', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    const chat = (body.view as ConversationsView).conversations.find(({ id }) => id === 'long-1')!
+    chat.configDir = '~/.claude-personal'
+    chat.helpers = [{ tool: 'claude', id: 'long-kind', title: 'Read the logs', kind: 'the-subagent-that-reads-every-log-of-the-nightly-integration-run', state: 'working', updatedAt: chat.updatedAt }]
+    await route.fulfill({ response, json: body })
+  })
   await openPanel(page, 'long-names')
-  const times = await page.locator('.row .meta').evaluateAll((metas) => metas.map((meta) => {
+  await page.getByRole('button', { name: '▸ 1 subagent' }).click()
+  const times = await page.locator('.row .meta, .helper-row .meta').evaluateAll((metas) => metas.map((meta) => {
     const time = meta.querySelector('.meta-time')
     const text = meta.querySelector('.meta-text')
     return {
+      parts: [...meta.children].map((part) => part.className),
       age: time?.textContent,
       inside: time ? time.getBoundingClientRect().right <= meta.getBoundingClientRect().right + 0.5 : false,
       shortened: text ? text.scrollWidth > text.clientWidth : false,
     }
   }))
-  expect(times.length).toBeGreaterThan(0)
-  for (const { age, inside } of times) {
-    expect(age).toMatch(/^ · (now|\d+[a-z]|working .+)$/)
-    expect(inside, age ?? '').toBe(true)
-  }
-  expect(times.some(({ shortened }) => shortened)).toBe(true)
+  expect(times).toEqual([
+    { parts: ['meta-text', 'meta-config-dir', 'meta-time'], age: ' · 5m', inside: true, shortened: true },
+    { parts: ['meta-text', 'meta-time'], age: ' · 5m', inside: true, shortened: true },
+    { parts: ['meta-text', 'meta-time'], age: ' · 5m', inside: true, shortened: false },
+    { parts: ['meta-text', 'meta-time'], age: ' · 1h', inside: true, shortened: false },
+  ])
 })
 
 test('search, select and open names the chosen conversation', async ({ page }) => {
@@ -4837,7 +4847,7 @@ test('a chat folds its working subagents out under it, newest first, five at mos
   await expect(helpers.locator('.title')).toHaveText(['Find rename call sites', 'Size budget check', 'Review #3511: local app chats', 'Review #3512: rename in each app', 'Helper rows design'])
   await expect(helpers.locator('.meta')).toHaveText(['Claude Code · Explore · 1m', 'Claude Code · 1m', 'Codex · 2m', 'Codex · 4m', 'Claude Code · Plan · 6m'])
   // A subagent's latest message sits between its title and its details; one that wrote none has no line.
-  await expect(helpers.first().locator('.text > :not(.actions)')).toHaveClass(['title', 'reply', 'meta'])
+  await expect(helpers.first().locator('.text > :not(.actions)')).toHaveClass(['title', 'reply', 'meta has-parts'])
   await expect(helpers.first().locator('.reply')).toHaveText('Twelve call sites so far, most in internal/cli.')
   await expect(helpers.locator('.reply')).toHaveCount(1)
   await expect(helpers.locator('.state.is-working > .work-system')).toHaveCount(5)
