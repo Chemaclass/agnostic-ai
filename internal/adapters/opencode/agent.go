@@ -19,6 +19,8 @@ import (
 // internal-only fields (globs, tools, ...) do not leak.
 var agentFrontmatterKeys = []string{"description", "mode", "model", "temperature", "permission", "permissions", "request", "system", "disabled"}
 
+const codeModeKey = "execute"
+
 // agentToolsUntranslatedReason explains, in the flushed coverage note,
 // why some names in an agent's `tools` or `can` list did not reach its
 // `permission` map.
@@ -118,6 +120,7 @@ func agentMarkdown(e spec.Entry, project *agentProject, managed bool, notes *emi
 	native := front[permissionKey]
 	if translated != nil {
 		front[permissionKey] = withNativePermission(translated, native)
+		project.allowCodeModeFetch(front[permissionKey])
 		if err := project.validateAgentPermission(front[permissionKey], emit.ToolNames(meta["tools"]), native); err != nil {
 			return "", unmapped, err
 		}
@@ -211,6 +214,21 @@ func withNativePermission(translated map[string]any, native any) any {
 	}
 	maps.Copy(translated, nativeMap)
 	return translated
+}
+
+// allowCodeModeFetch lets a restricted agent with web access fetch: since
+// v2.7.0 OpenCode fetches only inside Code Mode, which needs `execute`. A
+// tool called from Code Mode still checks its own permission.
+func (p *agentProject) allowCodeModeFetch(permissions any) {
+	m, ok := permissions.(map[string]any)
+	if !ok {
+		return
+	}
+	webfetch, granted := m["webfetch"]
+	if _, set := m[codeModeKey]; set || !granted || webfetch == "deny" {
+		return
+	}
+	m[codeModeKey] = p.replay(codeModeKey, []string{catchAllPattern})
 }
 
 // agentPermission turns an agent's `tools` allowlist into OpenCode's
