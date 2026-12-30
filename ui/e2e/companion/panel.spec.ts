@@ -150,7 +150,6 @@ test('Claude Code and Codex rows show the tokens they used today, other rows and
   for (const title of ['Fix the login redirect', 'Write the onboarding guide']) {
     await expect(tokens(title)).toHaveCount(0)
     const meta = row(page, title).locator('.meta')
-    await expect(meta).not.toHaveClass(/has-parts/)
     expect(await meta.evaluate(node => node.getBoundingClientRect().height)).toBeLessThan(20)
   }
   for (const meta of await page.locator('.row .meta').all()) {
@@ -418,6 +417,35 @@ test('the 432px footer leaves only its search summary to shorten', async ({ page
     expect(box.x).toBeGreaterThanOrEqual(bounds.x)
     expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width)
   }
+})
+
+test('a long folder or subagent name shortens and leaves the age whole', async ({ page }) => {
+  await page.route('**/api/inbox', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    const chat = (body.view as ConversationsView).conversations.find(({ id }) => id === 'long-1')!
+    chat.configDir = '~/.claude-personal'
+    chat.helpers = [{ tool: 'claude', id: 'long-kind', title: 'Read the logs', kind: 'the-subagent-that-reads-every-log-of-the-nightly-integration-run', state: 'working', updatedAt: chat.updatedAt }]
+    await route.fulfill({ response, json: body })
+  })
+  await openPanel(page, 'long-names')
+  await page.getByRole('button', { name: '▸ 1 subagent' }).click()
+  const times = await page.locator('.row .meta, .helper-row .meta').evaluateAll((metas) => metas.map((meta) => {
+    const time = meta.querySelector('.meta-time')
+    const text = meta.querySelector('.meta-text')
+    return {
+      parts: [...meta.children].map((part) => part.className),
+      age: time?.textContent,
+      inside: time ? time.getBoundingClientRect().right <= meta.getBoundingClientRect().right + 0.5 : false,
+      shortened: text ? text.scrollWidth > text.clientWidth : false,
+    }
+  }))
+  expect(times).toEqual([
+    { parts: ['meta-text', 'meta-config-dir', 'meta-time'], age: ' · 5m', inside: true, shortened: true },
+    { parts: ['meta-text', 'meta-time'], age: ' · 5m', inside: true, shortened: true },
+    { parts: ['meta-text', 'meta-time'], age: ' · 5m', inside: true, shortened: false },
+    { parts: ['meta-text', 'meta-time'], age: ' · 1h', inside: true, shortened: false },
+  ])
 })
 
 test('search, select and open names the chosen conversation', async ({ page }) => {
@@ -4001,16 +4029,79 @@ test('a slower older search never replaces the newer one', async ({ page }) => {
   await expect(row(page, 'Draft the release notes')).toHaveCount(0)
 })
 
+test('typing a search keeps the loaded rows that match until the server answers', async ({ page }) => {
+  await openPanel(page, 'slow-search')
+  const search = page.getByLabel('Search every conversation')
+  const summary = page.locator('#summary')
+  for (const typed of ['r', 're', 'release']) {
+    await search.fill(typed)
+    // Read at once: a retrying check could pass on the server's answer.
+    expect(await row(page, 'Draft the release notes').count()).toBe(1)
+    expect(await summary.textContent()).toBe('Searching…')
+  }
+  expect(await rows(page).count()).toBe(1)
+  await expect(summary).toHaveText('1 match')
+
+  await search.fill('releas')
+  expect(await row(page, 'Draft the release notes').count()).toBe(1)
+  expect(await summary.textContent()).toBe('Searching…')
+  await expect(summary).toHaveText('1 match')
+})
+
+test('a pending search shows its message when no loaded row matches', async ({ page }) => {
+  await openPanel(page, 'paged-search')
+  await page.getByLabel('Search every conversation').fill('onboarding')
+  expect(await rows(page).count()).toBe(0)
+  expect(await page.locator('#list').textContent()).toContain('Searching…')
+  await expect(row(page, 'Write the onboarding guide')).toBeVisible()
+})
+
+test('a first page with fewer matches than the list holds does not shrink it', async ({ page }) => {
+  await openPanel(page, 'paged-search-loaded')
+  await page.getByLabel('Search every conversation').fill('the')
+  const shown = await rows(page).count()
+  expect(shown).toBeGreaterThan(2)
+  const secondPage = page.waitForRequest((request) => request.url().includes('q=the') && request.url().includes('before='))
+  await secondPage
+  await page.waitForTimeout(200)
+  expect(await rows(page).count()).toBe(shown)
+  await expect(page.locator('#summary')).toHaveText('8 matches')
+  expect(await rows(page).count()).toBeGreaterThanOrEqual(shown)
+})
+
+test('Enter opens the selected row that still matches a pending search', async ({ page }) => {
+  await openPanel(page, 'slow-search')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(selected(page)).toContainText('Draft the release notes')
+  await page.getByLabel('Search every conversation').fill('release')
+  const opened = page.waitForRequest((request) => request.url().endsWith('/api/open'))
+  await page.keyboard.press('Enter')
+  expect((await opened).postDataJSON()).toMatchObject({ id: 'reply-1' })
+  await expect(page.locator('#summary')).toHaveText('Searching…')
+})
+
+test('a new search starts at the top of the list', async ({ page }) => {
+  await openPanel(page, 'many')
+  const list = page.locator('#list')
+  await list.evaluate((element) => { element.scrollTop = 400 })
+  await page.getByLabel('Search every conversation').fill('e')
+  expect(await list.evaluate((element) => element.scrollTop)).toBe(0)
+})
+
 test('a search shows the newest matches while older weeks are still read', async ({ page }) => {
   await openPanel(page, 'paged-search')
   await page.getByLabel('Search every conversation').fill('the')
 
   // Eight matches come two per page, each page 0.6 seconds after the one before.
   await expect(row(page, 'Approve the database migration')).toBeVisible()
-  await expect(row(page, 'Write the onboarding guide')).toHaveCount(0)
-  await expect(page.locator('#summary')).toHaveText('Searching…')
+  await expect(row(page, 'Draft the release notes')).toHaveCount(0)
+  // Not in the loaded list, and on the second page.
+  await expect(row(page, 'Draft the release notes')).toBeVisible()
+  expect(await page.locator('#summary').textContent()).toBe('Searching…')
+  await expect(row(page, 'Sketch the pricing page')).toHaveCount(0)
 
-  await expect(row(page, 'Write the onboarding guide')).toBeVisible()
+  await expect(row(page, 'Sketch the pricing page')).toBeVisible()
   await expect(page.locator('#summary')).toHaveText('8 matches')
 })
 
@@ -4145,7 +4236,7 @@ test('in yolo an approved chat works on outside Needs you and the circle counts 
 test('a permission the gate left to the person names why, and a tool approvals do not reach says so', async ({ page }) => {
   await openPanel(page, 'auto-approvals')
   const push = row(page, 'Ship the parser fix')
-  await expect(push.locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'approval-reason', 'meta', 'approved'])
+  await expect(push.locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'approval-reason', 'meta has-parts', 'approved'])
   await expect(push.locator('.approval-reason')).toHaveText('Always asks: publishing')
   await expect(push).toHaveAttribute('data-tooltip', /Always asks: publishing/)
   await expect(row(page, 'Rename the config keys').locator('.approval-reason')).toHaveText('Approvals not supported for Cursor')
@@ -4221,9 +4312,9 @@ test('warns about forgotten shells and only stops the shell confirmed in the row
   await expect(waiting.locator('.shell-text')).toHaveText('Faramir · 15h bash script…review.bash')
   await expect(waiting).toHaveClass(/needs-you/)
   // The row already says it waits on a shell, so it gains no line of its own above the shell.
-  await expect(waiting.locator('.text > :not(.actions)')).toHaveClass(['title', 'needs-reason is-shell', 'meta', 'shell-warning'])
+  await expect(waiting.locator('.text > :not(.actions)')).toHaveClass(['title', 'needs-reason is-shell', 'meta has-parts', 'shell-warning'])
   const working = row(page, 'Refactor the search index')
-  await expect(working.locator('.text > :not(.actions)')).toHaveClass(['title', 'meta', 'shells-lead', /shell-warning/, /shell-warning/])
+  await expect(working.locator('.text > :not(.actions)')).toHaveClass(['title', 'meta has-parts', 'shells-lead', /shell-warning/, /shell-warning/])
   await expect(working.locator('.shells-lead')).toHaveText('2 shells are still running')
   await expect(working.locator('.shells-lead')).toHaveCSS('font-size', '11px')
   await expect(working.locator('.shell-text')).toHaveText(['1h npm run dev', 'Sweeper · 45m npm run watch'])
@@ -4819,7 +4910,7 @@ test('a chat folds its working subagents out under it, newest first, five at mos
   await expect(helpers.locator('.title')).toHaveText(['Find rename call sites', 'Size budget check', 'Review #3511: local app chats', 'Review #3512: rename in each app', 'Helper rows design'])
   await expect(helpers.locator('.meta')).toHaveText(['Claude Code · Explore · 1m', 'Claude Code · 1m', 'Codex · 2m', 'Codex · 4m', 'Claude Code · Plan · 6m'])
   // A subagent's latest message sits between its title and its details; one that wrote none has no line.
-  await expect(helpers.first().locator('.text > :not(.actions)')).toHaveClass(['title', 'reply', 'meta'])
+  await expect(helpers.first().locator('.text > :not(.actions)')).toHaveClass(['title', 'reply', 'meta has-parts'])
   await expect(helpers.first().locator('.reply')).toHaveText('Twelve call sites so far, most in internal/cli.')
   await expect(helpers.locator('.reply')).toHaveCount(1)
   await expect(helpers.locator('.state.is-working > .work-system')).toHaveCount(5)
@@ -4918,7 +5009,7 @@ test('a subagent with its own pane opens it and leaves no note', async ({ page }
 test('a pending approval takes the reply line\'s place, and the reply moves to the tooltip', async ({ page }) => {
   await openPanel(page, 'approvals')
   const bash = row(page, 'Refactor PRs')
-  await expect(bash.locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'meta'])
+  await expect(bash.locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'meta has-parts'])
   await expect(bash.locator('.approval')).toHaveText('Approve git push origin…')
   await expect(bash.locator('.approval-code')).toHaveText('git push origin…')
   await expect(bash.locator('.approval svg')).toHaveCount(1)
@@ -4956,12 +5047,12 @@ test('a permission whose call is unknown shows a lock, and a question keeps its 
 test('working subagents get their own line under the meta line, and it still folds them out', async ({ page }) => {
   await openPanel(page, 'approvals')
   const question = row(page, 'SFTP write: discussion')
-  await expect(question.locator('.text > :not(.actions)')).toHaveClass(['title', 'needs-reason is-question', 'reply', 'meta', 'subagents'])
+  await expect(question.locator('.text > :not(.actions)')).toHaveClass(['title', 'needs-reason is-question', 'reply', 'meta has-parts', 'subagents'])
   await expect(question.locator('.meta')).not.toContainText('subagent')
   await question.getByRole('button', { name: '▸ 1 subagent' }).click()
   await expect(page.locator('.helper-row .title')).toHaveText(['Check the SFTP folder'])
   await expect(row(page, 'SFTP write: discussion').getByRole('button', { name: '▾ 1 subagent' })).toHaveAttribute('aria-expanded', 'true')
-  await expect(row(page, 'Rider lifecycle gaps in Notion').locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'meta', 'subagents'])
+  await expect(row(page, 'Rider lifecycle gaps in Notion').locator('.text > :not(.actions)')).toHaveClass(['title', 'reply is-approval', 'meta has-parts', 'subagents'])
   // A chat with no working subagent has no such line.
   await expect(row(page, 'Webhooks v2 dashboard').locator('.subagents')).toHaveCount(0)
 })
@@ -5453,6 +5544,7 @@ test('in pick mode Enter does nothing while a search is on its way, and its answ
 
   await page.getByLabel('Search every conversation').fill('login')
   await expect(page.locator('#summary')).toHaveText('Searching…')
+  expect(await rows(page).count()).toBe(0)
   await page.keyboard.press('Enter')
   await expect(row(page, 'Fix the login redirect')).toBeVisible()
   expect(await calledPaths(page)).not.toContain('/api/send')
@@ -5935,7 +6027,7 @@ test('a closed list keeps its search but asks for it again only when it opens', 
   await openPanel(page)
   const search = page.getByLabel('Search every conversation')
   await search.fill('login')
-  await expect(rows(page)).toHaveCount(1)
+  await expect(page.locator('#summary')).toHaveText('1 match')
 
   expect((await page.request.post('/api/panel/hide')).ok()).toBe(true)
   let searches = 0
