@@ -29,11 +29,15 @@ func TestGeminiHooks_RunThroughWindowsPowerShell(t *testing.T) {
 		for _, tc := range geminiHookCases() {
 			t.Run(encoding+"/"+tc.name, func(t *testing.T) {
 				root, below := geminiHookProject(t, tc.stub)
+				installed := t.TempDir()
+				if err := os.WriteFile(filepath.Join(installed, "agnostic-ai"), []byte("#!/bin/sh\necho not the project binary\nexit 9\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
 				command := prefix + geminiCommand(t, tc.builtin) + "; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }"
 				cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command)
 				cmd.Dir = below
 				cmd.Env = append(os.Environ(),
-					"PATH="+sh+string(os.PathListSeparator)+filepath.Join(root, "node_modules", ".bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
+					"PATH="+sh+string(os.PathListSeparator)+installed+string(os.PathListSeparator)+os.Getenv("PATH"),
 					"GEMINI_PROJECT_DIR="+root)
 				stdout, stderr, code := runGeminiHook(t, cmd)
 				stdout, stderr = strings.ReplaceAll(stdout, "\r\n", "\n"), strings.ReplaceAll(stderr, "\r\n", "\n")
