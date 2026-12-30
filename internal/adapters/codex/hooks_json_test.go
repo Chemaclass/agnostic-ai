@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
@@ -867,5 +868,36 @@ func TestEmit_HooksJSON_FailClosedLeftOutWhereCodexSkipsTheHook(t *testing.T) {
 		if !strings.Contains(buf.String(), "failClosed") {
 			t.Errorf("%s: want a failClosed note, got %q", event, buf.String())
 		}
+	}
+}
+
+// Codex skips MCP tool hooks on SessionEnd when it loads hooks.json.
+func TestEmit_HooksJSON_LeavesOutSessionEndMCPToolHook(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	mcp := func(name, event, tool string) spec.Entry {
+		return spec.Entry{Kind: spec.KindHook, Name: name, Meta: map[string]any{"event": event, "type": "mcp_tool", "server": "s", "tool": tool}}
+	}
+	entries := []spec.Entry{
+		mcp("end", "SessionEnd", "on_end"),
+		mcp("stop", "Stop", "on_stop"),
+		{Kind: spec.KindHook, Name: "log", Meta: map[string]any{"event": "SessionEnd", "command": "./log.sh"}},
+	}
+	notes, out := captureNotes()
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	notes.FlushCoverageNotes()
+
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".codex", "hooks.json"))
+	if strings.Contains(got, "on_end") {
+		t.Errorf("SessionEnd MCP tool hook was written:\n%s", got)
+	}
+	for _, want := range []string{`"SessionEnd"`, "./log.sh", "on_stop"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if !strings.Contains(out.String(), "does not run MCP tool hooks on SessionEnd") {
+		t.Errorf("no note for the hook left out:\n%s", out.String())
 	}
 }

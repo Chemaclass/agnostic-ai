@@ -174,7 +174,8 @@ type accumulatedHook struct {
 // two shapes never collide even when both fields happen to be empty
 // (both are filtered out before a key is ever created).
 func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
-	byKey, keyOrder, asyncFailClosed := collectHookEntries(sess, hooks)
+	byKey, keyOrder, asyncFailClosed, sessionEndMCP := collectHookEntries(sess, hooks)
+	notes.FieldNoOp(target, spec.KindHook, "type: mcp_tool", sessionEndMCP, sessionEndMCPReason)
 	notes.FieldNoOp(target, spec.KindHook, "failClosed", asyncFailClosed,
 		"Codex applies onFailure block to synchronous command and MCP tool hooks, and skips the hook on SessionEnd, PreModelRequest and PostModelRequest; use a synchronous hook on another event for a failure gate")
 	if len(byKey) == 0 {
@@ -184,8 +185,8 @@ func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *
 	return renderHookGroups(byKey, keyOrder)
 }
 
-func collectHookEntries(sess *emit.Session, hooks []spec.Entry) (map[hookKey]*accumulatedHook, []hookKey, int) {
-	asyncFailClosed := 0
+func collectHookEntries(sess *emit.Session, hooks []spec.Entry) (map[hookKey]*accumulatedHook, []hookKey, int, int) {
+	asyncFailClosed, sessionEndMCP := 0, 0
 	byKey := map[hookKey]*accumulatedHook{}
 	keyOrder := []hookKey{}
 
@@ -200,6 +201,10 @@ func collectHookEntries(sess *emit.Session, hooks []spec.Entry) (map[hookKey]*ac
 		failClosed := emit.HookBoolMeta(h.Meta, "failClosed")
 		onFailure := ""
 		hookType, _ := h.Meta["type"].(string)
+		if hookType == "mcp_tool" && event == "SessionEnd" {
+			sessionEndMCP++
+			continue
+		}
 		async := hookType != "mcp_tool" && emit.HookBoolMeta(h.Meta, "async")
 		if failClosed {
 			if SupportsHookFailureBlock(event, async) {
@@ -287,7 +292,7 @@ func collectHookEntries(sess *emit.Session, hooks []spec.Entry) (map[hookKey]*ac
 		}
 	}
 
-	return byKey, keyOrder, asyncFailClosed
+	return byKey, keyOrder, asyncFailClosed, sessionEndMCP
 }
 
 func renderHookGroups(byKey map[hookKey]*accumulatedHook, keyOrder []hookKey) *hooksDoc {

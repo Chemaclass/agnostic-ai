@@ -54,6 +54,9 @@ func TestAcceptsHook(t *testing.T) {
 		{"plain list keeps every name", map[string]any{"event": "PreToolUse", "matcher": "Bash|Read"}, `does not match "Read"`},
 		{"claude-only tool", map[string]any{"event": "PreToolUse", "matcher": "Read"}, `does not match "Read"`},
 		{"claude-only event", map[string]any{"event": "Notification"}, "no Notification event"},
+		{"session end mcp tool", map[string]any{"event": "SessionEnd", "type": "mcp_tool"}, "does not run MCP tool hooks on SessionEnd"},
+		{"session end command", map[string]any{"event": "SessionEnd", "type": "command"}, ""},
+		{"mcp tool on another event", map[string]any{"event": "Stop", "type": "mcp_tool"}, ""},
 		{"http handler", map[string]any{"event": "Stop", "type": "http"}, "no http handler"},
 		{"if filter", map[string]any{"event": "PreToolUse", "matcher": "Bash", "if": "Bash(git *)"}, "no if field"},
 	}

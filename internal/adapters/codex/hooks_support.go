@@ -51,6 +51,10 @@ var sourceMatchers = map[string][]string{
 // agent.
 var matcherFreeEvents = []string{"UserPromptSubmit", "Stop", "Interrupt", "SubagentStart", "SubagentStop"}
 
+// Codex skips such a handler with a warning when it loads hooks.json
+// (schemastore.org/codex-hooks.json).
+const sessionEndMCPReason = "Codex does not run MCP tool hooks on SessionEnd; use a command hook"
+
 // hookFieldsCodexDrops are Claude hook fields the Codex emitter has no
 // key for. A hook carrying one would run wider or differently there.
 var hookFieldsCodexDrops = []string{"if", "shell", "once", "asyncRewake"}
@@ -65,6 +69,9 @@ func (Adapter) AcceptsHook(meta map[string]any) string {
 	}
 	if kind, _ := meta["type"].(string); kind != "" && kind != "command" && kind != "mcp_tool" {
 		return fmt.Sprintf("Codex hooks have no %s handler", kind)
+	}
+	if kind, _ := meta["type"].(string); kind == "mcp_tool" && event == "SessionEnd" {
+		return sessionEndMCPReason
 	}
 	for _, field := range hookFieldsCodexDrops {
 		if _, set := meta[field]; set {
