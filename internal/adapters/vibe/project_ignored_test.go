@@ -20,6 +20,13 @@ func TestEmit_NotesSettingsVibeIgnoresInAProject(t *testing.T) {
 		"keep processes":    {map[string]any{"headless_keep_processes": false}, []string{"headless_keep_processes"}, []string{"enable_telemetry"}},
 		"telemetry on":      {map[string]any{"enable_telemetry": true}, []string{"enable_telemetry"}, []string{"headless_keep_processes"}},
 		"telemetry off":     {map[string]any{"enable_telemetry": false}, nil, []string{"enable_telemetry"}},
+		"telemetry text":    {map[string]any{"enable_telemetry": "yes"}, []string{"enable_telemetry"}, nil},
+		"telemetry one":     {map[string]any{"enable_telemetry": 1}, []string{"enable_telemetry"}, nil},
+		"telemetry no":      {map[string]any{"enable_telemetry": "No"}, nil, []string{"enable_telemetry"}},
+		"telemetry zero":    {map[string]any{"enable_telemetry": 0}, nil, []string{"enable_telemetry"}},
+		"shared app server": {map[string]any{"experimental_shared_app_server": true}, []string{"experimental_shared_app_server"}, nil},
+		"sandbox":           {map[string]any{"experimental_enable_sandbox": true}, []string{"experimental_enable_sandbox"}, nil},
+		"target runtime":    {map[string]any{"experimental_target_runtime": "unified"}, []string{"experimental_target_runtime"}, nil},
 		"collector address": {map[string]any{"otel_endpoint": "https://example.com"}, nil, []string{"otel_endpoint"}},
 	}
 	for name, tc := range cases {
@@ -49,7 +56,7 @@ func TestEmit_NotesSettingsVibeIgnoresInAProject(t *testing.T) {
 	}
 }
 
-func TestEmitAgents_NoProjectNoteForAUserAgent(t *testing.T) {
+func TestEmitAgents_NotesIgnoredSettingsForAUserAgent(t *testing.T) {
 	notes, buf := adaptertest.NewNotes()
 	sess := emit.NewSession(notes)
 	sess.SetUserTier()
@@ -59,7 +66,9 @@ func TestEmitAgents_NoProjectNoteForAUserAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	notes.FlushCoverageNotes()
-	if buf.Len() > 0 {
-		t.Errorf("unexpected note: %q", buf.String())
+	for _, want := range []string{"headless_keep_processes", "enable_telemetry"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("no note for %s: %q", want, buf.String())
+		}
 	}
 }

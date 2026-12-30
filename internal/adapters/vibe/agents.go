@@ -82,11 +82,9 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 		maps.Copy(doc, native(a.Meta))
 		noteIgnoredApprovalKeys(sess, a, doc)
-		if !sess.UserTier() {
-			sess.ReportEntryNotes([]spec.Entry{a}, func(agents []spec.Entry) {
-				noteUserConfigOnlyKeys(sess.Notes(), spec.KindAgent, doc, len(agents))
-			})
-		}
+		sess.ReportEntryNotes([]spec.Entry{a}, func(agents []spec.Entry) {
+			noteUserConfigOnlyKeys(sess.Notes(), spec.KindAgent, doc, len(agents))
+		})
 		if v, ok := doc["enabled_tools"]; ok && len(stringsList(v)) == 0 {
 			return fmt.Errorf("vibe: agent %s empty enabled_tools would enable all tools", a.Name)
 		}
@@ -125,13 +123,20 @@ func noteIgnoredApprovalKeys(sess *emit.Session, a spec.Entry, doc map[string]an
 	})
 }
 
-// noteUserConfigOnlyKeys covers what Vibe drops from a project config and an
-// agent file.
+// userConfigOnlyKeys are the settings Vibe drops from a project config and an
+// agent file, whatever their value.
+var userConfigOnlyKeys = []string{"headless_keep_processes", "experimental_shared_app_server", "experimental_enable_sandbox", "experimental_target_runtime"}
+
+// falseValues are the spellings Vibe reads as a false boolean.
+var falseValues = []string{"false", "0", "off", "f", "n", "no"}
+
 func noteUserConfigOnlyKeys(notes *emit.Notes, kind spec.Kind, doc map[string]any, count int) {
-	if _, ok := doc["headless_keep_processes"]; ok {
-		notes.FieldNoOp(target, kind, "headless_keep_processes", count, "Vibe ignores it in a project config or agent file; set it in the user config")
+	for _, key := range userConfigOnlyKeys {
+		if _, ok := doc[key]; ok {
+			notes.FieldNoOp(target, kind, key, count, "Vibe ignores it in a project config or agent file; set it in the user config")
+		}
 	}
-	if doc["enable_telemetry"] == true {
+	if v, ok := doc["enable_telemetry"]; ok && !slices.Contains(falseValues, strings.ToLower(fmt.Sprint(v))) {
 		notes.FieldNoOp(target, kind, "enable_telemetry", count, "Vibe lets a project config or agent file turn telemetry off, never on")
 	}
 }

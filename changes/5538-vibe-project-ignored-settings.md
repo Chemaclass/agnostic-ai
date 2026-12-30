@@ -2,4 +2,4 @@
 
 #### Mistral Vibe
 
-- Project `sync` notes that Vibe ignores `headless_keep_processes` and `enable_telemetry: true` there (#5538).
+- `sync` notes settings Vibe ignores in a project config or agent file, such as `headless_keep_processes` and `enable_telemetry: true` (#5538).

@@ -48,7 +48,7 @@ Start with the [Vibe setup](@/docs/targets/vibe.md).
 ### Settings
 
 - `model` maps to `active_model`. Other native project settings pass through `x-vibe`.
-- Vibe ignores two settings in a project config or agent file, so project sync writes them and prints a note: `headless_keep_processes`, and `enable_telemetry: true`. A project can only turn telemetry off. Set them in your user config ([configuration reference](https://docs.mistral.ai/vibe/code/cli/configuration-reference)).
+- Vibe ignores some settings in a project config or agent file, so sync writes them and prints a note: `headless_keep_processes`, `experimental_shared_app_server`, `experimental_enable_sandbox`, `experimental_target_runtime`, and any `enable_telemetry` value that is not false (an agent file or project can only turn telemetry off). This covers user-level agents too. Set them in your user config ([configuration reference](https://docs.mistral.ai/vibe/code/cli/configuration-reference)).
 - Vendor docs say the same about `otel_endpoint`. Sync prints no note for it.
 - Portable reasoning effort and permission settings give coverage notes. Vibe's reasoning setting belongs to each model.
 - User scope: `approvals` set to `review` for Vibe writes `default_approval_policy = "smart-approve"` to `~/.vibe/config.toml`. See [review through the tool's own reviewer](@/docs/global-configuration-reference.md#global-approvals-review).
