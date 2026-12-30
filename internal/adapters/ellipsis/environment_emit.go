@@ -49,7 +49,7 @@ var environmentSpecKeys = map[string]bool{
 var environmentFieldsWithoutEffect = []struct{ field, reason string }{
 	{"setup-windows", "Ellipsis runs scripts in its own sandbox under bash, with no Windows setup"},
 	{"cleanup", "Ellipsis has no cleanup stage; a session ends with its sandbox"},
-	{"dev-commands", "Ellipsis has no dev server list; start a service in the background from setup and wait until it is ready"},
+	{"dev-commands", "Ellipsis has no dev server list; start a service in the background from x-ellipsis.environment.hooks.before_start, with no cd into the repository added, and wait until it is ready"},
 	{"terminals", "Ellipsis has no terminal list"},
 }
 

@@ -521,6 +521,11 @@ func TestEnvironment_UnsupportedEnvironmentFieldsAreNoted(t *testing.T) {
 			t.Errorf("a note must say %s has no effect:\n%s", field, buf)
 		}
 	}
+	for _, want := range []string{"x-ellipsis.environment.hooks.before_start", "no cd into the repository"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("the dev-commands note must say %q:\n%s", want, buf)
+		}
+	}
 	got := readEnvFile(t)
 	for _, absent := range []string{"docker compose", "npm run dev", "web"} {
 		if strings.Contains(got, absent) {

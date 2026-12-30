@@ -91,7 +91,7 @@ Sync writes `install` and `setup` after `cd /sandbox/<repository>`, so they run 
 
 `hooks.build_base.inputs` lists the files whose change reruns `build_base`. Each is an exact file starting with the repository name, such as `api-repo/package-lock.json`. Globs, `..`, and files outside the repository stop the file. With `inputs` set, Ellipsis places only those files in the checkout while `build_base` runs, so list every file the install reads.
 
-`setup-windows`, `cleanup`, `dev-commands`, and `terminals` have no Ellipsis stage or key. Sync reports each as having no effect. To run a service, start it in the background from `setup` and wait until it is ready.
+`setup-windows`, `cleanup`, `dev-commands`, and `terminals` have no Ellipsis stage or key. Sync reports each as having no effect. To run a service, start it in the background from `x-ellipsis.environment.hooks.before_start` and wait until it is ready. `before_start` runs on every start and resume, and a resumed session has no program left running. Sync writes the script without a `cd` into the repository, so add `cd /sandbox/<repository>` when the command needs it.
 
 ### Repository, variables, and compute
 
