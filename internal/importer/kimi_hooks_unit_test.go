@@ -50,3 +50,22 @@ func TestImportKimi_ValidatesAllHooksBeforeCreatingSources(t *testing.T) {
 		t.Errorf("failed validation created hook source directory: %v", err)
 	}
 }
+
+func TestImportKimi_ReadsEventsAddedIn2120(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	dst := filepath.Join(dir, "hooks")
+	records := []map[string]any{
+		{"event": "PostToolBatch", "command": "batch"},
+		{"event": "CwdChanged", "command": "moved"},
+	}
+	if err := importKimiHooks("profile/config.toml", records, dst); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Errorf("got %d hook specs, want 2", len(entries))
+	}
+}

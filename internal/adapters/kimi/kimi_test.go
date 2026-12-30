@@ -163,3 +163,15 @@ func TestAgents_NativeCapabilityTranslation(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeHooks_WritesEventsAddedIn2120(t *testing.T) {
+	for _, event := range []string{"PostToolBatch", "CwdChanged"} {
+		records, err := (Adapter{}).UserHookRecordsForPlatform([]spec.Entry{{Name: "guard", Meta: map[string]any{"event": event, "command": "check"}}}, "hooks", "linux", emit.DiscardNotes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(records) != 1 || records[0]["event"] != event {
+			t.Errorf("%s: records = %v", event, records)
+		}
+	}
+}

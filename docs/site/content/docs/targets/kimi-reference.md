@@ -123,7 +123,9 @@ Native hooks accept only these fields:
 
 There are no native `env` or `cwd` fields. Arguments fold into the command, and unsafe Windows argument folding stops sync. Hooks receive `AGNOSTIC_AI_TARGET=kimi` through their command wrapper. Portable hook lifecycle and decision translation is unsupported; use native Kimi events and response formats.
 
-Native events: `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionResult`, `UserPromptSubmit`, `UserPromptQueued`, `TurnStarted`, `Stop`, `StopFailure`, `Interrupt`, `SessionStart`, `SessionEnd`, `SessionHeartbeat`, `SubagentStart`, `SubagentStop`, `TaskStarted`, `PreCompact`, `PostCompact`, `Notification`.
+Native events: `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionResult`, `UserPromptSubmit`, `UserPromptQueued`, `TurnStarted`, `Stop`, `StopFailure`, `Interrupt`, `SessionStart`, `SessionEnd`, `SessionHeartbeat`, `SubagentStart`, `SubagentStop`, `TaskStarted`, `PreCompact`, `PostCompact`, `Notification`, `PostToolBatch`, `CwdChanged`.
+
+`PostToolBatch` and `CwdChanged` need Kimi Code 2.12.0 or later. Older releases check the whole hooks list against a fixed set of events, so one of these can make them reject every hook.
 
 ## Import and ownership
 
