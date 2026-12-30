@@ -4889,6 +4889,7 @@ test('a chat folds its working subagents out under it, newest first, five at mos
   // Subagents never become rows of their own.
   await expect(rows(page)).toHaveCount(2)
 
+  expect((await page.getByRole('button', { name: '+2 more' }).boundingBox())!.height).toBeGreaterThanOrEqual(24)
   await page.getByRole('button', { name: '+2 more' }).click()
   await expect(helpers).toHaveCount(7)
   await expect(helpers.last().locator('.title')).toHaveText('Untitled subagent')
