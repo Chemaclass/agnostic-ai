@@ -56,9 +56,12 @@ export function matchesSearch({ title, folder, branch, prompt, reply, tool, app 
   return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
 }
 
+/** A pull request or a branch: the server looks for it in whole messages, by rules of its own (internal/conversations/work_search.go). */
+const WORK_SEARCH = /^(?:https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*(?:[/?#]\S*)?|[\w.-]+\/[\w.-]+#[1-9]\d*|branch:\S+)$/i
+
 /** The loaded rows that answer a search the server is still asked. They carry no reason and no count: those come with its answer. */
 export function searchedIn({ matches, ...view }, query) {
-  const conversations = view.conversations.filter((conversation) => matchesSearch(conversation, query))
+  const conversations = view.conversations.filter((conversation) => !WORK_SEARCH.test(query) && matchesSearch(conversation, query))
     .map(({ searchMatch, ...conversation }) => conversation)
   return { ...view, conversations, needsYou: conversations.filter(needsPersonOf).length }
 }

@@ -4067,10 +4067,13 @@ test('a search shows the newest matches while older weeks are still read', async
 
   // Eight matches come two per page, each page 0.6 seconds after the one before.
   await expect(row(page, 'Approve the database migration')).toBeVisible()
-  await expect(row(page, 'Write the onboarding guide')).toHaveCount(0)
-  await expect(page.locator('#summary')).toHaveText('Searching…')
+  await expect(row(page, 'Draft the release notes')).toHaveCount(0)
+  // Not in the loaded list, and on the second page.
+  await expect(row(page, 'Draft the release notes')).toBeVisible()
+  expect(await page.locator('#summary').textContent()).toBe('Searching…')
+  await expect(row(page, 'Sketch the pricing page')).toHaveCount(0)
 
-  await expect(row(page, 'Write the onboarding guide')).toBeVisible()
+  await expect(row(page, 'Sketch the pricing page')).toBeVisible()
   await expect(page.locator('#summary')).toHaveText('8 matches')
 })
 
