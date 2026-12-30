@@ -11,18 +11,7 @@ import (
 // Gemini CLI runs hooks through powershell.exe when pwsh.exe is missing,
 // and appends the exit code check.
 func TestGeminiHooks_RunThroughWindowsPowerShell(t *testing.T) {
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
-	gitRoot := filepath.Dir(filepath.Dir(git))
-	if strings.HasPrefix(strings.ToLower(filepath.Base(gitRoot)), "mingw") {
-		gitRoot = filepath.Dir(gitRoot)
-	}
-	sh := filepath.Join(gitRoot, "usr", "bin")
-	if _, err := os.Stat(filepath.Join(sh, "sh.exe")); err != nil {
-		t.Fatalf("Git sh is required: %v", err)
-	}
+	sh := gitShFolder(t)
 	// The second form pipes a byte order mark before the script.
 	encodings := map[string]string{"default": "", "utf8 with mark": "$OutputEncoding = New-Object Text.UTF8Encoding $true; "}
 	for encoding, prefix := range encodings {
@@ -47,4 +36,22 @@ func TestGeminiHooks_RunThroughWindowsPowerShell(t *testing.T) {
 			})
 		}
 	}
+}
+
+// gitShFolder walks up from git.exe, since Git for Windows keeps it in
+// cmd, bin, mingw64\\bin or ucrt64\\bin.
+func gitShFolder(t *testing.T) string {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for dir := filepath.Dir(git); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		sh := filepath.Join(dir, "usr", "bin")
+		if _, err := os.Stat(filepath.Join(sh, "sh.exe")); err == nil {
+			return sh
+		}
+	}
+	t.Fatalf("no usr/bin/sh.exe above %s", git)
+	return ""
 }
