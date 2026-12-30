@@ -4,8 +4,8 @@ import { pageHeader } from '../helpers'
 
 const fixture = JSON.parse(readFileSync(new URL('../../src/fixtures/overview.mock.json', import.meta.url), 'utf8'))
 
-async function serve(page: Page) {
-  await page.route('**/api/views/overview', (route) => route.fulfill({ json: structuredClone(fixture) }))
+async function serve(page: Page, view = structuredClone(fixture)) {
+  await page.route('**/api/views/overview', (route) => route.fulfill({ json: view }))
   await page.route('**/api/health', (route) => route.fulfill({ json: { ok: true, root: '/tmp/agnostic-ai', global: false, ui: true } }))
   await page.emulateMedia({ reducedMotion: 'reduce' })
 }
@@ -129,15 +129,37 @@ test.describe('shared page shell', () => {
   })
 })
 
+/** The space between each ⋯ button and the end of its row. */
+async function menuGaps(page: Page) {
+  const buttons = page.getByRole('button', { name: /^More actions for / })
+  await expect(buttons.first()).toBeVisible()
+  return buttons.evaluateAll((all) => all.filter((button) => button.checkVisibility()).map((button) =>
+    Math.round(button.closest('.row-hover, li, tr')!.getBoundingClientRect().right - button.getBoundingClientRect().right)))
+}
+
 for (const [name, query] of [['Context size', 'view=context'], ['servers found in tools', 'view=tools&tab=native'], ['Settings', 'view=settings&tab=builtins'], ['Conversations', 'view=conversations']]) {
   test(`the ⋯ menu ends every row of ${name} on a phone`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/?mock=1&${query}`)
-    const buttons = page.getByRole('button', { name: /^More actions for / })
-    await expect(buttons.first()).toBeVisible()
-    const gaps = await buttons.evaluateAll((all) => all.filter((button) => button.checkVisibility()).map((button) =>
-      Math.round(button.closest('.row-hover, li, tr')!.getBoundingClientRect().right - button.getBoundingClientRect().right)))
+    const gaps = await menuGaps(page)
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0)
     expect(Math.max(...gaps)).toBeLessThanOrEqual(8)
   })
 }
+
+test('the ⋯ menu ends a hook row whose title fills the line on a phone', async ({ page }) => {
+  const view = structuredClone(fixture)
+  const lifecycle = view.sections.find((section: { id: string }) => section.id === 'lifecycle')
+  lifecycle.kinds[0].count = 1
+  lifecycle.items = [{
+    kind: 'hook', name: 'guard', label: 'guard', description: 'Blocks force pushes to every shared branch of this project', path: '.agnostic-ai/hooks/guard.yaml',
+    openPath: '/tmp/agnostic-ai/.agnostic-ai/hooks/guard.yaml', layer: 'project', group: 'before-tool', values: [], fields: [], findings: [],
+  }]
+  await serve(page, view)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?view=lifecycle')
+  await page.locator('details.stage .stage-head').click()
+  const [gap] = await menuGaps(page)
+  expect(gap).toBeGreaterThanOrEqual(0)
+  expect(gap).toBeLessThanOrEqual(16)
+})

@@ -254,6 +254,10 @@ details[open] > .stage-head::before {
   gap: 8px 16px;
 }
 
+.hook-block-actions:has(> .row-menu) {
+  margin-inline-start: auto;
+}
+
 .hook-settings-link {
   color: var(--accent-strong);
   font-size: var(--text-sm);
