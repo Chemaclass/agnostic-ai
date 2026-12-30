@@ -4029,16 +4029,79 @@ test('a slower older search never replaces the newer one', async ({ page }) => {
   await expect(row(page, 'Draft the release notes')).toHaveCount(0)
 })
 
+test('typing a search keeps the loaded rows that match until the server answers', async ({ page }) => {
+  await openPanel(page, 'slow-search')
+  const search = page.getByLabel('Search every conversation')
+  const summary = page.locator('#summary')
+  for (const typed of ['r', 're', 'release']) {
+    await search.fill(typed)
+    // Read at once: a retrying check could pass on the server's answer.
+    expect(await row(page, 'Draft the release notes').count()).toBe(1)
+    expect(await summary.textContent()).toBe('Searching…')
+  }
+  expect(await rows(page).count()).toBe(1)
+  await expect(summary).toHaveText('1 match')
+
+  await search.fill('releas')
+  expect(await row(page, 'Draft the release notes').count()).toBe(1)
+  expect(await summary.textContent()).toBe('Searching…')
+  await expect(summary).toHaveText('1 match')
+})
+
+test('a pending search shows its message when no loaded row matches', async ({ page }) => {
+  await openPanel(page, 'paged-search')
+  await page.getByLabel('Search every conversation').fill('onboarding')
+  expect(await rows(page).count()).toBe(0)
+  expect(await page.locator('#list').textContent()).toContain('Searching…')
+  await expect(row(page, 'Write the onboarding guide')).toBeVisible()
+})
+
+test('a first page with fewer matches than the list holds does not shrink it', async ({ page }) => {
+  await openPanel(page, 'paged-search-loaded')
+  await page.getByLabel('Search every conversation').fill('the')
+  const shown = await rows(page).count()
+  expect(shown).toBeGreaterThan(2)
+  const secondPage = page.waitForRequest((request) => request.url().includes('q=the') && request.url().includes('before='))
+  await secondPage
+  await page.waitForTimeout(200)
+  expect(await rows(page).count()).toBe(shown)
+  await expect(page.locator('#summary')).toHaveText('8 matches')
+  expect(await rows(page).count()).toBeGreaterThanOrEqual(shown)
+})
+
+test('Enter opens the selected row that still matches a pending search', async ({ page }) => {
+  await openPanel(page, 'slow-search')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(selected(page)).toContainText('Draft the release notes')
+  await page.getByLabel('Search every conversation').fill('release')
+  const opened = page.waitForRequest((request) => request.url().endsWith('/api/open'))
+  await page.keyboard.press('Enter')
+  expect((await opened).postDataJSON()).toMatchObject({ id: 'reply-1' })
+  await expect(page.locator('#summary')).toHaveText('Searching…')
+})
+
+test('a new search starts at the top of the list', async ({ page }) => {
+  await openPanel(page, 'many')
+  const list = page.locator('#list')
+  await list.evaluate((element) => { element.scrollTop = 400 })
+  await page.getByLabel('Search every conversation').fill('e')
+  expect(await list.evaluate((element) => element.scrollTop)).toBe(0)
+})
+
 test('a search shows the newest matches while older weeks are still read', async ({ page }) => {
   await openPanel(page, 'paged-search')
   await page.getByLabel('Search every conversation').fill('the')
 
   // Eight matches come two per page, each page 0.6 seconds after the one before.
   await expect(row(page, 'Approve the database migration')).toBeVisible()
-  await expect(row(page, 'Write the onboarding guide')).toHaveCount(0)
-  await expect(page.locator('#summary')).toHaveText('Searching…')
+  await expect(row(page, 'Draft the release notes')).toHaveCount(0)
+  // Not in the loaded list, and on the second page.
+  await expect(row(page, 'Draft the release notes')).toBeVisible()
+  expect(await page.locator('#summary').textContent()).toBe('Searching…')
+  await expect(row(page, 'Sketch the pricing page')).toHaveCount(0)
 
-  await expect(row(page, 'Write the onboarding guide')).toBeVisible()
+  await expect(row(page, 'Sketch the pricing page')).toBeVisible()
   await expect(page.locator('#summary')).toHaveText('8 matches')
 })
 
@@ -5481,6 +5544,7 @@ test('in pick mode Enter does nothing while a search is on its way, and its answ
 
   await page.getByLabel('Search every conversation').fill('login')
   await expect(page.locator('#summary')).toHaveText('Searching…')
+  expect(await rows(page).count()).toBe(0)
   await page.keyboard.press('Enter')
   await expect(row(page, 'Fix the login redirect')).toBeVisible()
   expect(await calledPaths(page)).not.toContain('/api/send')
@@ -5963,7 +6027,7 @@ test('a closed list keeps its search but asks for it again only when it opens', 
   await openPanel(page)
   const search = page.getByLabel('Search every conversation')
   await search.fill('login')
-  await expect(rows(page)).toHaveCount(1)
+  await expect(page.locator('#summary')).toHaveText('1 match')
 
   expect((await page.request.post('/api/panel/hide')).ok()).toBe(true)
   let searches = 0

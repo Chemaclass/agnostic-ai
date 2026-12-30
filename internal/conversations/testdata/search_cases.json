@@ -1,0 +1,112 @@
+{
+  "rows": {
+    "chat": {
+      "tool": "claude",
+      "app": "desktop",
+      "title": "Fix the login",
+      "folder": "/tmp/Shop",
+      "branch": "feat/oauth",
+      "prompt": "Try staging",
+      "reply": "All green"
+    },
+    "shell": {
+      "tool": "codex",
+      "app": "cli",
+      "title": "<bash-input>ls -la",
+      "prompt": "<bash-input>git status</bash-input>"
+    },
+    "bare": {
+      "tool": "cursor",
+      "app": "ide",
+      "title": ""
+    }
+  },
+  "cases": [
+    {
+      "row": "chat",
+      "query": "LOGIN",
+      "matches": true
+    },
+    {
+      "row": "chat",
+      "query": "shop",
+      "matches": true
+    },
+    {
+      "row": "chat",
+      "query": "oauth",
+      "matches": true
+    },
+    {
+      "row": "chat",
+      "query": "staging",
+      "matches": true
+    },
+    {
+      "row": "chat",
+      "query": "green",
+      "matches": true
+    },
+    {
+      "row": "chat",
+      "query": "claude code",
+      "matches": true
+    },
+    {
+      "row": "chat",
+      "query": "desktop",
+      "matches": true
+    },
+    {
+      "row": "chat",
+      "query": "green  login",
+      "matches": true
+    },
+    {
+      "row": "chat",
+      "query": "login payments",
+      "matches": false
+    },
+    {
+      "row": "chat",
+      "query": "active",
+      "matches": false
+    },
+    {
+      "row": "chat",
+      "query": "codex",
+      "matches": false
+    },
+    {
+      "row": "shell",
+      "query": "! ls",
+      "matches": true
+    },
+    {
+      "row": "shell",
+      "query": "! git",
+      "matches": true
+    },
+    {
+      "row": "shell",
+      "query": "bash-input",
+      "matches": false
+    },
+    {
+      "row": "bare",
+      "query": "cursor",
+      "matches": true
+    },
+    {
+      "row": "bare",
+      "query": "untitled",
+      "matches": false
+    }
+  ],
+  "workSearches": [
+    "https://github.com/example/shop/pull/12",
+    "https://github.com/example/shop/pull/12/files",
+    "example/shop#12",
+    "branch:feat/oauth"
+  ]
+}
