@@ -55,6 +55,7 @@ MCP supports `stdio`, `http`, and `sse`.
 - Other selected targets read a connectionless spec by their own rules. A spec that is not disabled and has no `x-<target>` block is left out of them with a note.
 - Native `enabledTools: []` exposes no tools.
 - Keep native timeouts (milliseconds), tool filters, OAuth configuration, and `deferred` under `x-kimi`. Deferral also depends on native runtime and model support.
+- `x-kimi.trustReadOnlyHint: true` (Kimi Code 2.12.0 and later) trusts how the server marks its read-only tools. Only user-level sync writes it, because Kimi Code reads it only from a full user or organization-managed server entry. Project sync leaves it out with a note, and a partial override that sets it stops sync.
 
 Stdio servers keep `x-kimi.executor: local` and the remote environment that starts the server:
 

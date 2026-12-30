@@ -375,3 +375,25 @@ func TestSyncUser_KimiFallbackRootAndMove(t *testing.T) {
 		t.Errorf("relocated output missing hook: %s", got)
 	}
 }
+
+func TestImportUser_KimiKeepsTrustReadOnlyHint(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	root := filepath.Join(home, "kimi-current")
+	t.Setenv("KIMI_CODE_HOME", root)
+	mcp := filepath.Join(root, "mcp.json")
+	before := "{\"mcpServers\":{\"docs\":{\"command\":\"echo\",\"trustReadOnlyHint\":true}}}\n"
+	writeFile(t, mcp, before)
+	if _, w, err := runImportUserTest("kimi"); err != nil {
+		t.Fatalf("import: %v %s", err, w)
+	}
+	spec := readFile(t, filepath.Join(source, "mcps", "docs.yaml"))
+	if !strings.Contains(spec, "x-kimi:") || !strings.Contains(spec, "trustReadOnlyHint: true") {
+		t.Fatalf("spec = %s", spec)
+	}
+	if _, w, err := runUserAgentTest("--only", "kimi"); err != nil {
+		t.Fatalf("adopt: %v %s", err, w)
+	}
+	if got := readFile(t, mcp); got != before {
+		t.Errorf("MCP changed on adoption: %q", got)
+	}
+}
