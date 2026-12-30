@@ -3,7 +3,10 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -267,8 +270,8 @@ func nativeRulesQuiet(target, cwd, userHome string) bool {
 		ask, err := kiroRulesAsk(root, cwd)
 		return err == nil && !ask
 	case "qoder":
-		files, ok := qoderSettingsFiles(userHome, cwd, os.Getenv)
-		if !ok {
+		files, err := qoderSettingsFiles(userHome, cwd, os.Getenv)
+		if err != nil {
 			return false
 		}
 		settings, err := approvals.ReadJSONSettings(files)
@@ -289,14 +292,70 @@ func nativeRulesQuiet(target, cwd, userHome string) bool {
 }
 
 // qoderSettingsFiles lists the Qoder settings files for a session in
-// cwd and in $QODER_PROJECT_DIR, which Qoder sets for its hooks. ok is
-// false when that variable is set but not absolute.
-func qoderSettingsFiles(userHome, cwd string, getenv func(string) string) ([]string, bool) {
+// cwd and in $QODER_PROJECT_DIR, which Qoder sets for its hooks. The
+// user settings are those in ~/.qoder, in $QODER_CONFIG_DIR, and in
+// every folder sync installed the hook in, as the variable may not
+// reach the hook.
+func qoderSettingsFiles(userHome, cwd string, getenv func(string) string) ([]string, error) {
 	project := getenv("QODER_PROJECT_DIR")
 	if project != "" && !filepath.IsAbs(project) {
-		return nil, false
+		return nil, errors.New("QODER_PROJECT_DIR is not an absolute path")
 	}
-	return approvals.QoderSettingsFiles(userHome, cwd, project), true
+	files := approvals.QoderSettingsFiles(userHome, cwd, project)
+	dir, ok := qoderUserDir(userHome, getenv)
+	if !ok {
+		return nil, errors.New("QODER_CONFIG_DIR is not an absolute path")
+	}
+	synced, err := qoderSyncedSettings(getenv)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range append(synced, filepath.Join(dir, "settings.json")) {
+		if !slices.Contains(files, file) {
+			files = append(files, file)
+		}
+	}
+	return files, nil
+}
+
+// qoderSyncedSettings lists the files the user sync record names that
+// run the Qoder approvals hook.
+func qoderSyncedSettings(getenv func(string) string) ([]string, error) {
+	source, err := userSourceRoot(getenv)
+	if err != nil {
+		return nil, err
+	}
+	state, err := loadUserState(filepath.Join(source, "state", "global.json"))
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, file := range state.Files {
+		if filepath.Base(file) != "settings.json" {
+			continue
+		}
+		body, err := os.ReadFile(file)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", file, err)
+		}
+		if bytes.Contains(body, []byte(approvalHookCommand+" --target qoder")) {
+			files = append(files, file)
+		}
+	}
+	return files, nil
+}
+
+// qoderUserDir is Qoder's user folder: $QODER_CONFIG_DIR, or ~/.qoder.
+// ok is false for a QODER_CONFIG_DIR that is not absolute.
+func qoderUserDir(userHome string, getenv func(string) string) (string, bool) {
+	dir := getenv("QODER_CONFIG_DIR")
+	if dir == "" {
+		return filepath.Join(userHome, ".qoder"), true
+	}
+	return dir, filepath.IsAbs(dir)
 }
 
 // qwenUserDir is Qwen Code's user folder: $QWEN_HOME, or ~/.qwen. ok is
