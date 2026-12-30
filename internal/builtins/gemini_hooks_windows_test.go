@@ -39,7 +39,7 @@ func TestGeminiHooks_RunThroughWindowsPowerShell(t *testing.T) {
 }
 
 // gitShFolder walks up from git.exe, since Git for Windows keeps it in
-// cmd, bin, mingw64\\bin or ucrt64\\bin.
+// cmd, bin, mingw64\bin or ucrt64\bin.
 func gitShFolder(t *testing.T) string {
 	t.Helper()
 	git, err := exec.LookPath("git")
