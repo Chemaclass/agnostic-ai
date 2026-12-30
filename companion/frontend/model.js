@@ -1377,8 +1377,14 @@ export function helperDetailsOf(helper, now, { includeTime = true } = {}) {
   if (helper.kind && !PLAIN_KINDS.has(helper.kind)) parts.push(helper.kind)
   const runsOn = runsOnOf(helper)
   if (runsOn) parts.push(runsOn.label)
-  if (includeTime) parts.push(helper.state === 'waiting' ? HELPER_WAITING_LABEL : workingTimeOf(helper.state, helper.workingSince, now) ?? ago(helper.updatedAt, now))
+  if (includeTime) parts.push(helperTimeOf(helper, now))
   return parts.join(' · ')
+}
+
+/** The last part of a subagent's details: what it waits on, how long it has worked, or its age. */
+export function helperTimeOf(helper, now) {
+  if (helper.state === 'waiting') return HELPER_WAITING_LABEL
+  return workingTimeOf(helper.state, helper.workingSince, now) ?? ago(helper.updatedAt, now)
 }
 
 /**
