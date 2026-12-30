@@ -121,7 +121,7 @@ Stdout carries only the decision, so print logs to stderr. At exit 0:
 
 "Anything else" means stdout that is not one JSON object, an object with no top-level `decision` or more than one, or another `decision` value. A non-zero exit keeps its usual meaning. `decision: stdout` cannot go with `commandWindows` or `shell: powershell`.
 
-Codex and Factory run a `decision: stdout` hook only when they start at the project root, because sync writes the wrapper's path from there.
+A `decision: stdout` hook runs only when the tool runs hooks from the project root, because sync writes the wrapper's path from there. Codex and Factory started in a subfolder do not find the wrapper, nor does Claude Code after a `cd`, and the call goes through.
 
 <details>
 <summary>Parsing limits and the wrapper</summary>
