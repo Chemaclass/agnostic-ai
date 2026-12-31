@@ -175,7 +175,10 @@ type accumulatedHook struct {
 // (both are filtered out before a key is ever created).
 func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
 	byKey, keyOrder, asyncFailClosed, sessionEndMCP := collectHookEntries(sess, hooks)
-	notes.FieldNoOp(target, spec.KindHook, "type: mcp_tool", sessionEndMCP, sessionEndMCPReason)
+	for _, name := range sessionEndMCP {
+		notes.EntryOmitted(target, spec.KindHook, name)
+	}
+	notes.CoverageGap(target, spec.KindHook, len(sessionEndMCP), sessionEndMCPReason)
 	notes.FieldNoOp(target, spec.KindHook, "failClosed", asyncFailClosed,
 		"Codex applies onFailure block to synchronous command and MCP tool hooks, and skips the hook on SessionEnd, PreModelRequest and PostModelRequest; use a synchronous hook on another event for a failure gate")
 	if len(byKey) == 0 {
@@ -185,8 +188,9 @@ func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *
 	return renderHookGroups(byKey, keyOrder)
 }
 
-func collectHookEntries(sess *emit.Session, hooks []spec.Entry) (map[hookKey]*accumulatedHook, []hookKey, int, int) {
-	asyncFailClosed, sessionEndMCP := 0, 0
+func collectHookEntries(sess *emit.Session, hooks []spec.Entry) (map[hookKey]*accumulatedHook, []hookKey, int, []string) {
+	asyncFailClosed := 0
+	var sessionEndMCP []string
 	byKey := map[hookKey]*accumulatedHook{}
 	keyOrder := []hookKey{}
 
@@ -202,7 +206,7 @@ func collectHookEntries(sess *emit.Session, hooks []spec.Entry) (map[hookKey]*ac
 		onFailure := ""
 		hookType, _ := h.Meta["type"].(string)
 		if hookType == "mcp_tool" && event == "SessionEnd" {
-			sessionEndMCP++
+			sessionEndMCP = append(sessionEndMCP, h.Name)
 			continue
 		}
 		async := hookType != "mcp_tool" && emit.HookBoolMeta(h.Meta, "async")

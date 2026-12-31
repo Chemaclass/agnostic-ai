@@ -900,4 +900,7 @@ func TestEmit_HooksJSON_LeavesOutSessionEndMCPToolHook(t *testing.T) {
 	if !strings.Contains(out.String(), "does not run MCP tool hooks on SessionEnd") {
 		t.Errorf("no note for the hook left out:\n%s", out.String())
 	}
+	if !notes.OmittedEntry(target, spec.KindHook, "end") || notes.OmittedEntry(target, spec.KindHook, "stop") {
+		t.Error("only the hook left out must be recorded as omitted")
+	}
 }
