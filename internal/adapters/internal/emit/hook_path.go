@@ -77,7 +77,7 @@ func projectRelativeHookPrefix(cmd string, at int) bool {
 		return false
 	}
 	before := cmd[:at]
-	for _, root := range []string{".", gitHookRoot, "$PWD", "${PWD}", "$(pwd)"} {
+	for _, root := range []string{".", gitHookRoot, gitHookRootOrFolder, "$PWD", "${PWD}", "$(pwd)"} {
 		if endsInProjectHookRoot(before, root) {
 			return true
 		}

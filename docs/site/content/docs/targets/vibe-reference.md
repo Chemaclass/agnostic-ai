@@ -40,6 +40,7 @@ Start with the [Vibe setup](@/docs/targets/vibe.md).
 - Names keep their original spelling.
 - Vibe compares case-sensitive identities: each character outside ASCII letters, digits, `_`, `-` becomes `_`, edge underscores and hyphens are stripped, then the first 256 characters are kept. An empty or colliding identity stops sync and import.
 - Supported: stdio and streamable HTTP. SSE and WebSocket are omitted with a note.
+- A spec's `description` is written as `prompt`, which Vibe's tool search matches. `x-vibe.prompt` wins over it. Import reads `prompt` back as `description`.
 - HTTP headers use native static authentication under `[mcp_servers.auth]`.
 - For OAuth or environment-backed authentication use `x-vibe.auth`, for example `type: static` and `api_key_env: DOCS_TOKEN`. Vibe reads that variable name at runtime.
 - Environment references in URLs, arguments, headers, and stdio environment values have no verified expansion and give coverage notes.
@@ -47,6 +48,8 @@ Start with the [Vibe setup](@/docs/targets/vibe.md).
 ### Settings
 
 - `model` maps to `active_model`. Other native project settings pass through `x-vibe`.
+- Vibe ignores some settings in a project config or agent file, so sync writes them and prints a note: `headless_keep_processes`, `experimental_shared_app_server`, `experimental_enable_sandbox`, `experimental_target_runtime`, and any `enable_telemetry` value that is not false (an agent file or project can only turn telemetry off). This covers user-level agents too. Set them in your user config ([configuration reference](https://docs.mistral.ai/vibe/code/cli/configuration-reference)).
+- Vendor docs say the same about `otel_endpoint`. Sync prints no note for it.
 - Portable reasoning effort and permission settings give coverage notes. Vibe's reasoning setting belongs to each model.
 - User scope: `approvals` set to `review` for Vibe writes `default_approval_policy = "smart-approve"` to `~/.vibe/config.toml`. See [review through the tool's own reviewer](@/docs/global-configuration-reference.md#global-approvals-review).
 - User scope: portable [voice settings](@/docs/spec-format/settings-reference.md#voice-dictation) write `voice_mode_enabled`. Vibe's experimental dictation has no mode or language key.
@@ -78,6 +81,7 @@ Run `agnostic-ai import vibe` before syncing handwritten project files. It reads
 ### Ownership
 
 - User-level sync adopts equal handwritten entries without rewriting them.
+- A handwritten server without the `prompt` that its spec's `description` writes is not equal, so sync and import stop. Add the same `prompt` to it.
 - An omitted `sampling_enabled` compares as `false`, Vibe's native default. A handwritten `true` conflicts unless the spec sets `x-vibe.sampling_enabled: true`.
 - If an earlier sync adopted `sampling_enabled: true` from a spec that omitted it, sync stops before changing the file. Set `x-vibe.sampling_enabled` to `true` to keep it or `false` to turn it off.
 - Sync changes and removes only its recorded MCP and hook entries. Other entries, comments, and file permissions stay.

@@ -42,14 +42,24 @@ func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]a
 }
 
 func buildMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
-	return emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any { return buildMCPServer(e, notes) })
+	unsupported := 0
+	servers := emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any {
+		if transport := mcpTransport(e); transport == "sse" || transport == "ws" {
+			unsupported++
+			notes.EntryOmitted(target, spec.KindMCP, e.Name)
+			return nil
+		}
+		return buildMCPServer(e, notes)
+	})
+	notes.CoverageGap(target, spec.KindMCP, unsupported, "Antigravity supports stdio and Streamable HTTP; set type: http if the address also serves Streamable HTTP")
+	return servers
 }
 
 // buildMCPServer renders one `mcpServers` entry with the fields
 // Antigravity's own doc confirms (antigravity.google/docs/mcp?tab=ide): stdio
-// carries `command` plus optional `args` / `env` / `cwd`; remote
-// transports carry `serverUrl` plus optional `headers`. Both transports
-// accept `disabled` as its own boolean, the vendor's documented name for
+// carries `command` plus optional `args` / `env` / `cwd`; Streamable HTTP,
+// the only remote transport, carries `serverUrl` plus optional `headers`.
+// Both accept `disabled` as its own boolean, the vendor's documented name for
 // the field (unlike codex and kilo, which map the spec's `disabled` onto
 // their own `enabled: false`). This builder keeps emitting `serverUrl`;
 // Antigravity also accepts `url` as an alias, but not `httpUrl`.
@@ -70,7 +80,7 @@ func buildMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 // reachable only that way too: no vendor-confirmed shape, no guess, but
 // no dead end either (#588).
 func buildMCPServer(e spec.Entry, notes *emit.Notes) map[string]any {
-	transport, _ := e.Meta["type"].(string)
+	transport := mcpTransport(e)
 	if transport == "" {
 		transport = "stdio"
 	}
@@ -91,7 +101,7 @@ func buildMCPServer(e spec.Entry, notes *emit.Notes) map[string]any {
 		if cwd, _ := e.Meta["cwd"].(string); cwd != "" {
 			out["cwd"] = cwd
 		}
-	case "http", "sse", "ws":
+	case "http":
 		url, _ := e.Meta["url"].(string)
 		if url == "" {
 			return nil
@@ -114,6 +124,21 @@ func buildMCPServer(e spec.Entry, notes *emit.Notes) map[string]any {
 	var keys []string
 	emit.MergeCustomTargetMeta(out, &keys, e.Meta, target, mcpBuiltKeys...)
 	return out
+}
+
+// mcpTransport is the entry's `type`, or `http` for an `sse` or `ws` server
+// whose `x-antigravity.type` says it serves Streamable HTTP.
+func mcpTransport(e spec.Entry) string {
+	portable, _ := e.Meta["type"].(string)
+	if portable != "sse" && portable != "ws" {
+		return portable
+	}
+	custom, _ := e.Meta[emit.XPrefix+target].(map[string]any)
+	switch custom["type"] {
+	case "http", "streamable-http", "remote":
+		return "http"
+	}
+	return portable
 }
 
 // hasNativeTimeoutSeconds reports an `x-antigravity.timeoutSeconds`, which

@@ -202,7 +202,7 @@ func neutralHookRoot(command string, start int) (int, bool) {
 		return start, true
 	}
 	before := command[:start]
-	for _, root := range []string{".", gitHookRoot} {
+	for _, root := range []string{".", gitHookRoot, gitHookRootOrFolder} {
 		if rootAt, ok := hookRootAtEnd(before, root+"/"); ok {
 			return rootAt, true
 		}

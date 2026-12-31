@@ -63,6 +63,7 @@ Antigravity documents no field that keeps a skill user-only: the agent reads rel
 
 One `mcpServers` object in `.agents/mcp_config.json` ([docs](https://antigravity.google/docs/mcp?tab=ide)).
 
+- Antigravity connects to remote servers over Streamable HTTP only. Sync leaves out `sse` and `ws` servers with a note. Set `type: http` when the address also serves Streamable HTTP, or `x-antigravity.type: http` to keep `sse` for other tools.
 - agnostic-ai writes remote servers with `serverUrl`. Antigravity also accepts `url` as an alias; `httpUrl` is unsupported. stdio servers have `command`, `args`, `env`, and `cwd`. Remote ones add `headers`.
 - Both kinds accept `disabled` by that name (see [`disabled` support by target](@/docs/spec-format/mcps-reference.md#disabled-support-by-target)), unlike Codex and Kilo, which write `enabled: false`.
 - A portable `timeout` (milliseconds) becomes `timeoutSeconds`, rounded up to whole seconds. Antigravity uses that one value to connect, list tools, and run each tool call, so a small value also shortens the connect limit. `x-antigravity.timeoutSeconds` is written as given and wins. `x-antigravity.timeout` is read as whole seconds and written as `timeoutSeconds` too; Antigravity never gets a `timeout` key. Set `x-antigravity.timeoutSeconds` to `-1` to turn both limits off.

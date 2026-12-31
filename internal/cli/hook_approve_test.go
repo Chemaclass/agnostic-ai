@@ -31,6 +31,7 @@ func approveSetup(t *testing.T, shared string) (source, project string) {
 	t.Setenv(adapters.HookTargetEnv, "")
 	t.Setenv("QWEN_HOME", "")
 	t.Setenv("QODER_PROJECT_DIR", "")
+	t.Setenv("QODER_CONFIG_DIR", "")
 	t.Setenv("QWEN_CODE_SYSTEM_DEFAULTS_PATH", filepath.Join(t.TempDir(), "system-defaults.json"))
 	t.Setenv("QWEN_CODE_SYSTEM_SETTINGS_PATH", filepath.Join(t.TempDir(), "settings.json"))
 	managed := t.TempDir()
@@ -350,6 +351,26 @@ func TestHookApprove_PrintsNothing(t *testing.T) {
 			t.Helper()
 			t.Setenv("QODER_PROJECT_DIR", "proj")
 		}},
+		{name: "qoder moved user ask rule", home: yoloHome, target: "qoder", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, _ string) {
+			t.Helper()
+			moved := t.TempDir()
+			writeFile(t, filepath.Join(moved, "settings.json"), `{"permissions":{"ask":["Bash(go test:*)"]}}`)
+			t.Setenv("QODER_CONFIG_DIR", moved)
+		}},
+		{name: "qoder relative user folder", home: yoloHome, target: "qoder", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, _ string) {
+			t.Helper()
+			t.Setenv("QODER_CONFIG_DIR", "qoder")
+		}},
+		{name: "qoder synced folder ask rule without the variable", home: yoloHome, target: "qoder", rule: approvals.RuleToolSettings, setup: func(t *testing.T, source, _ string) {
+			t.Helper()
+			moved := filepath.Join(t.TempDir(), "settings.json")
+			writeFile(t, moved, `{"permissions":{"ask":["Bash(go test:*)"]},"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target qoder"}]}]}}`)
+			writeSyncedFiles(t, source, moved)
+		}},
+		{name: "qoder sync record does not parse", home: yoloHome, target: "qoder", rule: approvals.RuleToolSettings, setup: func(t *testing.T, source, _ string) {
+			t.Helper()
+			writeFile(t, filepath.Join(source, "state", "global.json"), `{`)
+		}},
 		{name: "qoder settings do not parse", home: yoloHome, target: "qoder", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, project string) {
 			t.Helper()
 			writeFile(t, filepath.Join(project, ".qoder", "settings.json"), `{"permissions":`)
@@ -407,6 +428,46 @@ func TestHookApprove_PrintsNothing(t *testing.T) {
 				t.Errorf("log = %+v, want one asked line with rule %s", entries, tc.rule)
 			}
 		})
+	}
+}
+
+func writeSyncedFiles(t *testing.T, source string, files ...string) {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{"version": userStateVersion, "files": files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(source, "state", "global.json"), string(data))
+}
+
+// The variable can reach sync and not the hook, which then has only the
+// sync record to say where Qoder's settings are.
+func TestHookApprove_QoderFolderSyncWroteToWithoutTheVariable(t *testing.T) {
+	_, project := approveSetup(t, "version: 1\ntargets: [qoder]\nbuiltins: [approvals]\napprovals:\n  mode: yolo\n")
+	moved := t.TempDir()
+	payload := recordedPayload(t, "qoder", project, "git push")
+	if out, err := runCLI(t, "sync", "--scope", "user"); err != nil {
+		t.Fatal(err, out)
+	}
+	t.Setenv("QODER_CONFIG_DIR", moved)
+	if out, err := runCLI(t, "sync", "--scope", "user"); err != nil {
+		t.Fatal(err, out)
+	}
+	if got := runApprove(t, "qoder", payload); got != approveAllowReply {
+		t.Fatalf("reply with no ask rule = %q, want the allow reply", got)
+	}
+	settings := filepath.Join(moved, "settings.json")
+	data, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, settings, strings.Replace(string(data), "{", `{"permissions":{"ask":["Bash(git push:*)"]},`, 1))
+	if got := runApprove(t, "qoder", payload); got != "" {
+		t.Errorf("reply with the variable = %q, want nothing", got)
+	}
+	t.Setenv("QODER_CONFIG_DIR", "")
+	if got := runApprove(t, "qoder", payload); got != "" {
+		t.Errorf("reply without the variable = %q, want nothing", got)
 	}
 }
 

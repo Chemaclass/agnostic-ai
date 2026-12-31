@@ -73,6 +73,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err != nil {
 		return err
 	}
+	omitUserOnlyMCPFields(servers, sess.Notes())
 	if len(servers) > 0 {
 		path := emit.OutputMCPFile(cfg, target, defaultMCPFile)
 		if err := sess.MergeJSONFileNested(path, map[string]any{"mcpServers": servers}, []string{"mcpServers"}, dryRun); err != nil {

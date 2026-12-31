@@ -14,6 +14,23 @@ import (
 const claudeProjectDir = "CLAUDE_PROJECT_DIR"
 const gitHookRoot = "$(git rev-parse --show-toplevel)"
 
+// gitHookRootOrFolder falls back to the folder the hook runs in when Git is
+// not installed or refuses the repository.
+const gitHookRootOrFolder = "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+// orHookFolder adds that fallback to a Git root. Droid mostly starts in the
+// project, so the path from the Git root to the project stays out of it.
+func orHookFolder(root string) string {
+	project, ok := strings.CutPrefix(root, gitHookRoot)
+	switch {
+	case !ok:
+		return root
+	case project == "":
+		return gitHookRootOrFolder
+	}
+	return `$(root=$(git rev-parse --show-toplevel 2>/dev/null) && printf %s "$root` + project + `" || pwd)`
+}
+
 type hookRootReference struct {
 	start, end int
 	quoted     bool
@@ -146,7 +163,8 @@ func RewriteHookProjectRoot(command, target, root string, args []string) string 
 // rewriteHookProjectRoot asks for the root only when the command needs
 // it: finding it reads the working folder and walks up to `.git`.
 func rewriteHookProjectRoot(command, target string, projectRoot func() string, args []string) string {
-	nativeRoot := HookPathsFor(target).ProjectRootVariable
+	paths := HookPathsFor(target)
+	nativeRoot := paths.ProjectRootVariable
 	if nativeRoot == claudeProjectDir || len(args) > 0 {
 		return command
 	}
@@ -154,9 +172,15 @@ func rewriteHookProjectRoot(command, target string, projectRoot func() string, a
 	if reason != "" || len(references) == 0 {
 		return command
 	}
-	root := "${" + nativeRoot + "}"
-	if nativeRoot == "" {
+	root := ""
+	if nativeRoot == "" || paths.GitProjectRoot {
 		root = projectRoot()
+	}
+	if paths.GitProjectRoot {
+		root = orHookFolder(root)
+	}
+	if root == "" && nativeRoot != "" {
+		root = "${" + nativeRoot + "}"
 	}
 	if root == "" {
 		return command
@@ -305,5 +329,10 @@ func RewriteUserHookRoot(command, target string, metadata ...map[string]any) str
 	if !hookPOSIXShell(meta) {
 		return command
 	}
-	return RewriteHookProjectRoot(command, target, gitHookRoot, StringSlice(meta["args"]))
+	root := gitHookRoot
+	if HookPathsFor(target).GitProjectRoot {
+		// A user-level hook also runs outside Git.
+		root = ""
+	}
+	return RewriteHookProjectRoot(command, target, root, StringSlice(meta["args"]))
 }

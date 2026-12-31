@@ -18,8 +18,10 @@ name: no-force-push
 description: Block git push --force.
 on: before-tool
 match: shell
-command: .agnostic-ai/scripts/no-force-push.sh
+command: '"$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/no-force-push.sh"'
 ```
+
+Start a script path with `$CLAUDE_PROJECT_DIR`. Sync writes each tool's way to find the [project root](#imported-project-root-paths). A bare path such as `.agnostic-ai/scripts/no-force-push.sh` works only when the tool starts at the project root. Outside a Git repository, a tool without its own project-root variable, such as Codex or Copilot, cannot find the `$CLAUDE_PROJECT_DIR` form; use a bare path there.
 
 - `on` takes `session-start`, `prompt-submit`, `before-tool`, `after-tool`, `after-edit`, `stop`, or `session-end`. `after-edit` runs after a file edit and takes no `match`.
 - `match` takes a tool kind: `shell`, `edit`, `read`, `web`, `any`, or `mcp:<server>`. It applies only to `before-tool` and `after-tool`. Leave it out, or write `any`, to match every tool.
@@ -101,7 +103,7 @@ name: no-force-push
 on: before-tool
 match: shell
 decision: stdout
-command: .agnostic-ai/scripts/no-force-push.sh
+command: '"$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/no-force-push.sh"'
 ```
 
 ```sh
@@ -118,6 +120,8 @@ Stdout carries only the decision, so print logs to stderr. At exit 0:
 | Anything else | Blocks, so a broken guard never lets a call through. |
 
 "Anything else" means stdout that is not one JSON object, an object with no top-level `decision` or more than one, or another `decision` value. A non-zero exit keeps its usual meaning. `decision: stdout` cannot go with `commandWindows` or `shell: powershell`.
+
+A `decision: stdout` hook runs only when the tool runs hooks from the project root, because sync writes the wrapper's path from there. Codex and Factory started in a subfolder do not find the wrapper, nor does Claude Code after a `cd`, and the call goes through.
 
 <details>
 <summary>Parsing limits and the wrapper</summary>
@@ -232,7 +236,7 @@ Written only where the tool's schema defines them:
 
 ## Imported project-root paths
 
-A shell-form command imported from Claude Code can use `$CLAUDE_PROJECT_DIR` or `${CLAUDE_PROJECT_DIR}` in a script path:
+A shell-form command, such as one imported from Claude Code, can use `$CLAUDE_PROJECT_DIR` or `${CLAUDE_PROJECT_DIR}` in a script path:
 
 ```yaml
 name: guard
@@ -246,14 +250,15 @@ command: 'sh "$CLAUDE_PROJECT_DIR/.claude/hooks/guard.sh"'
 Per tool:
 
 - Claude Code, Cursor, and Trae provide the variable, so sync keeps it.
-- Gemini, Qoder, and Factory get their own project-root variable.
+- Gemini and Qoder get their own project-root variable.
+- Factory gets the Git root in a project sync, because `FACTORY_PROJECT_DIR` names the folder Droid runs in. Outside Git, and with `sync --scope user`, it gets `${FACTORY_PROJECT_DIR}`.
 - Other tools get `$(git rev-parse --show-toplevel)` in a POSIX shell. Codex gets it in `commandWindows` too.
 
 Paths:
 
 - When the configuration lives in a subdirectory of a Git worktree, the written path includes that subdirectory, so a hook started from a deeper directory still finds the project.
 - Project script paths move to the tool's hook directory, such as `.claude/hooks/` to `.codex/hooks/`. Paths under `~`, `$HOME`, or an absolute directory stay as written, and custom script paths keep their directory.
-- `sync --scope user` uses the Git root at run time. It needs Git and a hook running inside the intended worktree, and cannot tell apart several configured projects in one worktree.
+- `sync --scope user` uses the Git root at run time, except for Factory. It needs Git and a hook running inside the intended worktree, and cannot tell apart several configured projects in one worktree.
 
 Limits:
 

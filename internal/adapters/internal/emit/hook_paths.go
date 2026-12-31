@@ -5,7 +5,10 @@ import "slices"
 type HookPaths struct {
 	ScriptsDir          string
 	ProjectRootVariable string
-	CommandForm         HookCommandForm `json:"commandForm,omitzero"`
+	// GitProjectRoot says the variable names the session folder, so a
+	// project hook takes the Git root and falls back to it outside Git.
+	GitProjectRoot bool            `json:"gitProjectRoot,omitempty"`
+	CommandForm    HookCommandForm `json:"commandForm,omitzero"`
 }
 
 type HookCommandForm struct {

@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Import reads rules from nested .claude/rules folders, and sync spells MCP permission keys as OpenCode and Kilo do (#5498, #5499).
-32768
+# Sync and the approval hooks follow recent changes in OpenCode, Vibe, Kimi Code, Antigravity, Qoder, Factory and Codex (#5528 to #5538).
+24576

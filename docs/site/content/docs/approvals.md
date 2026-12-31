@@ -269,8 +269,8 @@ For `yolo`, accept Claude Code's workspace trust prompt and trust Codex's hook i
 {% </details> %}
 
 {% <details summary="Qoder modes and ask rules"> %}
-- Sync writes `~/.qoder/settings.json`. The hook approves every call in every mode, including edits of dot files and dot folders that Qoder protects on its own, such as `.git` and shell startup files.
-- A `permissions.ask` rule in the user settings or a project's `.qoder/settings.json` or `.qoder/settings.local.json` turns the hook off, because a hook allow could skip that prompt. The hook cannot read rules passed with `qoder --settings` or managed by your organization. Put patterns the hook should honor in `always-ask`.
+- Sync writes `~/.qoder/settings.json`, or `settings.json` in `$QODER_CONFIG_DIR` when set. The hook approves every call in every mode, including edits of dot files and dot folders that Qoder protects on its own, such as `.git` and shell startup files.
+- A `permissions.ask` rule in the user settings or a project's `.qoder/settings.json` or `.qoder/settings.local.json` turns the hook off, because a hook allow could skip that prompt. The user settings are those in `~/.qoder`, in `$QODER_CONFIG_DIR`, and in each folder sync installed the hook in. A relative `QODER_CONFIG_DIR` turns the hook off too. The hook cannot read rules passed with `qoder --settings` or managed by your organization. Put patterns the hook should honor in `always-ask`.
 {% </details> %}
 
 {% <details summary="Qwen Code modes, ask rules, and environment"> %}

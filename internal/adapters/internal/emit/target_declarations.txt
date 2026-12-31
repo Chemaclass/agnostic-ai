@@ -353,7 +353,8 @@
       },
       "hookPaths": {
         "ScriptsDir": "",
-        "ProjectRootVariable": "FACTORY_PROJECT_DIR"
+        "ProjectRootVariable": "FACTORY_PROJECT_DIR",
+        "gitProjectRoot": true
       },
       "inlineRules": true,
       "defaultEntryPointPath": "AGENTS.md",

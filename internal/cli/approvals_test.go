@@ -814,6 +814,25 @@ func TestApprovalsStatus_QwenHook(t *testing.T) {
 	}
 }
 
+func TestApprovalsStatus_QoderMovedUserFolder(t *testing.T) {
+	const hook = `"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target qoder"}]}]}`
+	a := newApprovalsRun(t, "version: 1\ntargets: [qoder]\napprovals:\n  mode: yolo\n")
+	moved := t.TempDir()
+	writeFile(t, filepath.Join(moved, "settings.json"), "{"+hook+"}")
+	a.env["QODER_CONFIG_DIR"] = moved
+	if qoder := toolStatus(t, a.statusJSON(), "qoder"); qoder.Effective != config.ApprovalsYolo {
+		t.Errorf("qoder: %+v", qoder)
+	}
+	writeFile(t, filepath.Join(moved, "settings.json"), `{"permissions":{"ask":["Bash"]},`+hook+"}")
+	if qoder := toolStatus(t, a.statusJSON(), "qoder"); qoder.Effective == config.ApprovalsYolo || !strings.Contains(qoder.Reason, "permissions.ask") {
+		t.Errorf("qoder with an ask rule: %+v", qoder)
+	}
+	a.env["QODER_CONFIG_DIR"] = "moved"
+	if qoder := toolStatus(t, a.statusJSON(), "qoder"); qoder.Effective == config.ApprovalsYolo || !strings.Contains(qoder.Reason, "QODER_CONFIG_DIR") {
+		t.Errorf("qoder with a relative folder: %+v", qoder)
+	}
+}
+
 // newQwenApprovalsRun is a home with qwen in yolo whose Qwen Code system
 // settings files sit in fresh folders.
 func newQwenApprovalsRun(t *testing.T) *approvalsRun {
