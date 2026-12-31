@@ -16,6 +16,10 @@ x-qoder:
 x-factory:
   command: "sh -c 'cd \"${FACTORY_PROJECT_DIR:-.}\" || exit 1; d=$(pwd); until [ -x \"$d/node_modules/.bin/agnostic-ai\" ] || [ -f \"$d/agnostic-ai.yaml\" ] || [ -f \"$d/agnostic.config.yaml\" ] || [ \"$d\" = \"$(dirname \"$d\")\" ]; do d=$(dirname \"$d\"); done; bin=\"$d/node_modules/.bin/agnostic-ai\"; [ -x \"$bin\" ] || bin=agnostic-ai; command -v \"$bin\" >/dev/null || exit 0; AGNOSTIC_AI_NO_UPDATE_CHECK=1 \"$bin\" project --help >/dev/null 2>&1 || { echo \"agnostic-ai: this version has no project command; upgrade to 0.83.0 or newer\" >&2; exit 1; }; exec \"$bin\" project -- hook memory --target factory'"
 x-gemini:
-  command: "sh -c 'cd \"${GEMINI_PROJECT_DIR:-.}\" || exit 1; d=$(pwd); until [ -x \"$d/node_modules/.bin/agnostic-ai\" ] || [ -f \"$d/agnostic-ai.yaml\" ] || [ -f \"$d/agnostic.config.yaml\" ] || [ \"$d\" = \"$(dirname \"$d\")\" ]; do d=$(dirname \"$d\"); done; bin=\"$d/node_modules/.bin/agnostic-ai\"; [ -x \"$bin\" ] || bin=agnostic-ai; command -v \"$bin\" >/dev/null || exit 0; AGNOSTIC_AI_NO_UPDATE_CHECK=1 \"$bin\" project --help >/dev/null 2>&1 || { echo \"agnostic-ai: this version has no project command; upgrade to 0.83.0 or newer\" >&2; exit 1; }; exec \"$bin\" project -- hook memory --target gemini'"
+  # Windows PowerShell 5.1 drops double quotes inside `sh -c`, so the script goes on stdin.
+  command: |-
+    echo '
+    cd "${GEMINI_PROJECT_DIR:-.}" || exit 1; d=$(pwd); until [ -x "$d/node_modules/.bin/agnostic-ai" ] || [ -f "$d/agnostic-ai.yaml" ] || [ -f "$d/agnostic.config.yaml" ] || [ "$d" = "$(dirname "$d")" ]; do d=$(dirname "$d"); done; bin="$d/node_modules/.bin/agnostic-ai"; [ -x "$bin" ] || bin=agnostic-ai; command -v "$bin" >/dev/null || exit 0; AGNOSTIC_AI_NO_UPDATE_CHECK=1 "$bin" project --help >/dev/null 2>&1 || { echo "agnostic-ai: this version has no project command; upgrade to 0.83.0 or newer" >&2; exit 1; }; exec "$bin" project -- hook memory --target gemini
+    #' | sh -c "read -r hook_transport; exec sh -s"
 x-augment:
   command: .agnostic-ai/scripts/memory-augment-session-start.sh
