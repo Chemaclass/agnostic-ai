@@ -8,7 +8,7 @@ Trace a dependency alert to the workflow that uses the package. Check its select
 | JetBrains bootstrap | The committed Gradle 9 wrapper matches its official checksum. CI validates wrapper changes before execution. The distribution has its official SHA-256 pin. | Review the intentional committed binary alert against this evidence. |
 | Local npm smoke | Validate seven locally packed package names, versions and exact platform pins. Install parent and host tarballs with an empty offline cache and scripts disabled. Compare installed binary bytes with the local build. | Review the variable local-path warning after the real package smoke passes. |
 | Released npm install | Resolve the latest GitHub release, validate its exact version, wait for that version in npm, and pass it as a quoted shell argument. Compare the full reported CLI version with that release. | Preserve discovery of new releases between runs. Review the variable-version warning against the recorded version. |
-| Release npm toolchain | Both release jobs download npm 11.5.1 from its exact archive URL and verify the committed SHA-512 before installation. Install the verified local archive offline with scripts disabled. The publication token is available only to the Publish step. | Verify the real empty-cache installation and refresh the dependency scan before closing its alerts. |
+| Release npm toolchain | Both release jobs download npm 11.21.3 from its exact archive URL and verify the committed SHA-512 before installation. Install the verified local archive offline with scripts disabled. Publishing authenticates over OIDC trusted publishing; no npm token exists. | Verify the real empty-cache installation and refresh the dependency scan before closing its alerts. |
 | Vendor load checks | Resolve current vendor releases to exact versions before installing. Create the lock in a temporary npm project with a fixed package name and version and private: true. Save the selected packages and their registry checksums. | Preserve the scheduled discovery check; review its intentional moving inputs separately from release builds. |
 | Caveman experiment | Install the committed CLI 2.1.0 lock with `npm ci --ignore-scripts`, then retain the entrypoint digest and signed engine checks. | Review the fixed lock and experiment scope. Debian package installation still uses current repository packages. |
 
@@ -58,9 +58,9 @@ When picomatch ships a fixed release, update the two lockfiles, run `node script
 
 ## Update the release npm toolchain
 
-`scripts/npm-toolchain-pin.json` records the npm version, archive URL, and SHA-512 integrity value together. The current 11.5.1 values come from [official npm registry metadata](https://registry.npmjs.org/npm/11.5.1). Update all three values together after checking the new version's official metadata and verifying the downloaded archive. The release jobs do not fetch a replacement checksum at runtime.
+`scripts/npm-toolchain-pin.json` records the npm version, archive URL, and SHA-512 integrity value together. The current 11.21.3 values come from [official npm registry metadata](https://registry.npmjs.org/npm/11.21.3). Update all three values together after checking the new version's official metadata and verifying the downloaded archive. The release jobs do not fetch a replacement checksum at runtime.
 
-`scripts/npm-toolchain.sh` verifies the complete archive before passing it to the installer. It uses separate empty npm configuration files and an empty installation cache, preserves the global installation directory, and checks the installed npm version from that directory. The helper receives no publication token; only the later Publish step receives it.
+`scripts/npm-toolchain.sh` verifies the complete archive before passing it to the installer. It uses separate empty npm configuration files and an empty installation cache, preserves the global installation directory, and checks the installed npm version from that directory. The helper receives no publication credential; the Publish step authenticates over OIDC.
 
 ## Replay a vendor load check
 

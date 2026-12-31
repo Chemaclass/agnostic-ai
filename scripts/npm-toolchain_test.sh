@@ -133,19 +133,23 @@ function test_unparseable_integrity_is_rejected_before_installer() {
   assert_file_not_exists "$TOOLCHAIN_TEST_DIR/installer.json"
 }
 
-function test_release_job_verifies_npm_before_publishing_with_the_scoped_token() {
-  node - "$SCRIPT_DIR/../.github/workflows/release.yml" <<'JS'
+function test_release_job_verifies_npm_before_publishing_with_trusted_publishing() {
+  node - "$SCRIPT_DIR/../.github/workflows/release.yml" "$SCRIPT_DIR/npm-toolchain-pin.json" <<'JS'
 const assert = require('node:assert/strict'), fs = require('node:fs')
 const workflow = fs.readFileSync(process.argv[2], 'utf8')
 assert.equal((workflow.match(/scripts\/npm-toolchain\.sh/g) || []).length, 1, 'npm publishing and verification share one verified toolchain')
 assert.ok(!/npm install -g .*npm@/.test(workflow), 'no unverified registry install')
-const lines = workflow.split('\n')
-const tokenLines = lines.map((line,index) => ({line,index})).filter(({line}) => /^\s*NODE_AUTH_TOKEN:/.test(line))
-assert.equal(tokenLines.length, 1)
-assert.equal(tokenLines[0].line.match(/^\s*/)[0].length, 10, 'token only in step env, not job env')
-const before = lines.slice(0,tokenLines[0].index).join('\n')
-assert.equal([...before.matchAll(/^      - name: (.+)$/gm)].pop()[1], 'Publish')
-assert.ok(before.includes('run: bash scripts/npm-toolchain.sh'), 'acquire and verify npm before publishing')
+assert.ok(!/^\s*NODE_AUTH_TOKEN:/m.test(workflow), 'no token auth: trusted publishing is OIDC only')
+assert.ok(!workflow.includes('secrets.NPM_TOKEN'), 'no NPM_TOKEN secret')
+assert.ok(!/^\s*registry-url:/m.test(workflow), 'no setup-node placeholder credential blocking OIDC')
+const npmJob = workflow.slice(workflow.indexOf('\n  npm:\n'))
+assert.ok(/^      id-token: write$/m.test(npmJob), 'npm job can mint the OIDC identity')
+const toolchain = npmJob.indexOf('run: bash scripts/npm-toolchain.sh')
+const publish = npmJob.indexOf('run: scripts/npm-publish.sh')
+assert.ok(toolchain !== -1 && publish !== -1 && toolchain < publish, 'acquire and verify npm before publishing')
+const pin = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'))
+const [major, minor] = pin.version.split('.').map(Number)
+assert.ok(major > 11 || (major === 11 && minor >= 21), 'dist-tag over OIDC requires npm >= 11.21.0')
 JS
   assert_successful_code "$?"
 }
