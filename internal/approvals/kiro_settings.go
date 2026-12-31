@@ -86,7 +86,8 @@ func (w *kiroAgentWalk) add(dir, resolved string) error {
 	for _, entry := range entries {
 		path, below := filepath.Join(dir, entry.Name()), filepath.Join(resolved, entry.Name())
 		folder := entry.IsDir()
-		if entry.Type()&fs.ModeSymlink != 0 {
+		// Go reports a Windows junction as irregular, not as a link.
+		if entry.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
 			info, err := os.Stat(path)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return fmt.Errorf("%s: %w", path, err)
@@ -101,7 +102,7 @@ func (w *kiroAgentWalk) add(dir, resolved string) error {
 			if err := w.add(path, below); err != nil {
 				return err
 			}
-		} else if slices.Contains([]string{".json", ".yaml", ".yml", ".md"}, filepath.Ext(path)) {
+		} else if slices.Contains([]string{".json", ".yaml", ".yml", ".md"}, strings.ToLower(filepath.Ext(path))) {
 			w.files = append(w.files, path)
 		}
 	}
@@ -156,12 +157,13 @@ func frontMatter(data []byte) []byte {
 
 // kiroDocuments decodes every document in a rules file or agent profile.
 func kiroDocuments(path string, data []byte) ([]any, error) {
-	if strings.HasSuffix(path, ".json") {
+	ext := strings.ToLower(filepath.Ext(path))
+	if ext == ".json" {
 		var doc any
 		err := json.Unmarshal(data, &doc)
 		return []any{doc}, err
 	}
-	if strings.HasSuffix(path, ".md") {
+	if ext == ".md" {
 		data = frontMatter(data)
 	}
 	var docs []any

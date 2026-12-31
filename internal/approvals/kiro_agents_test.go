@@ -40,6 +40,10 @@ func TestKiroAskRuleFiles_AgentSubfolders(t *testing.T) {
 			t.Helper()
 			writeFile(t, filepath.Join(home, "agents", "a", "b", "planner.md"), kiroAskProfile)
 		},
+		"extension in capitals": func(t *testing.T, home, _, _ string) {
+			t.Helper()
+			writeFile(t, filepath.Join(home, "agents", "team", "planner.MD"), kiroAskProfile)
+		},
 		"linked folder": func(t *testing.T, home, _, outside string) {
 			t.Helper()
 			writeFile(t, filepath.Join(outside, "deep", "planner.md"), kiroAskProfile)
