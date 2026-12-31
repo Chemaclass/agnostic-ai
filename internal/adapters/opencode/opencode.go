@@ -260,6 +260,10 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err != nil {
 		return err
 	}
+	unread := slices.DeleteFunc(ProjectConfigFiles(), func(file string) bool {
+		return file == filepath.ToSlash(filepath.Clean(path))
+	})
+	project.executeBlockers = executeBlockers(unread)
 	for _, server := range b.MCPs {
 		project.servers = append(project.servers, server.Name)
 	}

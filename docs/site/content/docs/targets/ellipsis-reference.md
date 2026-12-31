@@ -40,7 +40,7 @@ The prompt comes only from review specs. A `prompt` inside `x-ellipsis.reviewer`
 |--------|------------------------------------|--------|
 | `claude_code` | `effort` (`low` to `max`), `max_turns`, `fallback_model`, `settings` (the keys of a Claude Code `settings.json`, or a `path` and optional `repository`) | [Claude Code](https://www.ellipsis.dev/docs/claude) |
 | `codex` | `effort` (`none`, `low` to `max`), `settings` (the keys of a Codex `config.toml`, or a `path` and optional `repository`) | [Codex](https://www.ellipsis.dev/docs/codex) |
-| `antigravity` | `effort` (`low` to `max`), on Gemini models | [Antigravity](https://www.ellipsis.dev/docs/antigravity) |
+| `antigravity` | `effort` (`low` to `xhigh`, and Gemini 4 Carbon stops at `high`), `settings` (the keys of an Antigravity `settings.json`, or a `path` and optional `repository`) | [Antigravity](https://www.ellipsis.dev/docs/antigravity) |
 
 The earlier file shape put `prompt` and `model` inside a `claude_code`, `codex`, or `gemini` block, which the Ellipsis schema no longer lists. Sync does not convert it, because the keys moved differently per engine. A spec in that shape writes no file, keeps the file already deployed, and prints a note that names the new shape. To migrate, replace the block with `harness: {type: <claude_code|codex|antigravity>, model: ...}` (`gemini` becomes `antigravity`), keep `effort` and the other keys that block held under `harness`, and move a `combine` or `recheck` prompt to a `prompt` key beside `harness`. The reviewer's prompt stays in the review specs. [Import](#import) of a file in the earlier shape stops with the same instruction.
 
@@ -91,7 +91,7 @@ Sync writes `install` and `setup` after `cd /sandbox/<repository>`, so they run 
 
 `hooks.build_base.inputs` lists the files whose change reruns `build_base`. Each is an exact file starting with the repository name, such as `api-repo/package-lock.json`. Globs, `..`, and files outside the repository stop the file. With `inputs` set, Ellipsis places only those files in the checkout while `build_base` runs, so list every file the install reads.
 
-`setup-windows`, `cleanup`, `dev-commands`, and `terminals` have no Ellipsis stage or key. Sync reports each as having no effect. To run a service, start it in the background from `setup` and wait until it is ready.
+`setup-windows`, `cleanup`, `dev-commands`, and `terminals` have no Ellipsis stage or key. Sync reports each as having no effect. To run a service, start it in the background from `x-ellipsis.environment.hooks.before_start` and wait until it is ready. `before_start` runs on every start and resume, and a resumed session has no program left running. Sync writes the script without a `cd` into the repository, so add `cd /sandbox/<repository>` when the command needs it.
 
 ### Repository, variables, and compute
 
@@ -129,12 +129,13 @@ A variable under a credential name, such as `NPM_TOKEN`, or with a value that lo
 
 ### MCP servers
 
-Ellipsis reads MCP servers from the environment file, so sync writes the servers there and writes no `.mcp.json` for this target. A session also loads some files from its first repository, whichever target wrote them.
+Ellipsis reads MCP servers from the environment file, so sync writes the servers there and writes no `.mcp.json` for this target. A session also loads some repository files, whichever target wrote them. They come from its first repository unless a row says otherwise.
 
 | Harness | Repository files it loads | Source |
 |---------|---------------------------|--------|
 | `claude_code` | `CLAUDE.md`, `.claude/settings.json` with its hooks, `.mcp.json`. Also the `CLAUDE.md` of each other repository | [Claude Code](https://www.ellipsis.dev/docs/claude.md) |
 | `codex` | `AGENTS.md`, `.codex/config.toml` with its MCP servers, `.codex/hooks.json`. The file's `model`, `model_provider`, `sandbox_mode` and `approval_policy` do not apply | [Codex](https://www.ellipsis.dev/docs/codex.md) |
+| `antigravity` | From every repository: `AGENTS.md`, `GEMINI.md`, and the rules, skills, agents, hooks, and MCP servers in `.agents/`. The hooks run | [Antigravity](https://www.ellipsis.dev/docs/antigravity.md) |
 
 These pages describe sessions in general. We have not seen a code review session load the files. For Claude Code, a server in the session's own `mcp` list replaces a repository server of the same name. Ellipsis states no order for Codex, or for a server in the environment file.
 

@@ -1,11 +1,14 @@
 package factory
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -319,4 +322,108 @@ func TestEmit_Hooks_NotesWhereFactoryIgnoresTheFailureSettings(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Droid runs a hook in its current folder, and FACTORY_PROJECT_DIR names
+// that folder, so a project script is found from the Git root.
+func TestEmit_Hooks_ProjectScriptRunsFromASubfolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("runs the command with /bin/sh")
+	}
+	for _, nested := range []string{"", "my pkg"} {
+		t.Run("project at "+cmp.Or(nested, "the root"), func(t *testing.T) {
+			repo := testutil.TempCwd(t)
+			if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+				t.Fatalf("git init: %v\n%s", err, out)
+			}
+			project := filepath.Join(repo, nested)
+			sub := filepath.Join(project, "sub")
+			if err := os.MkdirAll(sub, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(project)
+			writeScript(t, filepath.Join(".agnostic-ai", "scripts", "guard.sh"), "#!/bin/sh\nexit 2\n")
+
+			command := emittedCommand(t, `"$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/guard.sh"`)
+
+			run := exec.Command("/bin/sh", "-c", command)
+			run.Dir = sub
+			run.Env = append(os.Environ(), "FACTORY_PROJECT_DIR="+sub)
+			out, err := run.CombinedOutput()
+			if run.ProcessState.ExitCode() != 2 {
+				t.Errorf("%s: %v\n%s\nwant the script's exit 2", command, err, out)
+			}
+		})
+	}
+}
+
+// Git gives no root when it is not installed or refuses the folder, as in a
+// container where another user owns it.
+func TestEmit_Hooks_ProjectScriptRunsWhenGitGivesNoRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("runs the command with /bin/sh")
+	}
+	for _, nested := range []string{"", "my pkg"} {
+		repo := testutil.TempCwd(t)
+		if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v\n%s", err, out)
+		}
+		project := filepath.Join(repo, nested)
+		if err := os.MkdirAll(project, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(project)
+		writeScript(t, filepath.Join(".agnostic-ai", "scripts", "guard.sh"), "#!/bin/sh\nexit 2\n")
+
+		command := emittedCommand(t, `"$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/guard.sh"`)
+
+		for name, env := range map[string]string{
+			"git not installed": "PATH=" + t.TempDir(),
+			"git refuses":       "GIT_DIR=" + filepath.Join(repo, "missing"),
+		} {
+			run := exec.Command("/bin/sh", "-c", command)
+			run.Dir = project
+			run.Env = append(os.Environ(), "FACTORY_PROJECT_DIR="+project, env)
+			out, err := run.CombinedOutput()
+			if run.ProcessState.ExitCode() != 2 {
+				t.Errorf("project at %q, %s: %s: %v\n%s\nwant the script's exit 2", nested, name, command, err, out)
+			}
+		}
+	}
+}
+
+// Outside a Git repository the launch folder is the only root Droid names.
+func TestEmit_Hooks_ProjectRootOutsideGit(t *testing.T) {
+	testutil.TempCwd(t)
+
+	command := emittedCommand(t, `"$CLAUDE_PROJECT_DIR/scripts/guard.sh"`)
+
+	if want := `"${FACTORY_PROJECT_DIR}/scripts/guard.sh"`; command != want {
+		t.Errorf("command = %s, want %s", command, want)
+	}
+}
+
+func writeScript(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func emittedCommand(t *testing.T, command string) string {
+	t.Helper()
+	entries := []spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": command}}}
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string][]struct {
+		Hooks []struct{ Command string } `json:"hooks"`
+	}
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, ".factory/hooks.json")), &doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc["PreToolUse"][0].Hooks[0].Command
 }

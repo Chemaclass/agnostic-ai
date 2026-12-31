@@ -53,8 +53,8 @@
 // same manifest, with or without a hook spec. Until this fix the
 // manifest existed only as a side effect of emitting hooks, and a
 // skills-only bundle was undiscoverable (target-audit 2026-09-18,
-// #862). Goose namespaces a plugin's skills: "The `review` skill in
-// `my-plugin` is loaded as `my-plugin:review`". One plugin carrying
+// #862). A skill in a project plugin keeps its own name; only
+// `goose plugin install` adds the plugin name. One plugin carrying
 // multiple components gets one manifest. To add stdio MCP servers,
 // set outputs.goose.mcp-file to `.agents/plugins/<name>/.mcp.json`.
 //

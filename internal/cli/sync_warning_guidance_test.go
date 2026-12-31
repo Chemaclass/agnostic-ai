@@ -36,7 +36,7 @@ func TestImportUser_VibeMCPComparisonSkipsRendererNotes(t *testing.T) {
 	portable := filepath.Join(source, "mcps", "docs.yaml")
 	native := filepath.Join(home, ".vibe", "config.toml")
 	const server = "name: docs\ncommand: node\ndescription: Docs server.\n"
-	const config = "[[mcp_servers]]\nname='docs'\ntransport='stdio'\ncommand='node'\n"
+	const config = "[[mcp_servers]]\nname='docs'\ntransport='stdio'\ncommand='node'\nprompt='Docs server.'\n"
 	writeFile(t, portable, server)
 	writeFile(t, native, config)
 

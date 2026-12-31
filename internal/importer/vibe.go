@@ -249,6 +249,10 @@ func VibeMCPDocs(records []map[string]any) (map[string]any, error) {
 			return nil, fmt.Errorf("vibe MCP %s: unsupported transport %v", name, rest["transport"])
 		}
 		delete(rest, "transport")
+		if text, _ := rest["prompt"].(string); text != "" {
+			meta["description"] = text
+			delete(rest, "prompt")
+		}
 		for _, key := range []string{"args", "env", "cwd", "url", "disabled"} {
 			if v, ok := rest[key]; ok {
 				meta[key] = v

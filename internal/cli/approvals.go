@@ -328,7 +328,11 @@ func approvalHookProblem(tool string, env runEnv) string {
 		path, _ = approvalsCodexHooksPath(env)
 	case "qoder":
 		if home, err := userHomeDir(getenv); err == nil {
-			path = filepath.Join(home, ".qoder", "settings.json")
+			if dir, ok := qoderUserDir(home, getenv); ok {
+				path = filepath.Join(dir, "settings.json")
+			} else {
+				return "QODER_CONFIG_DIR is not an absolute path, so the hook cannot find the Qoder settings"
+			}
 		}
 	case "qwen":
 		if home, err := userHomeDir(getenv); err == nil {
@@ -551,9 +555,9 @@ func qoderAskProblem(cwd string, getenv func(string) string) string {
 	if err != nil {
 		return "cannot find the home folder: " + err.Error()
 	}
-	files, ok := qoderSettingsFiles(home, cwd, getenv)
-	if !ok {
-		return "cannot read the Qoder settings from a relative QODER_PROJECT_DIR"
+	files, err := qoderSettingsFiles(home, cwd, getenv)
+	if err != nil {
+		return "cannot read the Qoder settings: " + err.Error()
 	}
 	settings, err := approvals.ReadJSONSettings(files)
 	switch {

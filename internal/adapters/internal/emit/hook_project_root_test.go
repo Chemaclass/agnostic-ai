@@ -44,6 +44,7 @@ func TestRewriteHookPath_RootRunsFromNestedProject(t *testing.T) {
 }
 
 func TestRewriteHookPath_RootUsesNativeVariables(t *testing.T) {
+	t.Chdir(t.TempDir())
 	for _, tc := range []struct{ target, want string }{
 		{"claude", "CLAUDE_PROJECT_DIR"}, {"cursor", "CLAUDE_PROJECT_DIR"}, {"trae", "CLAUDE_PROJECT_DIR"},
 		{"gemini", "GEMINI_PROJECT_DIR"}, {"qoder", "QODER_PROJECT_DIR"}, {"factory", "FACTORY_PROJECT_DIR"},

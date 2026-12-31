@@ -120,7 +120,7 @@ func (Adapter) RewriteMCPReferences(mcps []spec.Entry, notes *emit.Notes) []spec
 func nativeMCPFields(e spec.Entry) (map[string]any, string) {
 	m := resolveMCPMeta(e.Meta)
 	d := map[string]any{}
-	for _, key := range []string{"command", "args", "env", "cwd", "executor", "environment_id", "runtime_id", "url", "headers", "auth", "bearerTokenEnvVar", "enabled", "deferred", "startupTimeoutMs", "toolTimeoutMs", "enabledTools", "disabledTools"} {
+	for _, key := range []string{"command", "args", "env", "cwd", "executor", "environment_id", "runtime_id", "url", "headers", "auth", "bearerTokenEnvVar", "enabled", "deferred", "startupTimeoutMs", "toolTimeoutMs", "enabledTools", "disabledTools", trustReadOnlyHint} {
 		if v, ok := m[key]; ok {
 			d[key] = v
 		}
@@ -142,6 +142,21 @@ func IsPartialMCPOverride(e spec.Entry) bool {
 	d, transport := nativeMCPFields(e)
 	partial, err := partialMCPOverride(e.Name, d, transport)
 	return err == nil && partial
+}
+
+const trustReadOnlyHint = "trustReadOnlyHint"
+
+// omitUserOnlyMCPFields drops what Kimi reads only from a user or
+// organization-managed server entry.
+func omitUserOnlyMCPFields(servers map[string]any, notes *emit.Notes) {
+	count := 0
+	for _, server := range servers {
+		if d, _ := server.(map[string]any); d[trustReadOnlyHint] != nil {
+			delete(d, trustReadOnlyHint)
+			count++
+		}
+	}
+	notes.FieldNoOp(target, spec.KindMCP, trustReadOnlyHint, count, "Kimi Code reads it only from a user or organization-managed server entry")
 }
 
 func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, _ *emit.Notes) (map[string]any, error) {

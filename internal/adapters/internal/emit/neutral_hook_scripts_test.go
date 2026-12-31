@@ -17,6 +17,7 @@ func TestRewriteNeutralHookPath_PreservesShellAndIgnoresOtherDirectories(t *test
 		{"sh .agnostic-ai/scripts/guard.sh --strict", "sh .codex/hooks/guard.sh --strict"},
 		{"sh '.agnostic-ai/scripts/guard.sh'", "sh '.codex/hooks/guard.sh'"},
 		{`node "$(git rev-parse --show-toplevel)/.agnostic-ai/scripts/guard.mjs"`, `node "$(git rev-parse --show-toplevel)/.codex/hooks/guard.mjs"`},
+		{`"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.agnostic-ai/scripts/guard.sh"`, `"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.codex/hooks/guard.sh"`},
 		{".agnostic-ai/scripts/pre.sh && .agnostic-ai/scripts/post.sh", ".codex/hooks/pre.sh && .codex/hooks/post.sh"},
 		{".agnostic-ai/scripts/nested/.agnostic-ai/scripts/guard.sh", ".codex/hooks/nested/.agnostic-ai/scripts/guard.sh"},
 		{"other.agnostic-ai/scripts/guard.sh", "other.agnostic-ai/scripts/guard.sh"},
@@ -33,6 +34,7 @@ func TestRewriteNeutralHookPath_PreservesShellAndIgnoresOtherDirectories(t *test
 }
 
 func TestRewriteNeutralHookPath_TranslatesRootedSharedScripts(t *testing.T) {
+	t.Chdir(t.TempDir())
 	for _, tc := range []struct{ target, variable string }{
 		{"gemini", "GEMINI_PROJECT_DIR"},
 		{"qoder", "QODER_PROJECT_DIR"},
@@ -186,6 +188,7 @@ func TestRewriteUserHookPath_UsesCopiedUserScriptForRootedNeutralReference(t *te
 	cases := []struct{ command, want string }{
 		{`sh "$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/guard.sh"`, `sh "/tmp/user home/.codex/hooks/guard.sh"`},
 		{`sh "$(git rev-parse --show-toplevel)/.agnostic-ai/scripts/guard.sh"`, `sh "/tmp/user home/.codex/hooks/guard.sh"`},
+		{`sh "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.agnostic-ai/scripts/guard.sh"`, `sh "/tmp/user home/.codex/hooks/guard.sh"`},
 		{`sh "${GEMINI_PROJECT_DIR}/.agnostic-ai/scripts/guard.sh"`, `sh "/tmp/user home/.codex/hooks/guard.sh"`},
 		{`sh "$QODER_PROJECT_DIR/.agnostic-ai/scripts/guard.sh"`, `sh "/tmp/user home/.codex/hooks/guard.sh"`},
 		{`sh "${FACTORY_PROJECT_DIR}/.agnostic-ai/scripts/guard.sh"`, `sh "/tmp/user home/.codex/hooks/guard.sh"`},

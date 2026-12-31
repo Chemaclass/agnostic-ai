@@ -21,7 +21,9 @@
 // environment variables, and machine size a session starts with", and
 // its MCP servers (ellipsis.dev/docs/environments). A session also loads
 // the MCP servers its first repository lists (ellipsis.dev/docs/claude,
-// ellipsis.dev/docs/codex). One `x-ellipsis.environment` block
+// ellipsis.dev/docs/codex), and an Antigravity session those in every
+// repository's .agents folder (ellipsis.dev/docs/antigravity). One
+// `x-ellipsis.environment` block
 // selects the one environment and its one repository. Environment specs
 // fill its setup scripts, MCP specs its servers, and the review file
 // names it. Without the block no environment file is written.

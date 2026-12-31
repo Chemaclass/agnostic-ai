@@ -43,6 +43,7 @@ func prepareConfig(b spec.Bundle, cfg *config.Config, notes *emit.Notes) (map[st
 		}
 		notes.MergeSettingsCustomKeys(doc, []spec.Entry{s}, target)
 	}
+	noteUserConfigOnlyKeys(notes, spec.KindSettings, doc, 1)
 	servers, err := (Adapter{}).UserMCPArrayRecords(b.MCPs, notes)
 	if err != nil {
 		return nil, nil, err
@@ -104,8 +105,14 @@ func (Adapter) UserMCPArrayRecords(mcps []spec.Entry, notes *emit.Notes) ([]map[
 				d[k] = v
 			}
 		}
-		if _, ok := m["description"]; ok {
-			notes.FieldNoOp(target, spec.KindMCP, "description", 1, "Vibe has no server description field")
+		switch text := m["description"].(type) {
+		case nil:
+		case string:
+			if text != "" {
+				d["prompt"] = text
+			}
+		default:
+			notes.FieldNoOp(target, spec.KindMCP, "description", 1, "Vibe takes it only as text")
 		}
 		maps.Copy(d, native(e.Meta))
 		d["name"] = e.Name

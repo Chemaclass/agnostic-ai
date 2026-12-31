@@ -113,7 +113,7 @@ func validateMCPFields(meta map[string]any) error {
 	if err := ValidateMCPExecutor(meta); err != nil {
 		return err
 	}
-	for _, key := range []string{"enabled", "deferred"} {
+	for _, key := range []string{"enabled", "deferred", trustReadOnlyHint} {
 		if value, ok := meta[key]; ok {
 			if _, valid := value.(bool); !valid {
 				return fmt.Errorf("%s must be a boolean", key)
