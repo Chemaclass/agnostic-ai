@@ -13,7 +13,7 @@ import (
 )
 
 type projectPermission struct {
-	legacy, native json.RawMessage
+	tools, legacy, native json.RawMessage
 }
 
 // readProjectPermission reads the permissions opencode.json holds after
@@ -55,6 +55,27 @@ func readProjectPermission(sess *emit.Session, path string, dryRun bool) (*agent
 		}
 	}
 	return project, nil
+}
+
+// appendTools adds the old `tools` map, whose switches OpenCode applies
+// before `permission`. It ignores a switch that is not a boolean.
+func (p *agentProject) appendTools(raw json.RawMessage) {
+	tools := emit.NewOrderedJSON()
+	if raw == nil || json.Unmarshal(raw, tools) != nil {
+		return
+	}
+	for _, key := range tools.Keys() {
+		value, _ := tools.Get(key)
+		var enabled *bool
+		if json.Unmarshal(value, &enabled) != nil || enabled == nil {
+			continue
+		}
+		action := "deny"
+		if *enabled {
+			action = "allow"
+		}
+		p.rules = append(p.rules, permissionRule{key, catchAllPattern, action})
+	}
 }
 
 func (p *agentProject) appendLegacy(permission json.RawMessage) error {
@@ -184,9 +205,10 @@ func permissionOf(content, path string) (projectPermission, error) {
 	if err := json.Unmarshal(stripped, doc); err != nil {
 		return projectPermission{}, fmt.Errorf("parse %s: %w", path, err)
 	}
+	tools, _ := doc.Get("tools")
 	legacy, _ := doc.Get(permissionKey)
 	native, _ := doc.Get("permissions")
-	return projectPermission{legacy: legacy, native: native}, nil
+	return projectPermission{tools: tools, legacy: legacy, native: native}, nil
 }
 
 // overlayPermission sets each planned tool key over the disk copy,

@@ -66,8 +66,8 @@ func executeBlockers(files []string) []string {
 }
 
 // executeRule says how the config at path rules on `execute`: by a rule
-// that names it, or by one for every tool that asks or denies. A plain
-// allow for every tool turns nothing off.
+// that names it, or by one for all tools that asks or denies and that no
+// later allow for all tools undoes.
 func executeRule(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if emit.IsAbsent(err) {
@@ -81,6 +81,7 @@ func executeRule(path string) (string, error) {
 		return "", err
 	}
 	config := &agentProject{path: path}
+	config.appendTools(permission.tools)
 	if err := config.appendLegacy(permission.legacy); err != nil {
 		return "", err
 	}
@@ -96,7 +97,9 @@ func executeRule(path string) (string, error) {
 		case strings.Trim(rule.key, catchAllPattern) != "":
 			return "has an execute rule", nil
 		case rule.action != "allow":
-			reason = "asks about or denies every tool"
+			reason = "has an ask or deny rule for all tools"
+		case rule.pattern == catchAllPattern:
+			reason = ""
 		}
 	}
 	return reason, nil

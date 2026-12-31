@@ -18,7 +18,7 @@ const gitHookRoot = "$(git rev-parse --show-toplevel)"
 // not installed or refuses the repository.
 const gitHookRootOrFolder = "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 
-// orHookFolder adds that fallback to a Git root. The folder already is the
+// orHookFolder adds that fallback to a Git root. Droid mostly starts in the
 // project, so the path from the Git root to the project stays out of it.
 func orHookFolder(root string) string {
 	project, ok := strings.CutPrefix(root, gitHookRoot)
