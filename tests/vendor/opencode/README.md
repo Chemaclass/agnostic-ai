@@ -10,7 +10,7 @@ The V1 plugin uses Zod 4.6.6. The V2 fixture uses the published util files for m
 
 The files under `util-fixture/dist/` are copied byte for byte from the [OpenCode util 2.0.26 archive](https://registry.npmjs.org/@opencode/util/-/util-2.0.26.tgz). Its integrity is `sha512-RebqfdFEEby7IFA7agajYvCpeW4VoaPkKu/ZMhBXsEYRnpz2NMyoI7zapFvvDJdYl4B0/kPnmt5vUVuqRWm0lQ==`. When updating the V2 plugin, match the util version it declares, verify the registry archive before copying the files, and check the imports for new dependencies. Use the full registry package again once its dependency tree passes the audit.
 
-The suite exercises the public util matching APIs and rimraf's resolved CommonJS glob API with glob 14.0.9 and minimatch 11.0.31. See [build dependency checks](../../../docs/internal/build-dependencies.md#check-npm-dependencies).
+The suite exercises the public util matching APIs and rimraf's resolved CommonJS glob API with glob 15.0.20 and minimatch 11.0.31. See [build dependency checks](../../../docs/internal/build-dependencies.md#check-npm-dependencies).
 
 On macOS and Linux, the suite proves real command execution, blocking, process-tree cleanup, and unload. On Windows, the released loader registers V2 callbacks, setup warns, matching callbacks refuse before session lookup or command execution, and unmatched events do not block. The actual V1 control runs on every OS. No Windows V2 launcher or startup measurement is included.
 
