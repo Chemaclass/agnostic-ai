@@ -68,8 +68,8 @@ Field mappings, user configuration, and config keys: [native reference](@/docs/t
 - Commands and ignore files sync at project scope only.
 
 {% <details summary="More limits"> %}
-- From Qwen Code 0.26.7, interactive sessions skip hooks from `.qwen/settings.json`, agent and skill hooks, and skill permission grants until you set `security.folderTrust.enabled` to `true` and trust the folder. Folder trust is off by default.
-- From 0.26.8, runs with `-p`, piped input, or ACP and SDK clients follow the same rule for `.qwen/settings.json` hooks. With folder trust off, those hooks also run once you approve that exact hooks block.
+- Hooks from `.qwen/settings.json` run once you approve that exact hooks block or trust the folder. This holds in every mode, including `-p`, piped input, and ACP and SDK clients.
+- Agent and skill hooks and skill permission grants always need a trusted folder. Folder trust is off by default: set `security.folderTrust.enabled` to `true`, then trust the folder.
 - User-level hook specs emit command handlers. Reviews and environment specs have no native output.
 - Portable agent effort has no equivalent.
 - Portable `permissionMode: plan` writes `approvalMode: plan`. Set `x-qwen.approvalMode` for another native mode or to override the portable value.

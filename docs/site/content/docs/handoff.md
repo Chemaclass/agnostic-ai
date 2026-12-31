@@ -201,11 +201,9 @@ Factory shows hook rows in the session transcript by default (`hooks.showHookOut
 
 If you set it to `false`, change only `hooks.showHookOutput` to `true` in your existing `.factory/settings.json`, keeping the other `hooks` entries.
 
-Factory hooks only work per project, not through `sync --scope user`.
-
 ### User-level hooks {#global-hooks}
 
-- Claude Code, Codex, Gemini CLI, and Qoder CLI can get the hooks through `agnostic-ai sync --scope user`. They still find the current project at run time.
+- Claude Code, Codex, Gemini CLI, Qoder CLI, and Factory can get the hooks through `agnostic-ai sync --scope user`. They still find the current project at run time.
 - A project sync adds `.agnostic-ai/local/` to the ignore file. With only user-level hooks or skills, add that line to the project's `.gitignore` yourself.
 
 </details>
