@@ -1,7 +1,6 @@
 package opencode
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -55,55 +54,52 @@ func grantsFetch(permission, native any) (bool, error) {
 func executeBlockers(files []string) []string {
 	var blockers []string
 	for _, path := range files {
-		named, err := namesExecute(path)
-		switch {
-		case err != nil:
-			blockers = append(blockers, filepath.ToSlash(path)+" cannot be read")
-		case named:
-			blockers = append(blockers, filepath.ToSlash(path)+" has an execute rule")
+		reason, err := executeRule(path)
+		if err != nil {
+			reason = "cannot be read"
+		}
+		if reason != "" {
+			blockers = append(blockers, filepath.ToSlash(path)+" "+reason)
 		}
 	}
 	return blockers
 }
 
-// namesExecute reports a rule in the config at path that names `execute`,
-// by itself or by a wildcard other than the bare catch-all.
-func namesExecute(path string) (bool, error) {
+// executeRule says how the config at path rules on `execute`: by a rule
+// that names it, or by one for every tool that asks or denies. A plain
+// allow for every tool turns nothing off.
+func executeRule(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if emit.IsAbsent(err) {
-		return false, nil
+		return "", nil
 	}
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	permission, err := permissionOf(string(data), path)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	var keys []string
-	var action string
-	if permission.legacy != nil && json.Unmarshal(permission.legacy, &action) != nil {
-		legacy := emit.NewOrderedJSON()
-		if err := json.Unmarshal(permission.legacy, legacy); err != nil {
-			return false, fmt.Errorf("parse %s permission: %w", path, err)
-		}
-		keys = legacy.Keys()
+	config := &agentProject{path: path}
+	if err := config.appendLegacy(permission.legacy); err != nil {
+		return "", err
 	}
 	if permission.native != nil {
-		native := &agentProject{path: path}
-		if err := native.appendNative(permission.native); err != nil {
-			return false, err
-		}
-		for _, rule := range native.rules {
-			keys = append(keys, rule.key)
+		if err := config.appendNative(permission.native); err != nil {
+			return "", err
 		}
 	}
-	for _, key := range keys {
-		if strings.Trim(key, catchAllPattern) != "" && wildcardContains(key, codeModeKey, true) {
-			return true, nil
+	reason := ""
+	for _, rule := range config.rules {
+		switch {
+		case !wildcardContains(rule.key, codeModeKey, true):
+		case strings.Trim(rule.key, catchAllPattern) != "":
+			return "has an execute rule", nil
+		case rule.action != "allow":
+			reason = "asks about or denies every tool"
 		}
 	}
-	return false, nil
+	return reason, nil
 }
 
 func noteExecuteWithheld(notes *emit.Notes, count int, blockers []string) {
