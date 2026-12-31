@@ -264,7 +264,7 @@ For `yolo`, accept Claude Code's workspace trust prompt and trust Codex's hook i
 
 {% <details summary="Kiro hook support, policies, and workspace trust"> %}
 - Sync writes `~/.kiro/hooks/approve-permission-request.json`. The hook approves every call. It reads shell calls (`execute_bash`) and file reads (`read_file`) to match your rules, and looks for protected paths in the input of every other tool.
-- A rule with `effect: ask` or `effect: evaluate`, or the `approve-for-me` preset, turns the hook off: a hook allow could skip such a prompt, and the hook cannot match Kiro rules. The hook checks `~/.kiro/settings/permissions.yaml`, workspace permission files under `~/.kiro/workspace-roots/`, and agent profiles. It follows `KIRO_HOME` when set and leaves the native prompt in place if it cannot read the policy.
+- A rule with `effect: ask` or `effect: evaluate`, or the `approve-for-me` preset, turns the hook off: a hook allow could skip such a prompt, and the hook cannot match Kiro rules. The hook checks `~/.kiro/settings/permissions.yaml`, workspace permission files under `~/.kiro/workspace-roots/`, and agent profiles, subfolders and linked folders included. It follows `KIRO_HOME` when set and leaves the native prompt in place if it cannot read the policy or a `.json`, `.yaml`, `.yml`, or `.md` file in the agents folders, or if those folders hold more than 10,000 files and folders.
 - Kiro prompts for each shell call in untrusted workspaces. Its docs leave open whether the hook can answer that prompt. Trust only workspaces where you would use `yolo`.
 {% </details> %}
 
