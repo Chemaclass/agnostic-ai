@@ -86,6 +86,12 @@ func TestRewriteHookPath_TranslatesSiblingPrefix(t *testing.T) {
 			want:   `"$(git rev-parse --show-toplevel)/.claude/hooks/protect-files.sh"`,
 		},
 		{
+			name:   "Git root with a fallback rewrites embedded prefix",
+			cmd:    `"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.codex/hooks/protect-files.sh"`,
+			target: "claude",
+			want:   `"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.claude/hooks/protect-files.sh"`,
+		},
+		{
 			name:   "home, variable and absolute sibling paths stay",
 			cmd:    "~/.claude/hooks/notify.sh && bash $HOME/.claude/hooks/x.sh && /opt/team/.gemini/hooks/lint.sh",
 			target: "codex",

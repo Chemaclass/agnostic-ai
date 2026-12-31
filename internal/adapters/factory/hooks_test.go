@@ -330,7 +330,7 @@ func TestEmit_Hooks_ProjectScriptRunsFromASubfolder(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("runs the command with /bin/sh")
 	}
-	for _, nested := range []string{"", "pkg"} {
+	for _, nested := range []string{"", "my pkg"} {
 		t.Run("project at "+cmp.Or(nested, "the root"), func(t *testing.T) {
 			repo := testutil.TempCwd(t)
 			if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
@@ -354,6 +354,41 @@ func TestEmit_Hooks_ProjectScriptRunsFromASubfolder(t *testing.T) {
 				t.Errorf("%s: %v\n%s\nwant the script's exit 2", command, err, out)
 			}
 		})
+	}
+}
+
+// Git gives no root when it is not installed or refuses the folder, as in a
+// container where another user owns it.
+func TestEmit_Hooks_ProjectScriptRunsWhenGitGivesNoRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("runs the command with /bin/sh")
+	}
+	for _, nested := range []string{"", "my pkg"} {
+		repo := testutil.TempCwd(t)
+		if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v\n%s", err, out)
+		}
+		project := filepath.Join(repo, nested)
+		if err := os.MkdirAll(project, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(project)
+		writeScript(t, filepath.Join(".agnostic-ai", "scripts", "guard.sh"), "#!/bin/sh\nexit 2\n")
+
+		command := emittedCommand(t, `"$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/guard.sh"`)
+
+		for name, env := range map[string]string{
+			"git not installed": "PATH=" + t.TempDir(),
+			"git refuses":       "GIT_DIR=" + filepath.Join(repo, "missing"),
+		} {
+			run := exec.Command("/bin/sh", "-c", command)
+			run.Dir = project
+			run.Env = append(os.Environ(), "FACTORY_PROJECT_DIR="+project, env)
+			out, err := run.CombinedOutput()
+			if run.ProcessState.ExitCode() != 2 {
+				t.Errorf("project at %q, %s: %s: %v\n%s\nwant the script's exit 2", nested, name, command, err, out)
+			}
+		}
 	}
 }
 
