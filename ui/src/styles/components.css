@@ -2310,6 +2310,7 @@ textarea:focus {
 .row-menu {
   position: relative;
   display: inline-flex;
+  margin-inline-start: auto;
 }
 
 .row-menu-button {

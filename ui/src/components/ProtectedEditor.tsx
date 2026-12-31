@@ -139,6 +139,7 @@ function ProtectedForm({ field, files, sources, path, select }: ProtectedEditorP
         {paths.map((candidate) => <option key={candidate} value={candidate}>{candidate}</option>)}
       </Select>
     </label>}
+    {!path && !overridden && !preview && !editing && <p className="muted">Choose the file whose protected paths you want to change.</p>}
     {overridden && <div className="permission-override">
       <Notice tone="info" actions={<ViewPersonalButton />}>
         <p>{current.personalCleared ? 'Your local file turns these protected paths off for you. Reset it in Local to protect them again.' : 'Your local file sets its own protected paths. Reset them in Local to edit the project paths.'}</p>
@@ -150,7 +151,6 @@ function ProtectedForm({ field, files, sources, path, select }: ProtectedEditorP
     {!overridden && !preview && !editing && <div className="field-edit-row">
       <button ref={editButton} type="button" className="button" disabled={!path || waiting} onClick={begin}>{effective ? 'Edit paths' : 'Add paths'}</button>
       {local && (current.personal || current.personalCleared) && <button type="button" className="button button-quiet" disabled={!path || waiting} onClick={() => { void request('preview', null) }}>Reset to project paths</button>}
-      {!path && <span className="muted">Choose the file whose protected paths you want to change.</span>}
     </div>}
     {editing && !preview && <form className="permission-form" onSubmit={(event) => { event.preventDefault(); void request('preview') }}>
       <label htmlFor={id}>Paths to protect</label>
