@@ -1024,6 +1024,13 @@ export const FIXTURES = {
   'paged-search': {
     label: 'Search answers two matches per page, each 0.6 seconds later',
     conversations: mixed,
+    // The list has read only these; the others are older than the weeks it reads.
+    loaded: ['work-1', 'waits-1'],
+    searchPages: { size: 2, ms: 600 },
+  },
+  'paged-search-loaded': {
+    label: 'The same paged search, with every match already in the list',
+    conversations: mixed,
     searchPages: { size: 2, ms: 600 },
   },
   'slow-reread': {

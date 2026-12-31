@@ -47,6 +47,25 @@ export function viewIn(view, place) {
   return narrowed
 }
 
+const TYPED_SHELL = /^\s*<bash-input>([\s\S]*?)(?:<\/bash-input>\s*)?$/
+const asShown = (text = '') => text.replace(TYPED_SHELL, '! $1')
+
+/** Whether a row shows every word of a search, read from the fields the server reads: searchText in internal/conversations/text.go. */
+export function matchesSearch({ title, folder, branch, prompt, reply, tool, app }, query) {
+  const text = [asShown(title), folder, branch, asShown(prompt), reply, TOOL_LABELS[tool], app].join('\n').toLowerCase()
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
+}
+
+/** A pull request or a branch: the server looks for it in whole messages, by rules of its own (internal/conversations/work_search.go). */
+const WORK_SEARCH = /^(?:https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*(?:[/?#]\S*)?|[\w.-]+\/[\w.-]+#[1-9]\d*|branch:\S+)$/i
+
+/** The loaded rows that answer a search the server is still asked. They carry no reason and no count: those come with its answer. */
+export function searchedIn({ matches, ...view }, query) {
+  const conversations = view.conversations.filter((conversation) => !WORK_SEARCH.test(query) && matchesSearch(conversation, query))
+    .map(({ searchMatch, ...conversation }) => conversation)
+  return { ...view, conversations, needsYou: conversations.filter(needsPersonOf).length }
+}
+
 /** The agent's latest reply as the server sent it, or '' when it sent none. */
 export function replyOf(conversation) {
   return typeof conversation.reply === 'string' ? conversation.reply.trim() : ''
@@ -1358,8 +1377,14 @@ export function helperDetailsOf(helper, now, { includeTime = true } = {}) {
   if (helper.kind && !PLAIN_KINDS.has(helper.kind)) parts.push(helper.kind)
   const runsOn = runsOnOf(helper)
   if (runsOn) parts.push(runsOn.label)
-  if (includeTime) parts.push(helper.state === 'waiting' ? HELPER_WAITING_LABEL : workingTimeOf(helper.state, helper.workingSince, now) ?? ago(helper.updatedAt, now))
+  if (includeTime) parts.push(helperTimeOf(helper, now))
   return parts.join(' · ')
+}
+
+/** The last part of a subagent's details: what it waits on, how long it has worked, or its age. */
+export function helperTimeOf(helper, now) {
+  if (helper.state === 'waiting') return HELPER_WAITING_LABEL
+  return workingTimeOf(helper.state, helper.workingSince, now) ?? ago(helper.updatedAt, now)
 }
 
 /**

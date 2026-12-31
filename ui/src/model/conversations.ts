@@ -35,7 +35,7 @@ export function withheldLabel(field: WithheldField): string {
   return WITHHELD_LABELS[field]
 }
 
-export const WITHHELD_NOTE = 'Hidden: may hold a credential'
+export const WITHHELD_NOTE = 'hidden, may hold a credential'
 
 interface ToolChoice {
   tool: ConversationTool
