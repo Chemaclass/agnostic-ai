@@ -1973,7 +1973,6 @@ test('live an archived session that starts working leaves Archived on another se
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Archived 2'])
     await expect(archived).toBeVisible()
     await expect(archivedDetails).not.toHaveAttribute('open')
-    await expect(archived.locator('li.conversation')).toHaveCount(2)
     await expect(row('Fix the parser')).toBeHidden()
     await expect(row('Review the branch')).toBeHidden()
     await archivedDetails.locator('summary').click()

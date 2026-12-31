@@ -3,7 +3,7 @@ import { mailboxPanel } from '/panel-mailbox.js'
 import { promptPanel } from '/panel-prompt.js'
 import { CallError, GivenUp, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { UNTIL_END, askedAgainOf, finishedKeepsOf, firstWaitingOf, keepOf, keepUntilEndOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, configDirTagOf, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, tokensDetailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, configDirTagOf, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, tokensDetailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperTimeOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, searchedIn, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
@@ -154,11 +154,16 @@ function shownPlace() {
   return state.pick ? 'local' : state.place
 }
 
+/** The latest list, or the rows of it that answer a search still on its way. */
+function loadedView() {
+  return state.searching && state.view ? searchedIn(state.view, state.query) : state.view
+}
+
 /** The list as the place switch narrows it, and pick mode to the rows it offers; undefined before the first one arrived. */
 function shownView() {
   if (state.view === undefined) return undefined
   const source = state.recentUnpin && state.query === ''
-    ? { ...state.view, conversations: [...state.view.conversations, state.recentUnpin.row] } : state.view
+    ? { ...state.view, conversations: [...state.view.conversations, state.recentUnpin.row] } : loadedView()
   const view = viewIn(keptViewOf(source, state.keptShells, Date.now()), shownPlace())
   return state.pick ? pickViewOf(view) : view
 }
@@ -339,10 +344,6 @@ function claimChip(conversation, text) {
 
 /** `runsOn`, when known, follows the tool. Its model name is the first part to shorten in a narrow panel. */
 function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensTitle, runsOn, configDir) {
-  if (!time && !chip && !cpu && !tokens && !runsOn && !configDir) {
-    meta.append(details.join(' · '))
-    return
-  }
   meta.classList.add('has-parts')
   if (runsOn) {
     const [tool, ...rest] = details
@@ -358,7 +359,7 @@ function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensT
     folder.title = configDir.title
     meta.append(folder)
   }
-  if (time) meta.append(element('span', 'meta-time', ' · ' + time))
+  meta.append(element('span', 'meta-time', ' · ' + time))
   if (cpu) {
     const usage = element('span', 'meta-cpu', ' · ' + cpu)
     usage.title = cpuTitle
@@ -386,7 +387,8 @@ const READABLE_MODEL_PX = 48
 function dropMetaStubs(root) {
   let parts = [...root.querySelectorAll('.row .meta.has-parts > :is(.meta-model, .meta-text, .meta-config-dir, .meta-effort, .meta-tokens)')]
   for (const part of parts) {
-    part.classList.remove('is-dropped')
+    // Removing a class that is not there still counts as a change to the row.
+    if (part.classList.contains('is-dropped')) part.classList.remove('is-dropped')
     if (part.matches('.meta-tokens')) part.parentElement.removeAttribute('title')
   }
   // A dropped part gives its room back, so a part shortened before can grow into a stub: drop until none is left.
@@ -469,8 +471,8 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
     meta.append(renaming.problem)
   } else {
     const claimed = claimChipOf(conversation)
-    const time = workingTimeOf(conversation.activity, conversation.workingSince, now)
-    const details = detailPartsOf(conversation, now, folderNames, { includeTime: !time })
+    const time = workingTimeOf(conversation.activity, conversation.workingSince, now) ?? ago(conversation.updatedAt, now)
+    const details = detailPartsOf(conversation, now, folderNames, { includeTime: false })
     // The server counts tokens for the plain list only, never for a search.
     const tokens = state.query === '' ? tokensOf(conversation) : undefined
     appendDetails(meta, details, time, claimed && claimChip(conversation, claimed), cpuPercentOf(conversation, cores), cpuTooltipOf(conversation, cores),
@@ -868,8 +870,7 @@ function helperRow(conversation, helper, now) {
   const reply = helperReplyOf(helper)
   if (reply) text.append(element('span', 'reply', reply))
   const meta = element('span', 'meta')
-  const time = workingTimeOf(helper.state, helper.workingSince, now)
-  appendDetails(meta, [helperDetailsOf(helper, now, { includeTime: !time })], time)
+  appendDetails(meta, [helperDetailsOf(helper, now, { includeTime: false })], helperTimeOf(helper, now))
   text.append(meta)
   if (state.pick) row.title = 'Paste the copied text into the chat it runs in'
   else row.title = helperTooltipOf(helper)
@@ -967,7 +968,7 @@ function groupHead(group, toRead) {
     all.dataset.control = 'read'
     all.type = 'button'
     all.title = 'Mark each shown chat that needs you as read without opening it. A chat that waits on a permission or a path conflict still needs you.'
-    all.onclick = () => markAll(toRead, 'seen', (conversation) => stillWaits(state.view, conversation))
+    all.onclick = () => markAll(toRead, 'seen', (conversation) => stillWaits(loadedView(), conversation))
     head.append(all)
   }
   if (group.id === 'active') {
@@ -975,7 +976,7 @@ function groupHead(group, toRead) {
     all.dataset.control = 'complete'
     all.type = 'button'
     all.title = 'Mark every active conversation complete, until something new is written in it or it starts working'
-    all.onclick = () => markAll(group.rows, 'completed', (conversation) => stillActive(state.view, conversation))
+    all.onclick = () => markAll(group.rows, 'completed', (conversation) => stillActive(loadedView(), conversation))
     head.append(all)
   }
   return head
@@ -1117,8 +1118,8 @@ function draw({ force } = { force: false }) {
   else note.removeAttribute('tabindex')
   drawApprovals(state.view)
   const focus = listFocus()
-  if (state.searching) {
-    // The rows on screen answer another question, so they give way until this one's answer is here.
+  if (state.searching && (state.pick || !view?.conversations.length)) {
+    // Text sent to the wrong chat cannot be taken back, so pick mode offers no row until the answer is here.
     state.drawn = undefined
     drawSummary(undefined, true)
     list.replaceChildren(searchingMessage())
@@ -1149,7 +1150,7 @@ function draw({ force } = { force: false }) {
     return shellLabelsOf(shells, now).map((label, index) => [label.full, shells[index].keptUntil && keptShellNoteOf(shells[index], now), askedAgainOf(shells[index], state.keptShells)])
   })
   // The count covers weeks not read yet, so it waits for the last page.
-  const stillSearching = state.query !== '' && state.readingOlder === state.query
+  const stillSearching = state.searching || (state.query !== '' && state.readingOlder === state.query)
   drawSummary(view, stillSearching)
   // An empty Local or Cloud list says whether All has matches, which its own rows do not show.
   const allHasRows = state.view?.conversations.length > 0
@@ -1611,6 +1612,8 @@ async function readEveryPage(asked, signal, readSoFar) {
  * person made restarts it, since its answer was read before.
  */
 let searchOnItsWay
+/** Set while typing pauses, before the search is sent. */
+let searchTimer
 
 /** Whether the list is on screen. A closed list keeps its search and asks for it again when it opens. */
 let listShown = false
@@ -1628,6 +1631,7 @@ async function refresh({ restart = false, version } = {}) {
     searchOnItsWay.stale = true
     return
   }
+  clearTimeout(searchTimer)
   searchOnItsWay?.given.abort()
   let settle
   const search = asked === '' ? undefined : { query: asked, given: new AbortController(), stale: false, settled: new Promise((resolve) => { settle = resolve }) }
@@ -1645,9 +1649,9 @@ async function readList(asked, search) {
   const readSoFar = (soFar) => {
     if (asked !== state.query || searchOnItsWay !== search) return
     // A search read again keeps the rows on screen: until the new answer is whole, or while older weeks were
-    // still coming, until it holds as many.
-    const shown = state.view?.conversations.length ?? 0
-    if (!state.searching && (state.readingOlder !== asked || soFar.view.conversations.length < shown)) return
+    // still coming, until it holds as many. A new search keeps the loaded rows that match in the same way.
+    const shown = state.searching && state.pick ? 0 : loadedView()?.conversations.length ?? 0
+    if ((!state.searching && state.readingOlder !== asked) || soFar.view.conversations.length < shown) return
     state.readingOlder = asked
     show(soFar)
   }
@@ -2527,7 +2531,6 @@ async function markAll(rows, mark, keep = () => true) {
   await afterChange(version)
 }
 
-let searchTimer
 function searchSoon() {
   tabToConversation = true
   const typed = queryInput.value.trim()
@@ -2537,6 +2540,7 @@ function searchSoon() {
   state.query = typed
   // The server is asked once the typing pauses, not on every key.
   state.searching = typed !== ''
+  if (state.searching) list.scrollTop = 0
   draw({ force: true })
   clearTimeout(searchTimer)
   // An emptied search goes back to the list at once: it is already here.

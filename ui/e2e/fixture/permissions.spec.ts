@@ -365,6 +365,22 @@ test('edits a personal-only list in the selected spec when multiple shared files
   expect(await editSentBy(page, () => row.getByRole('button', { name: 'Preview', exact: true }).click())).toMatchObject({ path: shared, before: ['shell(git push origin main)'], audience: 'personal' })
 })
 
+test('keeps the protected paths readable while a settings file has to be chosen', async ({ page }) => {
+  const { authority } = await setup(page)
+  const field = authority.fields!.find((field) => field.key === 'protected')!
+  field.editable = { kind: 'protected-list', paths: [shared, '.agnostic-ai/settings/protected.yaml'] }
+  field.set = [{ spec: 'permissions', path: shared, values: [
+    { key: 'protected.paths', type: 'list', list: ['.github/**', 'migrations/**'] },
+    { key: 'protected.reason', type: 'text', value: 'CI workflows and migrations change only after a human review.' },
+  ] }]
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.reload()
+  const row = page.locator('.authority-also-row').filter({ has: page.getByText('Protected paths', { exact: true }) })
+  await expect(row.getByText('Choose the file whose protected paths you want to change.')).toBeVisible()
+  expect((await row.locator('.authority-also-text').boundingBox())!.width).toBeGreaterThan(300)
+  expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
 test('keeps keyboard focus through protected path edits', async ({ page }) => {
   const { authority } = await setup(page)
   const field = authority.fields!.find((field) => field.key === 'protected')!
