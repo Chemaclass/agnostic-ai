@@ -75,7 +75,8 @@ For Vibe, `command` can be a list such as `[echo, serve]`. Use a text command an
 - `name` on Windows: import refuses a server whose spec file name would hold a colon, which a name with a colon and no slash does. See [path semantics](@/docs/configuration.md#path-semantics).
 - `type`: `local` means `stdio`; `streamable-http` and `remote` mean `http`.
 - `type`: remote types write an explicit `type`; `stdio` does not.
-- `type`: Augment, Factory, Qoder, and Trae get no server for `ws`. Antigravity and Ellipsis get none for `sse` or `ws`.
+- `type`: only Claude Code, Copilot, Cursor, Junie, Kiro, and Warp get a `ws` server. Antigravity, Ellipsis, Goose, Pi, and Vibe get no `sse` server.
+- `type`: sync leaves out a server whose type the tool cannot use, with a note. For CodeBuddy, Grok, Kimi, and Pi it stops instead.
 - `timeout`: milliseconds on most tools, including [Junie](@/docs/targets/junie-reference.md#mcp). [Kilo Code](@/docs/targets/kilo-reference.md#mcp) requires a positive whole number.
 - `timeout`: [Kiro](@/docs/targets/kiro.md) agent files leave it out with a note. Set `x-kiro.timeout` or `x-kiro.requestTimeout` there.
 - `timeout`: Cline CLI home MCP files use seconds. Use milliseconds in the portable field or seconds in `x-cline.timeout`. Cline limits the effective timeout to 1 through 3600 seconds.

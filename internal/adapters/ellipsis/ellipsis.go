@@ -94,6 +94,10 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	return nil
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{ReportsType: true}
+}
+
 // planReview renders the review file. environmentName is the environment
 // the review runs in, or "" when none is selected.
 func planReview(b spec.Bundle, cfg *config.Config, environmentName string, notes *emit.Notes) (*plannedFile, error) {

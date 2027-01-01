@@ -372,15 +372,9 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 	if o.copilotCLIExtras {
 		e.Meta = ResolveMeta(e.Meta, "copilot")
 	}
-	transport := stringField(e.Meta, "type")
+	transport := PortableMCPTransport(stringField(e.Meta, "type"))
 	if transport == "" {
 		transport = "stdio"
-	}
-	switch transport {
-	case "local":
-		transport = "stdio"
-	case "streamable-http", "remote":
-		transport = "http"
 	}
 	out := map[string]any{}
 	vscodeMeta := e.Meta

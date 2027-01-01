@@ -59,7 +59,7 @@ Implement an optional interface when the tool supports the feature it describes.
 | Entry points and rules | `alwaysOnRuler`, `entryPointPathDeclarer`, `entryPointRuleImporter`, `entryPointRuleInliner`, `entryPointRuleReader`, `fileImportReader`, `gitignoreHinter`, `nativeOverviewer`, `pathRuleEntryPointDeclarer`, `referenceFormDeclarer`, `rulesFileWriter`, `scopeCapabilityDeclarer`, `specVariablePathDeclarer` |
 | Skills and commands | `commandCoverage`, `CommandEmitter`, `commandNamespacer`, `ManualOnlySkillReader`, `skillNotesRenderer`, `SkillRenderer`, `skillRestrictionValidator`, `SkillSidecarRenderer`, `skillToolTranslator`, `skillValidator` |
 | Agents | `agentCapabilityTranslator`, `agentCoverage`, `AgentEffortSettings`, `AgentEmitter`, `agentWideningReporter`, `capabilityWidener`, `foreignClaudeModelDeclarer` |
-| MCP | `agentMCPInliner`, `CheckedUserMCPRenderer`, `mcpCommandListAccepter`, `mcpEnvRefDeclarer`, `mcpLaunchViewer`, `mcpReferenceRewriter`, `userArrayCanonicalizer`, `userMCPArrayIdentityValidator`, `UserMCPArrayRenderer`, `UserMCPRenderer`, `UserMCPTableRenderer` |
+| MCP | `agentMCPInliner`, `CheckedUserMCPRenderer`, `mcpCommandListAccepter`, `mcpEnvRefDeclarer`, `mcpLaunchViewer`, `mcpReferenceRewriter`, `mcpTransportDeclarer`, `userArrayCanonicalizer`, `userMCPArrayIdentityValidator`, `UserMCPArrayRenderer`, `UserMCPRenderer`, `UserMCPTableRenderer` |
 | Hooks | `HookAccepter`, `HookEventSource`, `HookFileProvider`, `hookHandlerKeyDeclarer`, `HookMatcherCoverer`, `hookPathDeclarer`, `HookRunDocumentProvider`, `HookRunHandlerProvider`, `UserHookArrayRenderer`, `userHookPlatformRenderer` |
 | Settings and permissions | `claudeSyntaxDeclarer`, `permissionCapabilityTranslator`, `permissionContextTranslator`, `protectedPathsCoverage`, `SettingsEffortAccepter`, `SpecFileRenderer`, `specRefuser`, `toolCapabilityProvider` |
 | Memory | `NativeMemoryStorer`, `nativePersonalMemory`, `RepoMemoryFiler` |
@@ -191,6 +191,8 @@ Built-in schemas:
 - `MCPSchemaVSCodeServers`: `{"servers": {...}}` with `type` per server (Copilot / VS Code)
 
 For formats that differ from these schemas, write the format the target reads: Codex TOML, Gemini `httpUrl`, Amp `amp.mcpServers` dotted key, Zed `context_servers`, OpenCode `mcp`, Continue one-YAML-per-server. See each adapter. Use `sess.MergeJSONFile` to preserve unrelated user keys. Use `emit.OutputMCPDir` for one-file-per-server.
+
+The adapter gets each portable `type` as `stdio`, `http`, `sse`, or `ws`; `x-<target>.type` stays as written. Sync leaves out an unknown `type` with a note first. Declare `MCPTransports()` when the adapter writes no `ws` server, reads `x-<target>.type`, writes a disabled server as its off switch alone, or reports a `type` itself (then it also calls `EntryOmitted`). `TestMCPTransport_UnsupportedOneIsNotedAndNotCounted` checks the choice.
 
 ## 9. Hooks (optional)
 

@@ -89,6 +89,10 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	return emitConfig(sess, b, cfg, dryRun)
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{ReportsType: true}
+}
+
 func noteNestedSkills(sess *emit.Session, path string, count int) {
 	layout, err := sess.ProjectFileAccess().Git.LayoutAt(".")
 	if err != nil || !layout.HasToplevel || layout.Prefix == "" {

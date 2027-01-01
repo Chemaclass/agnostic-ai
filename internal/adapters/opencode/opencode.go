@@ -155,6 +155,10 @@ var specVariablePaths = emit.VariablePaths{
 	MCPFile:     defaultMCPFile,
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{NoWebSocket: true, OffSwitchOnly: true}
+}
+
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
 func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/mcpprobe"
@@ -240,7 +241,8 @@ func mcpServerContext(ctx context.Context, e spec.Entry, root string) (mcpprobe.
 	if disabled, _ := e.Meta["disabled"].(bool); disabled {
 		return mcpprobe.Server{}, errMCPDisabled
 	}
-	if kind := str("type"); kind == "sse" || kind == "ws" {
+	kind := adapters.PortableMCPTransport(str("type"))
+	if kind == "sse" || kind == "ws" {
 		return mcpprobe.Server{Type: kind}, fmt.Errorf("%w: %s", mcpprobe.ErrUnsupported, kind)
 	}
 	if err := ctx.Err(); err != nil {
@@ -264,7 +266,7 @@ func mcpServerContext(ctx context.Context, e spec.Entry, root string) (mcpprobe.
 		}
 		return out
 	}
-	s.Type = str("type")
+	s.Type = kind
 	if s.Type != "" && s.Type != "stdio" && s.Type != "http" {
 		return s, fmt.Errorf("%w: %s", mcpprobe.ErrUnsupported, s.Type)
 	}

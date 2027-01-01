@@ -46,6 +46,10 @@ var specVariablePaths = emit.VariablePaths{
 	MCPUsesConfFile: true,
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{ReportsType: true}
+}
+
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }

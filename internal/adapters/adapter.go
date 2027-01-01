@@ -215,7 +215,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 		NotePortableHookGaps(a.Name(), b.Hooks, notes)
 	}
 	if slices.Contains(a.Capabilities(), spec.KindMCP) {
-		own.MCPs = emit.RunnableMCPs(notes, a.Name(), own.MCPs)
+		own.MCPs = targetMCPs(a, own.MCPs, notes)
 	}
 	// Every section is planned, the root one included, but a target
 	// reports notes only for the scoped AGENTS.md files it writes. The

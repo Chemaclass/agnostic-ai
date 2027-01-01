@@ -59,6 +59,7 @@ func TestOptionalInterfaces_Implementers(t *testing.T) {
 		reflect.TypeFor[mcpEnvRefDeclarer](),
 		reflect.TypeFor[mcpLaunchViewer](),
 		reflect.TypeFor[mcpReferenceRewriter](),
+		reflect.TypeFor[mcpTransportDeclarer](),
 		reflect.TypeFor[nativeOverviewer](),
 		reflect.TypeFor[nativePersonalMemory](),
 		reflect.TypeFor[pathRuleEntryPointDeclarer](),

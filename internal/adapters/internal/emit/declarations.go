@@ -28,6 +28,7 @@ type Declarations struct {
 	ReferenceForms        map[string]string   `json:"referenceForms,omitempty"`
 	NativeHookHandlerKeys []string            `json:"nativeHookHandlerKeys,omitempty"`
 	MCPCommandList        bool                `json:"mcpCommandList,omitempty"`
+	MCPTransports         MCPTransports       `json:"mcpTransports,omitzero"`
 	ClaudeSyntax          ClaudeSyntaxSupport `json:"claudeSyntax,omitzero"`
 	VariablePaths         *VariablePaths      `json:"variablePaths,omitempty"`
 	// Methods that depend on the caller's config are absent from the standalone snapshot.

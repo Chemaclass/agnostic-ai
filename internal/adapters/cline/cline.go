@@ -210,6 +210,10 @@ var specVariablePaths = emit.VariablePaths{
 	RulesDir:  defaultRulesDir,
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{ReportsType: true}
+}
+
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
 func (Adapter) LoadsEntryPointRules(*config.Config) bool { return true }

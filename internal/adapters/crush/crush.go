@@ -109,6 +109,10 @@ var specVariablePaths = emit.VariablePaths{
 	MCPFile:   defaultMCPFile,
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{NoWebSocket: true}
+}
+
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
 // Emit writes one native skill folder per skill under .agents/skills/

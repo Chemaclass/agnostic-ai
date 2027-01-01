@@ -136,7 +136,7 @@ func warnUnsupportedUserMCP(warn io.Writer, targets []string, mcps []spec.Entry)
 // is what userState.MCPUserMaps records for the target.
 func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps []spec.Entry, previous map[string]any, userMaps map[string]string, notes *adapters.Notes) (userSettingsMerge, error) {
 	if target == "codebuddy" {
-		if err := codebuddy.ValidateMCP((spec.Bundle{MCPs: mcps}).For(target).MCPs); err != nil {
+		if err := codebuddy.ValidateMCP(adapters.ResolveMCPTransports((spec.Bundle{MCPs: mcps}).For(target).MCPs)); err != nil {
 			return userSettingsMerge{}, err
 		}
 	}
@@ -461,6 +461,9 @@ func canonicalMCPServer(target string, v any) any {
 	}
 	_, hasCommand := out["command"]
 	_, hasURL := out["url"]
+	if target == "qoder" && out["type"] == "streamable-http" {
+		out["type"] = "http"
+	}
 	switch kind, _ := out["type"].(string); {
 	case target == "gemini" || target == "qwen":
 		// httpUrl is streamable HTTP; url is SSE unless type says http.

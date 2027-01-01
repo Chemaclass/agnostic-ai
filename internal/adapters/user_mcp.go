@@ -1,9 +1,6 @@
 package adapters
 
-import (
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
-	"github.com/chemaclass/agnostic-ai/internal/spec"
-)
+import "github.com/chemaclass/agnostic-ai/internal/spec"
 
 // UserMCPServers renders the MCP specs that emit to target as its user
 // `mcpServers` map. ok is false when target has no such renderer.
@@ -51,7 +48,7 @@ func userMCPs(a Adapter, mcps []spec.Entry, notes *Notes) []spec.Entry {
 		notes.EntryOmitted(a.Name(), spec.KindMCP, e.Name)
 	}
 	noteAgentOnlyGap(notes, a.Name(), len(only), "sync --scope user writes no server into an agent file")
-	return rewriteMCPRefs(a, emit.RunnableMCPs(notes, a.Name(), shared), notes)
+	return rewriteMCPRefs(a, targetMCPs(a, shared, notes), notes)
 }
 
 // EscapeMCPLiterals writes each `${NAME}` in a native server field

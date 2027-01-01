@@ -135,6 +135,10 @@ var specVariablePaths = emit.VariablePaths{
 	MCPFile:   DefaultSettingsFile,
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{NoWebSocket: true}
+}
+
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
 func (Adapter) WritesRulesFile() bool { return true }

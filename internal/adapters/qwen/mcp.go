@@ -48,6 +48,7 @@ func buildMCPServer(e spec.Entry, notes *emit.Notes) map[string]any {
 			out["headers"] = h
 		}
 	default:
+		notes.EntryOmitted(target, spec.KindMCP, e.Name)
 		notes.FieldNoOp(target, spec.KindMCP, "type", 1, "unsupported MCP transport "+transport)
 		return nil
 	}

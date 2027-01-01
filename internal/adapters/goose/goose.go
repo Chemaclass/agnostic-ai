@@ -170,6 +170,10 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	return emit.WritePluginManifests(sess, []string{hooksPlugin, skillsPlugin, mcpPlugin}, dryRun)
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{ReportsType: true}
+}
+
 // EmitAgents writes native agent profiles without other project outputs.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
 	if err := sess.WriteSharedAgentFiles(agents, target, dir, dryRun); err != nil {

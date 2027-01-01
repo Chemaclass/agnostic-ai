@@ -18,6 +18,9 @@
       "defaultEntryPointPath": "AGENTS.md",
       "writesRulesFile": true,
       "builtin": true,
+      "mcpTransports": {
+        "noWebSocket": true
+      },
       "variablePaths": {
         "SkillsDir": ".agents/skills",
         "AgentsDir": "",
@@ -65,6 +68,9 @@
       "defaultEntryPointPath": "AGENTS.md",
       "writesRulesFile": true,
       "builtin": true,
+      "mcpTransports": {
+        "offSwitchOnly": true
+      },
       "claudeSyntax": {
         "Skills": null,
         "Commands": [
@@ -111,6 +117,9 @@
         "asyncRewake",
         "shell"
       ],
+      "mcpTransports": {
+        "offSwitchOnly": true
+      },
       "claudeSyntax": {
         "Skills": [
           "!`command`",
@@ -152,6 +161,9 @@
       },
       "defaultEntryPointPath": "AGENTS.md",
       "builtin": true,
+      "mcpTransports": {
+        "reportsType": true
+      },
       "variablePaths": {
         "SkillsDir": ".cline/skills",
         "AgentsDir": ".cline/agents",
@@ -177,6 +189,9 @@
       "inlineRules": true,
       "defaultEntryPointPath": "CODEBUDDY.md",
       "builtin": true,
+      "mcpTransports": {
+        "reportsType": true
+      },
       "claudeSyntax": {
         "Skills": [
           "!`command`",
@@ -227,6 +242,10 @@
       "referenceForms": {
         "SKILL": "$%s"
       },
+      "mcpTransports": {
+        "noWebSocket": true,
+        "offSwitchOnly": true
+      },
       "claudeSyntax": {
         "Skills": null,
         "Commands": [
@@ -253,6 +272,9 @@
         "ListSelectors": true
       },
       "builtin": true,
+      "mcpTransports": {
+        "reportsType": true
+      },
       "variablePaths": {
         "SkillsDir": "",
         "AgentsDir": "",
@@ -285,6 +307,10 @@
         "AGENT": "the %s agent",
         "SKILL": "the /%s skill"
       },
+      "mcpTransports": {
+        "nativeType": true,
+        "offSwitchOnly": true
+      },
       "variablePaths": {
         "SkillsDir": ".github/skills",
         "AgentsDir": ".github/agents",
@@ -300,6 +326,9 @@
       "inlineRules": true,
       "defaultEntryPointPath": "AGENTS.md",
       "builtin": true,
+      "mcpTransports": {
+        "noWebSocket": true
+      },
       "variablePaths": {
         "SkillsDir": ".agents/skills",
         "AgentsDir": "",
@@ -342,7 +371,10 @@
       }
     },
     "ellipsis": {
-      "builtin": true
+      "builtin": true,
+      "mcpTransports": {
+        "reportsType": true
+      }
     },
     "factory": {
       "scope": {
@@ -359,6 +391,10 @@
       "inlineRules": true,
       "defaultEntryPointPath": "AGENTS.md",
       "builtin": true,
+      "mcpTransports": {
+        "nativeType": true,
+        "offSwitchOnly": true
+      },
       "claudeSyntax": {
         "Skills": null,
         "Commands": [
@@ -394,6 +430,9 @@
       "defaultEntryPointPath": "GEMINI.md",
       "writesRulesFile": true,
       "builtin": true,
+      "mcpTransports": {
+        "noWebSocket": true
+      },
       "variablePaths": {
         "SkillsDir": ".gemini/skills",
         "AgentsDir": "",
@@ -420,6 +459,9 @@
       "defaultEntryPointPath": "AGENTS.md",
       "writesRulesFile": true,
       "builtin": true,
+      "mcpTransports": {
+        "reportsType": true
+      },
       "variablePaths": {
         "SkillsDir": ".agents/skills",
         "AgentsDir": ".agents/agents",
@@ -437,6 +479,9 @@
         "ProjectRootVariable": "CLAUDE_PROJECT_DIR"
       },
       "builtin": true,
+      "mcpTransports": {
+        "reportsType": true
+      },
       "variablePaths": {
         "SkillsDir": ".grok/skills",
         "AgentsDir": ".grok/agents",
@@ -479,6 +524,10 @@
       "inlineRules": true,
       "defaultEntryPointPath": "AGENTS.md",
       "builtin": true,
+      "mcpTransports": {
+        "noWebSocket": true,
+        "nativeType": true
+      },
       "variablePaths": {
         "SkillsDir": ".agents/skills",
         "AgentsDir": ".kilo/agents",
@@ -508,6 +557,9 @@
       "defaultEntryPointPath": ".kimi-code/AGENTS.md",
       "writesRulesFile": true,
       "builtin": true,
+      "mcpTransports": {
+        "reportsType": true
+      },
       "variablePaths": {
         "SkillsDir": ".kimi-code/skills",
         "AgentsDir": ".kimi-code/agents",
@@ -535,6 +587,9 @@
       },
       "defaultEntryPointPath": "AGENTS.md",
       "builtin": true,
+      "mcpTransports": {
+        "offSwitchOnly": true
+      },
       "claudeSyntax": {
         "Skills": null,
         "Commands": [
@@ -563,6 +618,10 @@
       "defaultEntryPointPath": "AGENTS.md",
       "writesRulesFile": true,
       "builtin": true,
+      "mcpTransports": {
+        "noWebSocket": true,
+        "offSwitchOnly": true
+      },
       "claudeSyntax": {
         "Skills": null,
         "Commands": [
@@ -614,6 +673,9 @@
       "defaultEntryPointPath": "AGENTS.md",
       "writesRulesFile": true,
       "builtin": true,
+      "mcpTransports": {
+        "reportsType": true
+      },
       "claudeSyntax": {
         "Skills": null,
         "Commands": [
@@ -659,6 +721,9 @@
         "asyncRewake",
         "shell"
       ],
+      "mcpTransports": {
+        "commandWins": true
+      },
       "variablePaths": {
         "SkillsDir": ".qoder/skills",
         "AgentsDir": ".qoder/agents",
@@ -689,6 +754,9 @@
       "writesRulesFile": true,
       "builtin": true,
       "pathRuleEntryPoint": "QWEN.md",
+      "mcpTransports": {
+        "reportsType": true
+      },
       "variablePaths": {
         "SkillsDir": ".qwen/skills",
         "AgentsDir": ".qwen/agents",
@@ -713,6 +781,9 @@
       },
       "defaultEntryPointPath": "AGENTS.md",
       "builtin": true,
+      "mcpTransports": {
+        "commandWins": true
+      },
       "variablePaths": {
         "SkillsDir": ".trae/skills",
         "AgentsDir": "",
@@ -743,6 +814,9 @@
       "writesRulesFile": true,
       "builtin": true,
       "mcpCommandList": true,
+      "mcpTransports": {
+        "reportsType": true
+      },
       "variablePaths": {
         "SkillsDir": ".vibe/skills",
         "AgentsDir": ".vibe/agents",
@@ -765,6 +839,9 @@
       "defaultEntryPointPath": "AGENTS.md",
       "writesRulesFile": true,
       "builtin": true,
+      "mcpTransports": {
+        "commandWins": true
+      },
       "claudeSyntax": {
         "Skills": [
           "$ARGUMENTS",
@@ -799,6 +876,9 @@
       },
       "defaultEntryPointPath": "AGENTS.md",
       "builtin": true,
+      "mcpTransports": {
+        "commandWins": true
+      },
       "variablePaths": {
         "SkillsDir": ".agents/skills",
         "AgentsDir": "",
@@ -815,6 +895,9 @@
       "defaultEntryPointPath": ".rules",
       "writesRulesFile": true,
       "builtin": true,
+      "mcpTransports": {
+        "noWebSocket": true
+      },
       "variablePaths": {
         "SkillsDir": ".agents/skills",
         "AgentsDir": "",

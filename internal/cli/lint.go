@@ -656,15 +656,10 @@ func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFin
 				continue
 			}
 		}
-		transport, _ := e.Meta["type"].(string)
+		kind, _ := e.Meta["type"].(string)
+		transport := adapters.PortableMCPTransport(kind)
 		if transport == "" {
 			transport = "stdio"
-		}
-		switch transport {
-		case "local":
-			transport = "stdio"
-		case "streamable-http", "remote":
-			transport = "http"
 		}
 		field, verb := "url", "connect to"
 		if transport == "stdio" {

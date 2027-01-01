@@ -179,6 +179,11 @@ type mcpCommandListAccepter interface {
 	AcceptsMCPCommandList() bool
 }
 
+// mcpTransportDeclarer declares how MCP treats a spec's `type`. Without it, stdio, http, sse and ws are all written by their portable name.
+type mcpTransportDeclarer interface {
+	MCPTransports() emit.MCPTransports
+}
+
 // mcpEnvRefDeclarer declares native MCP environment reference forms. Without it, there are no target-specific forms.
 type mcpEnvRefDeclarer interface {
 	MCPEnvRefForms() emit.MCPEnvRefForms
