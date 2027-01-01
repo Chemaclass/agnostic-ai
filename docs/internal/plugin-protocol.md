@@ -61,6 +61,7 @@ agnostic-ai sends one JSON document and reads one in return. Write logs to stand
 | `target` | Exact name from `agnostic-ai.yaml`. One program can handle multiple targets through symbolic links with different target names. |
 | `dry_run` | Lets the adapter skip actions that a built-in adapter would not perform. Host honors dry-run on its own when writing `files`. |
 | `config.sources` / `config.outputs` | Mirror `agnostic-ai.yaml` after defaults. Adapters honoring per-target output paths read `outputs[target]`. |
+| `specs.mcps[].meta.type` | As the spec has it. `local` means `stdio`; `streamable-http` and `remote` mean `http`. |
 | `specs.*[].asset_dir` | Folder whose sibling files ship with a skill; `path`'s folder for any folder skill. Absent for flat files. |
 | `specs.*[].source_path` | The file the author edits, set only when it differs from `path`. A local skill that edits fields of a shared skill keeps the shared `SKILL.md` as `path`, so an adapter reading assets from `path`'s folder still ships them. |
 

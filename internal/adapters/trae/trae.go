@@ -233,6 +233,10 @@ var specVariablePaths = emit.VariablePaths{
 	MCPFile:     defaultMCPFile,
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{CommandWins: true}
+}
+
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
 // The setting records Trae's "Include AGENTS.md in the context" switch.

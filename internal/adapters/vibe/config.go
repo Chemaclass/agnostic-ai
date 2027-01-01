@@ -97,6 +97,7 @@ func (Adapter) UserMCPArrayRecords(mcps []spec.Entry, notes *emit.Notes) ([]map[
 				d["auth"] = map[string]any{"type": "static", "headers": headers}
 			}
 		default:
+			notes.EntryOmitted(target, spec.KindMCP, e.Name)
 			notes.FieldNoOp(target, spec.KindMCP, "type", 1, "Vibe supports stdio and streamable HTTP, not "+transport)
 			continue
 		}

@@ -271,6 +271,10 @@ var specVariablePaths = emit.VariablePaths{
 	MCPFile:   defaultMCPFile,
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{CommandWins: true}
+}
+
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
 func (Adapter) LoadsEntryPointRules(*config.Config) bool { return true }

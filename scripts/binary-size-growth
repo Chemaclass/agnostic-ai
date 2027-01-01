@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Sync and the approval hooks follow recent changes in OpenCode, Vibe, Kimi Code, Antigravity, Qoder, Factory and Codex (#5528 to #5538).
+# Each adapter declares which MCP server types it cannot write, and sync leaves those servers out with a note (#5550).
 24576

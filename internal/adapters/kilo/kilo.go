@@ -295,6 +295,10 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	return emit.DiscardNotes.SettingsModel(settings, target) != "" || len(permissions) > 0 || len(emit.SettingsCustomKeys(settings, target, permissionKey)) > 0
 }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{NoWebSocket: true, NativeType: true}
+}
+
 // ForeignClaudeModels lists the Claude model names the agent `model` key cannot load.
 func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels }
 
@@ -668,7 +672,8 @@ func buildMCPMap(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 // adapter's identical convention for its `enabled` field.
 func buildMCPEntry(e spec.Entry, notes *emit.Notes) map[string]any {
 	e.Meta = emit.ResolveMeta(e.Meta, target)
-	transport, _ := e.Meta["type"].(string)
+	kind, _ := e.Meta["type"].(string)
+	transport := emit.PortableMCPTransport(kind)
 	if transport == "" {
 		transport = "stdio"
 	}
@@ -694,7 +699,7 @@ func buildMCPEntry(e spec.Entry, notes *emit.Notes) map[string]any {
 		if env := emit.StringMap(e.Meta["env"]); len(env) > 0 {
 			out["environment"] = env
 		}
-	case "http", "sse", "remote":
+	case "http", "sse":
 		url, _ := e.Meta["url"].(string)
 		if url == "" {
 			return nil

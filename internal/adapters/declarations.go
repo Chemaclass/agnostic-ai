@@ -62,6 +62,9 @@ func builtInDeclarations(adapter Adapter) *emit.Declarations {
 	if a, ok := adapter.(mcpCommandListAccepter); ok {
 		d.MCPCommandList = a.AcceptsMCPCommandList()
 	}
+	if a, ok := adapter.(mcpTransportDeclarer); ok {
+		d.MCPTransports = a.MCPTransports()
+	}
 	if a, ok := adapter.(claudeSyntaxDeclarer); ok {
 		d.ClaudeSyntax = a.ClaudeSyntaxSupport()
 	}

@@ -109,6 +109,15 @@ func TestMCPServer_PreservesLiteralEnvironmentValues(t *testing.T) {
 	}
 }
 
+func TestMCPServer_ReadsTheOtherTypeNames(t *testing.T) {
+	for kind, want := range map[string]string{"local": "stdio", "streamable-http": "http", "remote": "http"} {
+		server, err := mcpServer(spec.Entry{Meta: map[string]any{"type": kind, "command": "unused", "url": "https://server.example/mcp"}}, t.TempDir())
+		if err != nil || server.Type != want {
+			t.Errorf("type: %s reads as %q, %v; want %s", kind, server.Type, err, want)
+		}
+	}
+}
+
 func TestMCPToolsProcess(t *testing.T) {
 	switch os.Getenv("MCP_TOOLS_TEST_PROCESS") {
 	case "helper":

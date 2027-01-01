@@ -37,7 +37,7 @@ func runUserPlan(home, source string, targets, configured, dropped []string, int
 			return nil, adapters.TargetError(target, err)
 		}
 		if validate := userTargets[target].mcp.validate; validate != nil {
-			if err := validate(b.For(target).MCPs); err != nil {
+			if err := validate(adapters.ResolveMCPTransports(b.For(target).MCPs)); err != nil {
 				return nil, err
 			}
 		}

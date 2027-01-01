@@ -71,6 +71,10 @@ func withAgentMCPServers(a Adapter, b spec.Bundle, cfg *config.Config, n *emit.N
 	for _, e := range append(slices.Clone(shared), only...) {
 		byName[e.Name] = e
 	}
+	writable := map[string]bool{}
+	for _, e := range emit.WritableAgentMCPs(n, target, only) {
+		writable[e.Name] = true
+	}
 	named := map[string]bool{}
 	unknown := 0
 	agents := slices.Clone(b.Agents)
@@ -104,6 +108,9 @@ func withAgentMCPServers(a Adapter, b spec.Bundle, cfg *config.Config, n *emit.N
 				continue
 			}
 			ownOnly[name] = e.AgentOnly()
+			if e.AgentOnly() && !writable[name] {
+				continue
+			}
 			inline = append(inline, e)
 		}
 		if missing {

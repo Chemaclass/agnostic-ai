@@ -8,6 +8,7 @@ amp entryPointPathDeclarer
 amp entryPointRuleInliner
 amp mcpEnvRefDeclarer
 amp mcpLaunchViewer
+amp mcpTransportDeclarer
 amp nativeOverviewer
 amp rulesFileWriter
 amp scopeCapabilityDeclarer
@@ -41,6 +42,7 @@ augment entryPointPathDeclarer
 augment entryPointRuleInliner
 augment entryPointRuleReader
 augment mcpEnvRefDeclarer
+augment mcpTransportDeclarer
 augment permissionCapabilityTranslator
 augment permissionContextTranslator
 augment rulesFileWriter
@@ -70,6 +72,7 @@ claude gitignoreHinter
 claude hookHandlerKeyDeclarer
 claude hookPathDeclarer
 claude mcpEnvRefDeclarer
+claude mcpTransportDeclarer
 claude nativeOverviewer
 claude nativePersonalMemory
 claude protectedPathsCoverage
@@ -88,6 +91,7 @@ cline alwaysOnRuler
 cline entryPointPathDeclarer
 cline entryPointRuleReader
 cline hookPathDeclarer
+cline mcpTransportDeclarer
 cline scopeCapabilityDeclarer
 cline specVariablePathDeclarer
 codebuddy AgentEmitter
@@ -108,6 +112,7 @@ codebuddy entryPointRuleInliner
 codebuddy entryPointRuleReader
 codebuddy hookPathDeclarer
 codebuddy mcpEnvRefDeclarer
+codebuddy mcpTransportDeclarer
 codebuddy nativeOverviewer
 codebuddy permissionCapabilityTranslator
 codebuddy scopeCapabilityDeclarer
@@ -134,6 +139,7 @@ codex entryPointPathDeclarer
 codex entryPointRuleInliner
 codex foreignClaudeModelDeclarer
 codex hookPathDeclarer
+codex mcpTransportDeclarer
 codex nativeOverviewer
 codex permissionCapabilityTranslator
 codex permissionContextTranslator
@@ -146,6 +152,7 @@ codex specVariablePathDeclarer
 continue alwaysOnRuler
 continue mcpEnvRefDeclarer
 continue mcpLaunchViewer
+continue mcpTransportDeclarer
 continue scopeCapabilityDeclarer
 continue specVariablePathDeclarer
 copilot AgentEffortSettings
@@ -162,6 +169,7 @@ copilot alwaysOnRuler
 copilot entryPointPathDeclarer
 copilot hookPathDeclarer
 copilot mcpEnvRefDeclarer
+copilot mcpTransportDeclarer
 copilot nativeOverviewer
 copilot protectedPathsCoverage
 copilot referenceFormDeclarer
@@ -176,6 +184,7 @@ crush SkillRenderer
 crush entryPointPathDeclarer
 crush entryPointRuleInliner
 crush mcpEnvRefDeclarer
+crush mcpTransportDeclarer
 crush specVariablePathDeclarer
 cursor AgentEmitter
 cursor HookEventSource
@@ -197,6 +206,7 @@ cursor scopeCapabilityDeclarer
 cursor specVariablePathDeclarer
 ellipsis mcpEnvRefDeclarer
 ellipsis mcpLaunchViewer
+ellipsis mcpTransportDeclarer
 ellipsis specVariablePathDeclarer
 factory AgentEmitter
 factory HookEventSource
@@ -214,6 +224,7 @@ factory gitignoreHinter
 factory hookPathDeclarer
 factory mcpEnvRefDeclarer
 factory mcpLaunchViewer
+factory mcpTransportDeclarer
 factory scopeCapabilityDeclarer
 factory specVariablePathDeclarer
 factory toolCapabilityProvider
@@ -232,6 +243,7 @@ gemini entryPointRuleInliner
 gemini foreignClaudeModelDeclarer
 gemini hookPathDeclarer
 gemini mcpEnvRefDeclarer
+gemini mcpTransportDeclarer
 gemini nativeOverviewer
 gemini protectedPathsCoverage
 gemini rulesFileWriter
@@ -248,6 +260,7 @@ goose entryPointPathDeclarer
 goose entryPointRuleInliner
 goose hookPathDeclarer
 goose mcpLaunchViewer
+goose mcpTransportDeclarer
 goose rulesFileWriter
 goose scopeCapabilityDeclarer
 goose specVariablePathDeclarer
@@ -259,6 +272,7 @@ grok agentCoverage
 grok commandCoverage
 grok hookPathDeclarer
 grok mcpEnvRefDeclarer
+grok mcpTransportDeclarer
 grok skillValidator
 grok specRefuser
 grok specVariablePathDeclarer
@@ -284,6 +298,7 @@ kilo entryPointRuleInliner
 kilo entryPointRuleReader
 kilo foreignClaudeModelDeclarer
 kilo mcpLaunchViewer
+kilo mcpTransportDeclarer
 kilo permissionCapabilityTranslator
 kilo permissionContextTranslator
 kilo scopeCapabilityDeclarer
@@ -302,6 +317,7 @@ kimi entryPointRuleInliner
 kimi hookPathDeclarer
 kimi mcpLaunchViewer
 kimi mcpReferenceRewriter
+kimi mcpTransportDeclarer
 kimi nativeOverviewer
 kimi rulesFileWriter
 kimi scopeCapabilityDeclarer
@@ -325,6 +341,7 @@ kiro entryPointRuleReader
 kiro foreignClaudeModelDeclarer
 kiro hookPathDeclarer
 kiro mcpEnvRefDeclarer
+kiro mcpTransportDeclarer
 kiro nativeOverviewer
 kiro scopeCapabilityDeclarer
 kiro specVariablePathDeclarer
@@ -343,6 +360,7 @@ opencode entryPointRuleInliner
 opencode foreignClaudeModelDeclarer
 opencode mcpEnvRefDeclarer
 opencode mcpLaunchViewer
+opencode mcpTransportDeclarer
 opencode nativeOverviewer
 opencode permissionCapabilityTranslator
 opencode rulesFileWriter
@@ -371,6 +389,7 @@ pi entryPointPathDeclarer
 pi entryPointRuleInliner
 pi mcpEnvRefDeclarer
 pi mcpLaunchViewer
+pi mcpTransportDeclarer
 pi nativeOverviewer
 pi rulesFileWriter
 pi scopeCapabilityDeclarer
@@ -392,6 +411,7 @@ qoder entryPointRuleReader
 qoder hookHandlerKeyDeclarer
 qoder hookPathDeclarer
 qoder mcpLaunchViewer
+qoder mcpTransportDeclarer
 qoder scopeCapabilityDeclarer
 qoder specVariablePathDeclarer
 qwen AgentEmitter
@@ -407,6 +427,7 @@ qwen entryPointPathDeclarer
 qwen entryPointRuleInliner
 qwen hookPathDeclarer
 qwen mcpEnvRefDeclarer
+qwen mcpTransportDeclarer
 qwen nativeOverviewer
 qwen pathRuleEntryPointDeclarer
 qwen permissionCapabilityTranslator
@@ -425,6 +446,7 @@ trae commandCoverage
 trae entryPointPathDeclarer
 trae entryPointRuleReader
 trae hookPathDeclarer
+trae mcpTransportDeclarer
 trae scopeCapabilityDeclarer
 trae specVariablePathDeclarer
 vibe AgentEmitter
@@ -439,6 +461,7 @@ vibe entryPointPathDeclarer
 vibe entryPointRuleInliner
 vibe hookPathDeclarer
 vibe mcpCommandListAccepter
+vibe mcpTransportDeclarer
 vibe nativeOverviewer
 vibe rulesFileWriter
 vibe scopeCapabilityDeclarer
@@ -453,6 +476,7 @@ warp claudeSyntaxDeclarer
 warp entryPointPathDeclarer
 warp entryPointRuleInliner
 warp mcpLaunchViewer
+warp mcpTransportDeclarer
 warp nativeOverviewer
 warp rulesFileWriter
 warp scopeCapabilityDeclarer
@@ -471,6 +495,7 @@ windsurf entryPointPathDeclarer
 windsurf entryPointRuleReader
 windsurf hookPathDeclarer
 windsurf mcpEnvRefDeclarer
+windsurf mcpTransportDeclarer
 windsurf nativeOverviewer
 windsurf permissionCapabilityTranslator
 windsurf permissionContextTranslator
@@ -483,6 +508,7 @@ zed SpecFileRenderer
 zed entryPointPathDeclarer
 zed entryPointRuleInliner
 zed mcpLaunchViewer
+zed mcpTransportDeclarer
 zed nativeOverviewer
 zed rulesFileWriter
 zed specRefuser

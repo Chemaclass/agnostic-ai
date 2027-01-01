@@ -125,6 +125,10 @@ func (Adapter) DefaultEntryPointPath() string { return "CLAUDE.md" }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+func (Adapter) MCPTransports() emit.MCPTransports {
+	return emit.MCPTransports{OffSwitchOnly: true}
+}
+
 func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
 
 var specVariablePaths = emit.VariablePaths{
